@@ -29,13 +29,13 @@
     "decimal.js": "^10.6.0",
     "echarts": "^6.1.0",
     "firebase": "^13.4.0",
-    "lucide-react": "^1.77.0",
+    "lucide-react": "^1.81.0",
     "next": "15.5.29",
     "nodemailer": "^10.6.1",
     "papaparse": "^5.7.1",
     "qrcode": "^1.5.4",
-    "react": "19.1.10",
-    "react-dom": "19.1.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "react-hook-form": "^7.92.0",
     "tailwind-merge": "^3.7.1",
     "zod": "^4.6.7"
@@ -45,7 +45,7 @@
     "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^22.20.5",
+    "@types/node": "^22.20.7",
     "@types/nodemailer": "^8.0.2",
     "@types/papaparse": "^5.5.2",
     "@types/qrcode": "^1.5.6",
@@ -61,6 +61,6 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
