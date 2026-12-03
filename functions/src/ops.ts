@@ -3,6 +3,7 @@
  * 由 Callable Function `api` 呼叫（已驗證登入與管理員身分），測試亦直接使用本表。
  */
 import type { Firestore } from "firebase-admin/firestore";
+import type { Auth } from "firebase-admin/auth";
 import { z } from "zod";
 import { D } from "../../src/lib/decimal";
 import { DomainError } from "../../src/lib/errors";
@@ -35,6 +36,8 @@ export interface OpCtx {
   readFile?: (path: string) => Promise<{ buf: Buffer; name: string }>;
   /** 測試用：注入假的通知管道（Telegram／Email） */
   channels?: Channels;
+  /** Firebase Auth（管理員帳號的建立／改密碼／刪除用） */
+  auth?: Auth;
 }
 
 interface Op<S extends z.ZodTypeAny> {
@@ -44,6 +47,7 @@ interface Op<S extends z.ZodTypeAny> {
 /** 選填數值（平板紀錄用） */
 const num = (min: number, max: number) => z.number().min(min).max(max).nullable().optional();
 const op = <S extends z.ZodTypeAny>(schema: S, run: (input: z.infer<S>, ctx: OpCtx) => Promise<unknown>): Op<S> => ({ schema, run });
+const ADMIN_ROLES = ["ADMIN", "STAFF", "VIEWER"] as const;
 const id = z.object({ id: docId("資料") });
 /** 修改時的來源：沒傳就沿用原本的（undefined），空字串代表清除 */
 const keepId = () => z.preprocess((v) => (v === "" ? null : v), z.string().max(200).nullable().optional());
@@ -691,13 +695,42 @@ export const OPS = {
       return { message: "已撤銷" };
     }),
   ),
-  "admin.add": op(z.object({ uid: reqStr("使用者 UID", 128), email: reqStr("Email", 200), name: reqStr("名稱", 100) }), (i, ctx) =>
-    tx(ctx, async (t) => {
-      t.set(C.admins, i.uid, { email: i.email, name: i.name, role: "ADMIN", createdAt: nowIso() });
-      audit(t, ctx.actor, "admin.add", "Admin", i.uid, `新增管理員 ${i.email}`);
+  "admin.add": op(z.object({ email: reqStr("Email", 200), name: reqStr("名稱", 100), password: reqStr("密碼", 100).min(6, "密碼至少 6 個字元"), role: enumList(ADMIN_ROLES, "角色") }), async (i, ctx) => {
+    let uid: string;
+    try {
+      uid = (await ctx.auth!.createUser({ email: i.email, password: i.password, displayName: i.name })).uid;
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === "auth/email-already-exists") throw new DomainError("此 Email 已被使用");
+      if (code === "auth/invalid-password") throw new DomainError("密碼至少需 6 個字元");
+      throw new DomainError(`建立帳號失敗：${(e as Error).message ?? ""}`);
+    }
+    return tx(ctx, async (t) => {
+      t.set(C.admins, uid, { email: i.email, name: i.name, role: i.role, createdAt: nowIso() });
+      audit(t, ctx.actor, "admin.add", "Admin", uid, `新增管理員 ${i.email}`);
       return { message: "已新增管理員" };
-    }),
-  ),
+    });
+  }),
+  "admin.update": op(z.object({ id: docId("管理員"), name: reqStr("名稱", 100), role: enumList(ADMIN_ROLES, "角色"), password: optStr(100) }), async (i, ctx) => {
+    if (i.password) {
+      if (i.password.length < 6) throw new DomainError("密碼至少 6 個字元");
+      await ctx.auth!.updateUser(i.id, { password: i.password });
+    }
+    return tx(ctx, async (t) => {
+      await t.update(C.admins, i.id, { name: i.name, role: i.role });
+      audit(t, ctx.actor, "admin.update", "Admin", i.id, `更新管理員 ${i.name}`);
+      return { message: "已更新管理員" };
+    });
+  }),
+  "admin.delete": op(z.object({ id: docId("管理員") }), async (i, ctx) => {
+    if (i.id === ctx.actor.userId) throw new DomainError("不能刪除自己的管理員帳號");
+    await tx(ctx, async (t) => {
+      await t.delete(C.admins, i.id);
+      audit(t, ctx.actor, "admin.delete", "Admin", i.id, "刪除管理員");
+    });
+    await ctx.auth!.deleteUser(i.id).catch(() => {});
+    return { message: "已刪除管理員" };
+  }),
 };
 
 export type OpName = keyof typeof OPS;

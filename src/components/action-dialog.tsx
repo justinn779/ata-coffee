@@ -9,7 +9,7 @@ import { Button, buttonClass, cn } from "./ui";
 export interface DialogField {
   name: string;
   label: string;
-  type?: "text" | "number" | "select" | "textarea" | "date" | "datetime";
+  type?: "text" | "password" | "number" | "select" | "textarea" | "date" | "datetime";
   options?: Array<{ value: string; label: string }>;
   defaultValue?: string;
   required?: boolean;
@@ -96,8 +96,9 @@ export function ActionDialog({
                 ) : (
                   <input
                     name={f.name}
-                    type={f.type === "datetime" ? "datetime-local" : f.type === "date" ? "date" : "text"}
+                    type={f.type === "datetime" ? "datetime-local" : f.type === "date" ? "date" : f.type === "password" ? "password" : "text"}
                     inputMode={f.type === "number" ? "decimal" : undefined}
+                    autoComplete={f.type === "password" ? "new-password" : undefined}
                     defaultValue={f.defaultValue}
                     required={f.required}
                     className="h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm"
