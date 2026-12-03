@@ -46,7 +46,7 @@ export default function SettingsPage() {
   const section = SECTIONS.some(([k]) => k === sec) ? sec : "account";
   return (
     <>
-      <PageHeader title="系統設定" description="管理員名單與角色（ADMIN／STAFF／VIEWER）已預留擴充" />
+      <PageHeader title="系統設定" description="管理員名單與角色（ADMIN／STAFF／VIEWER）。只有 ADMIN 可以新增、修改或刪除管理員" />
       <Tabs active={section} tabs={SECTIONS.map(([key, label]) => ({ key, label, href: `/settings/?s=${key}` }))} />
       <Section section={section} />
     </>
@@ -392,26 +392,31 @@ const ADMIN_ROLE_OPTIONS = [
 ];
 
 function Admins() {
-  const { user } = useAuth();
+  const { user, admin } = useAuth();
+  const canManage = admin?.role === "ADMIN";
   const a = useCol("admins", [], "createdAt", false);
   return (
     <div className="grid gap-6">
+      {!canManage && <Notice>你的角色無法變更管理員名單。只有 ADMIN 可以新增、修改、刪除管理員或變更角色。</Notice>}
       <Card>
         <CardHeader
           title="管理員名單"
+          description={canManage ? "不可刪除或降級最後一位 ADMIN，也不可刪除自己的帳號" : "僅供檢視"}
           action={
-            <ActionDialog
-              label="＋ 新增管理員"
-              size="sm"
-              title="新增管理員"
-              fields={[
-                { name: "email", label: "Email", required: true },
-                { name: "name", label: "名稱", required: true },
-                { name: "password", label: "密碼（至少 6 字元）", type: "password", required: true },
-                { name: "role", label: "角色", type: "select", options: ADMIN_ROLE_OPTIONS, defaultValue: "ADMIN" },
-              ]}
-              action={opAction("admin.add")}
-            />
+            canManage ? (
+              <ActionDialog
+                label="＋ 新增管理員"
+                size="sm"
+                title="新增管理員"
+                fields={[
+                  { name: "email", label: "Email", required: true },
+                  { name: "name", label: "名稱", required: true },
+                  { name: "password", label: "密碼（至少 6 字元）", type: "password", required: true },
+                  { name: "role", label: "角色", type: "select", options: ADMIN_ROLE_OPTIONS, defaultValue: "ADMIN" },
+                ]}
+                action={opAction("admin.add")}
+              />
+            ) : undefined
           }
         />
         <SimpleTable
@@ -421,22 +426,26 @@ function Admins() {
             x.email,
             x.role,
             fmtDateTime(x.createdAt),
-            <span key="e" className="flex gap-1">
-              <ActionDialog
-                label="編輯"
-                size="sm"
-                variant="ghost"
-                title={`編輯管理員「${s(x.name)}」`}
-                payload={{ id: x.id }}
-                fields={[
-                  { name: "name", label: "名稱", required: true, defaultValue: s(x.name) },
-                  { name: "role", label: "角色", type: "select", options: ADMIN_ROLE_OPTIONS, defaultValue: s(x.role) },
-                  { name: "password", label: "重設密碼（留空表示不變更，至少 6 字元）", type: "password" },
-                ]}
-                action={opAction("admin.update")}
-              />
-              {x.id !== user?.uid && <DeleteButton what="管理員" name={String(x.name ?? "")} id={x.id} op="admin.delete" />}
-            </span>,
+            canManage ? (
+              <span key="e" className="flex gap-1">
+                <ActionDialog
+                  label="編輯"
+                  size="sm"
+                  variant="ghost"
+                  title={`編輯管理員「${s(x.name)}」`}
+                  payload={{ id: x.id }}
+                  fields={[
+                    { name: "name", label: "名稱", required: true, defaultValue: s(x.name) },
+                    { name: "role", label: "角色", type: "select", options: ADMIN_ROLE_OPTIONS, defaultValue: s(x.role) },
+                    { name: "password", label: "重設密碼（留空表示不變更，至少 6 字元）", type: "password" },
+                  ]}
+                  action={opAction("admin.update")}
+                />
+                {x.id !== user?.uid && <DeleteButton what="管理員" name={String(x.name ?? "")} id={x.id} op="admin.delete" />}
+              </span>
+            ) : (
+              "—"
+            ),
           ])}
           empty={a.loading ? "載入中…" : "尚無資料"}
         />
