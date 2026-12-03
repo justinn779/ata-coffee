@@ -38,7 +38,7 @@ Firebase Auth（Email／密碼）                     Cloud Functions（asia-eas
 | --- | --- |
 | 登入 | Firebase Auth（內建防暴力登入保護）；只有 `admins/{uid}` 名單內的帳號可使用後台 |
 | 初始管理員 | 部署時設定參數 `BOOTSTRAP_ADMIN_EMAIL`；該 Email 的使用者第一次登入可申請成為管理員，之後即鎖定 |
-| 伺服器端授權 | 每次呼叫 `api` 都檢查 `request.auth` 與管理員名單；VIEWER 角色禁止寫入 |
+| 伺服器端授權 | 每次呼叫 `api` 都檢查 `request.auth` 與管理員名單；VIEWER 角色禁止寫入。`admin.add`／`admin.update`／`admin.delete` 僅 ADMIN 可呼叫，且不可刪除或降級最後一位 ADMIN（含把自己降級到系統沒有 ADMIN） |
 | 輸入驗證 | 每個操作有 Zod schema，欄位錯誤回傳到表單 |
 | 上傳 | Storage 規則限制路徑、副檔名、MIME、大小，上傳後不可覆寫；Functions 再次驗證 |
 | 公開資料 | 只有 `publicTraces` 中已發布的文件可匿名逐筆讀取（不可列出），且只含可公開欄位 |
