@@ -182,7 +182,7 @@ function PasswordCard() {
             const fd = new FormData(e.currentTarget);
             const cur = String(fd.get("current"));
             const next = String(fd.get("next"));
-            if (next.length < 12) return toast("新密碼至少 12 個字元", "error");
+            if (next.length < 6) return toast("新密碼至少 6 個字元", "error");
             try {
               await reauthenticateWithCredential(user!, EmailAuthProvider.credential(user!.email!, cur));
               await updatePassword(user!, next);
@@ -194,7 +194,7 @@ function PasswordCard() {
           }}
         >
           <label className="text-xs text-muted">目前密碼<input name="current" type="password" required autoComplete="current-password" className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" /></label>
-          <label className="text-xs text-muted">新密碼（至少 12 字元）<input name="next" type="password" required autoComplete="new-password" className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" /></label>
+          <label className="text-xs text-muted">新密碼（至少 6 字元）<input name="next" type="password" required autoComplete="new-password" className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" /></label>
           <Button type="submit" className="w-fit">變更密碼</Button>
         </form>
       </CardBody>
