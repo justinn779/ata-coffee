@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { runOp, type OpCtx } from "../../functions/src/ops";
 import { C } from "../../functions/src/types";
+import { todayTaipei } from "../../src/lib/time";
 import { baseFixture, ctx, db, docs, op, orderDoc, resetDb } from "../helpers";
 
 beforeEach(async () => {
@@ -44,18 +45,21 @@ describe("匯款後五碼", () => {
   it("只接受 5 位數字，可記在未付款與待確認，已付款不可改", async () => {
     const f = await baseFixture();
     const created = await op<{ id: string }>("order.create", { customerName: "匯款顧客", items: item(f.v100.id), force: true });
-    await expect(op("order.setRemittance", { orderId: created.id, remittanceLast5: "1234", remittanceDate: "2026-12-03" })).rejects.toMatchObject({ fieldErrors: { remittanceLast5: expect.stringMatching(/5 位數字/) } });
+    await expect(op("order.setRemittance", { orderId: created.id, remittanceLast5: "1234", remittanceDate: "2020-01-01" })).rejects.toMatchObject({ fieldErrors: { remittanceLast5: expect.stringMatching(/5 位數字（例如 00123）/) } });
     await expect(op("order.setRemittance", { orderId: created.id, remittanceLast5: "12a45" })).rejects.toMatchObject({ fieldErrors: { remittanceLast5: expect.stringMatching(/5 位數字/) } });
-    await op("order.setRemittance", { orderId: created.id, remittanceLast5: "00123", remittanceDate: "2026-12-01" });
+    await expect(op("order.setRemittance", { orderId: created.id, remittanceLast5: "00123", remittanceDate: "2099-01-01" })).rejects.toThrow(/匯款日期不可晚於今天/);
+    await op("order.setRemittance", { orderId: created.id, remittanceLast5: "００１２３", remittanceDate: "2020-01-02" });
+    expect((await orderDoc(created.id)).remittanceLast5).toBe("00123");
+    await op("order.setRemittance", { orderId: created.id, remittanceLast5: "00123", remittanceDate: todayTaipei() });
     expect((await orderDoc(created.id)).paymentStatus).toBe("UNPAID");
     expect((await orderDoc(created.id)).remittanceLast5).toBe("00123");
-    expect((await orderDoc(created.id)).remittanceDate).toBe("2026-12-01");
+    expect((await orderDoc(created.id)).remittanceDate).toBe(todayTaipei());
 
-    await op("order.markPending", { orderId: created.id, reference: "顧客說已匯", remittanceLast5: "00124", remittanceDate: "2026-12-02" });
+    await op("order.markPending", { orderId: created.id, reference: "顧客說已匯", remittanceLast5: "00124", remittanceDate: "2020-01-03" });
     const pending = await orderDoc(created.id);
     expect(pending.paymentStatus).toBe("PENDING_CONFIRMATION");
     expect(pending.remittanceLast5).toBe("00124");
-    expect(pending.remittanceDate).toBe("2026-12-02");
+    expect(pending.remittanceDate).toBe("2020-01-03");
 
     await op("order.confirmPayment", { orderId: created.id, reference: "00124" });
     await expect(op("order.setRemittance", { orderId: created.id, remittanceLast5: "99999" })).rejects.toThrow(/未付款或待確認/);
@@ -63,29 +67,51 @@ describe("匯款後五碼", () => {
   });
 });
 
-describe("出貨日期與物流商", () => {
-  it("下拉代碼存中文名稱與日期；其他要自填；舊的自由文字仍可用", async () => {
+describe("出貨日期與 7-11", () => {
+  it("交貨便編號必填、實際出貨日不能是未來、新出貨固定店到店；舊物流文字不會被清掉", async () => {
     const f = await baseFixture();
-    const a = await op<{ id: string }>("order.create", { customerName: "出貨甲", items: item(f.v100.id), force: true });
-    await op("order.ship", { orderId: a.id, carrierCode: "SEVEN", trackingNo: "A1", shippedOn: "2026-12-03", force: true });
-    const sa = (await orderDoc(a.id)).shipment as { carrier: string; carrierCode: string; shippedOn: string; shippedAt: string };
-    expect(sa.carrier).toBe("7-11 交貨便");
+    const a = await op<{ id: string }>("order.create", { customerName: "出貨甲", expectedShipOn: "2099-12-15", pickupStoreName: "測試門市", pickupStoreNo: "001", items: item(f.v100.id), force: true });
+    const today = todayTaipei();
+    expect((await orderDoc(a.id)).expectedShipOn).toBe("2099-12-15");
+    expect((await orderDoc(a.id)).pickupStoreName).toBe("測試門市");
+    await expect(op("order.ship", { orderId: a.id, trackingNo: "FUT1", shippedOn: "2099-01-01", force: true })).rejects.toThrow(/實際出貨日不能晚於今天/);
+    await expect(op("order.ship", { orderId: a.id, trackingNo: "   ", force: true })).rejects.toThrow(/請填寫 7-11 交貨便編號/);
+    await op("order.ship", { orderId: a.id, carrier: "示範物流", carrierCode: "OTHER", trackingNo: " ab12 ", shippedOn: today, force: true });
+    const sa = (await orderDoc(a.id)).shipment as { carrier: string; carrierCode: string; method: string; trackingNo: string; shippedOn: string };
+    expect(sa.carrier).toBe("7-11 交貨便（店到店）");
+    expect(sa.method).toBe("7-11 交貨便（店到店）");
     expect(sa.carrierCode).toBe("SEVEN");
-    expect(sa.shippedOn).toBe("2026-12-03");
-    expect(sa.shippedAt.startsWith("2026-12-03")).toBe(true);
+    expect(sa.trackingNo).toBe("AB12");
+    expect(sa.shippedOn).toBe(today);
+    expect((await orderDoc(a.id)).expectedShipOn).toBe("2099-12-15");
+    await expect(op("order.setPlan", { orderId: a.id, expectedShipOn: "2099-12-20" })).rejects.toThrow(/已出貨/);
 
     const b = await op<{ id: string }>("order.create", { customerName: "出貨乙", items: item(f.v100.id), force: true });
-    await expect(op("order.ship", { orderId: b.id, carrierCode: "OTHER", force: true })).rejects.toThrow(/請填寫物流商/);
-    await op("order.ship", { orderId: b.id, carrierCode: "OTHER", carrierOther: "店家自送", shippedOn: "2026-12-04", force: true });
-    expect(((await orderDoc(b.id)).shipment as { carrier: string }).carrier).toBe("店家自送");
+    await op("order.setPlan", { orderId: b.id, expectedShipOn: "2099-06-01", pickupStoreName: "新門市", pickupStoreNo: "9" });
+    expect((await orderDoc(b.id)).pickupStoreName).toBe("新門市");
+    await op("order.ship", { orderId: b.id, trackingNo: "past1", shippedOn: "2020-06-01", force: true });
+    expect(((await orderDoc(b.id)).shipment as { shippedOn: string }).shippedOn).toBe("2020-06-01");
 
     const c = await op<{ id: string }>("order.create", { customerName: "出貨丙", items: item(f.v100.id), force: true });
-    await db.collection(C.orders).doc(c.id).update({ instagram: null });
-    await op("order.ship", { orderId: c.id, carrier: "示範物流", force: true });
-    const sc = (await orderDoc(c.id)).shipment as { carrier: string; carrierCode: string | null; shippedOn: string | null };
-    expect(sc.carrier).toBe("示範物流");
-    expect(sc.carrierCode).toBeNull();
-    expect(sc.shippedOn).toBeNull();
+    await op("order.ship", { orderId: c.id, trackingNo: "keep1", force: true });
+    await db.collection(C.orders).doc(c.id).update({ "shipment.carrier": "黑貓宅急便", shippingMethod: "宅配" });
+    await op("order.updateInfo", { orderId: c.id, customerName: "出貨丙", trackingNo: "keep2" });
+    const sc = (await orderDoc(c.id)).shipment as { carrier: string; trackingNo: string };
+    expect(sc.carrier).toBe("黑貓宅急便");
+    expect(sc.trackingNo).toBe("KEEP2");
+    expect((await orderDoc(c.id)).shippingMethod).toBe("宅配");
+  });
+});
+
+describe("Instagram 重複", () => {
+  it("比對時去 @、去空白、轉小寫；顧客新增會擋下，同一筆可以改大小寫", async () => {
+    await op("customer.save", { name: "甲", instagram: " @Ata_Coffee " });
+    expect((await docs(C.customers)).find((x) => x.name === "甲")?.instagram).toBe("@ata_coffee");
+    await expect(op("customer.save", { name: "乙", instagram: "ata_coffee" })).rejects.toThrow(/已有這位顧客，請改用既有資料/);
+    const id = (await docs(C.customers)).find((x) => x.name === "甲")!.id;
+    await op("customer.save", { id, name: "甲", instagram: "ATA_COFFEE" });
+    await op("customer.save", { name: "沒有帳號的丙" });
+    await op("customer.save", { name: "沒有帳號的丁" });
   });
 });
 

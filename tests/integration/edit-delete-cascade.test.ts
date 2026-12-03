@@ -208,7 +208,7 @@ describe("分裝與訂單", () => {
     expect(n((await lotOf(pk.lotId)).reserved)).toBe(0);
     const o2 = await order(f.v100.id, 1);
     await op("order.confirmPayment", { orderId: o2.id });
-    await op("order.ship", { orderId: o2.id });
+    await op("order.ship", { orderId: o2.id, trackingNo: "T1" });
     await expect(op("order.delete", { id: o2.id })).rejects.toThrow(/出貨|收款/);
     await op("order.updateInfo", { orderId: o2.id, customerName: "改名顧客", trackingNo: "T123" });
     const od = await orderDoc(o2.id);

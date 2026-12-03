@@ -1,17 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { opAction } from "@/lib/api";
 import { useCol, useDocument } from "@/lib/data";
 import { Guard, useQS, useVariantOptions } from "@/lib/page";
+import { useAuth } from "@/components/auth";
 import { EntityForm } from "@/components/entity-form";
 import { Notice, PageHeader } from "@/components/ui";
+import { instagramKey } from "@/lib/instagram";
 import { ORDER_CHANNEL, opts } from "@/lib/labels";
+import { DELIVERY_METHOD } from "@/lib/shipping";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 
 /** 建立手動訂單；帶 ?edit=<id> 時為出貨前修改（限未確認付款） */
 export default function NewOrderPage() {
+  const { admin } = useAuth();
+  const canWrite = admin?.role !== "VIEWER";
   const customer = useQS("customer");
   const editId = useQS("edit");
   const variants = useVariantOptions({ activeOnly: !editId });
@@ -21,12 +26,15 @@ export default function NewOrderPage() {
   const curItems = useCol(editId ? "orderItems" : null, [["orderId", editId]]);
   const [idem] = useState(() => crypto.randomUUID());
   const mode = tax.data?.mode ?? "INCLUSIVE";
+  const customerLookup = useMemo(() => Object.fromEntries(customers.data.map((c) => [c.id, { instagram: s(c.instagram) }])), [customers.data]);
+  const igCustomers = useMemo(() => customers.data.map((c) => ({ id: c.id, name: s(c.name), instagram: s(c.instagram), phone: s(c.phone), email: s(c.email), address: s(c.address) })), [customers.data]);
   return (
     <Guard loading={!!editId && (cur.loading || curItems.loading)} error={cur.error ?? curItems.error} missing={!!editId && !cur.data}>
       {() => {
         const x = cur.data;
         // 已出貨的品項請用退貨處理；已付款、已取消仍可修改（儲存時會先提醒）
         const editable = x && ["PENDING", "AWAITING_PACKAGING", "READY_TO_SHIP", "CANCELLED"].includes(x.fulfillmentStatus);
+        if (!canWrite) return <Notice>你的角色只能查看，無法建立或修改訂單。</Notice>;
         if (x && !editable) return <Notice tone="warning">此訂單已出貨，品項與數量請用「辦理退貨」處理；顧客與收件資料可在訂單頁按「修改資訊」。</Notice>;
         const defaults = x
           ? {
@@ -34,15 +42,17 @@ export default function NewOrderPage() {
               customerName: s(x.customerName),
               customerPhone: s(x.customerPhone),
               customerEmail: s(x.customerEmail),
-              instagram: s(x.instagram),
+              instagram: instagramKey(s(x.instagram)) ?? "",
               channel: s(x.channel) || "MANUAL",
               shippingAddress: s(x.shippingAddress),
-              shippingMethod: s(x.shippingMethod),
+              expectedShipOn: s(x.expectedShipOn),
+              pickupStoreName: s(x.pickupStoreName),
+              pickupStoreNo: s(x.pickupStoreNo),
               shippingFee: s(x.shippingFee),
               note: s(x.note),
               items: curItems.data.map((it) => ({ variantId: it.variantId, quantity: s(it.quantity), discount: Number(it.discount) ? s(it.discount) : "" })),
             }
-          : { customerId: customer ?? "", items: [{ variantId: "", quantity: "1", discount: "" }], shippingFee: "0", shippingMethod: "宅配", channel: "MANUAL", idempotencyKey: idem };
+          : { customerId: customer ?? "", items: [{ variantId: "", quantity: "1", discount: "" }], shippingFee: "0", channel: "INSTAGRAM", idempotencyKey: idem };
         return (
           <>
             <PageHeader
@@ -66,7 +76,7 @@ export default function NewOrderPage() {
               sections={[
                 { key: "a", title: "顧客", description: "選擇既有顧客，或直接填寫名稱（留空則帶入顧客資料）" },
                 { key: "b", title: "商品" },
-                { key: "c", title: "配送與備註" },
+                { key: "c", title: "配送與備註", description: `配送方式：${DELIVERY_METHOD}${x?.shippingMethod && x.shippingMethod !== DELIVERY_METHOD ? `。此訂單原紀錄「${x.shippingMethod}」會保留` : ""}` },
               ]}
               fields={[
                 ...(x ? [] : [{ name: "idempotencyKey", label: "", type: "hidden" as const }]),
@@ -74,14 +84,19 @@ export default function NewOrderPage() {
                 { name: "customerName", label: "顧客名稱", section: "a" },
                 { name: "customerPhone", label: "電話", section: "a" },
                 { name: "customerEmail", label: "Email", type: "email", section: "a" },
-                { name: "instagram", label: "Instagram", section: "a", hint: "帳號，例如 @name。留空且有選顧客時，會帶入顧客的 Instagram" },
-                { name: "channel", label: "通路", type: "select", options: opts(ORDER_CHANNEL), section: "a" },
+                { name: "channel", label: "通路", type: "select", required: true, options: opts(ORDER_CHANNEL), section: "a", wide: true },
+                { name: "instagram", label: "Instagram 帳號", type: "ig", section: "a", wide: true, showWhen: { field: "channel", equals: "INSTAGRAM" }, hint: "選填，例如 @ata_coffee。選了顧客會自動帶入。" },
                 { name: "shippingAddress", label: "收件地址", section: "a", wide: true },
                 { name: "items", label: "訂購品項", type: "array", section: "b", addLabel: "新增品項", newItem: { quantity: "1" }, itemFields: [{ name: "variantId", label: "商品品項", type: "select", required: true, options: variants }, { name: "quantity", label: "數量", type: "number", required: true }, { name: "discount", label: "折扣金額", type: "number", unit: "TWD" }] },
-                { name: "shippingMethod", label: "配送方式", section: "c" },
+                { name: "pickupStoreName", label: "取貨門市名稱", section: "c", hint: "選填。出貨前沒填只會提醒，不會擋住出貨。" },
+                { name: "pickupStoreNo", label: "取貨門市店號", section: "c" },
+                { name: "expectedShipOn", label: "預計出貨日（選填）", type: "date", section: "c", wide: true, hint: "預購商品請填大約出貨日" },
                 { name: "shippingFee", label: "向顧客收取運費", type: "number", unit: "TWD", section: "c" },
                 { name: "note", label: "訂單備註", type: "textarea", wide: true, section: "c" },
               ]}
+              igMode="order"
+              igCustomers={igCustomers}
+              customerLookup={customerLookup}
               action={x ? opAction("order.update", { orderId: x.id }, (d) => `/orders/view/?id=${d.id}`) : opAction("order.create", undefined, (d) => `/orders/view/?id=${d.id}`)}
             />
           </>

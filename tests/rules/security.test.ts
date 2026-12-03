@@ -2,7 +2,7 @@
  * 安全規則測試：證明即使繞過網頁、直接用 Firebase SDK 存取，也無法竄改資料。
  */
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, addDoc } from "firebase/firestore";
 import { deleteObject, getBytes, ref, uploadBytes } from "firebase/storage";
@@ -69,6 +69,15 @@ describe("Firestore 規則", () => {
     await assertFails(addDoc(collection(admin(), "invTxs"), { quantity: "100" }));
     await assertFails(addDoc(collection(admin(), "auditLogs"), { action: "fake" }));
     await assertFails(updateDoc(doc(admin(), "orders/o1"), { paymentStatus: "PAID" }));
+  });
+  it("員工與唯讀可看管理員名單（含 Email），但不能改", async () => {
+    const staffDoc = await assertSucceeds(getDoc(doc(staff(), "admins/admin1")));
+    expect(staffDoc.data()?.email).toBe("a@ata.test");
+    const listed = await assertSucceeds(getDocs(collection(viewer(), "admins")));
+    expect(listed.docs.map((d) => d.data().email).sort()).toEqual(["a@ata.test", "s@ata.test", "v@ata.test"]);
+    await assertFails(updateDoc(doc(staff(), "admins/viewer1"), { role: "ADMIN" }));
+    await assertFails(deleteDoc(doc(viewer(), "admins/staff1")));
+    await assertFails(setDoc(doc(viewer(), "admins/viewer2"), { role: "ADMIN", email: "x@ata.test" }));
   });
   it("任何人都不能把自己加入管理員名單", async () => {
     await assertFails(setDoc(doc(stranger(), "admins/someone"), { role: "ADMIN" }));

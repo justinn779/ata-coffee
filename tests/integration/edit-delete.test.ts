@@ -83,7 +83,7 @@ describe("出貨前修改訂單", () => {
     const o = await order(f.v100.id, 1);
     await op("order.confirmPayment", { orderId: o.id });
     await expect(op("order.update", { orderId: o.id, customerName: "測試顧客", items: items([f.v100.id, 2]) })).rejects.toThrow(/已確認付款/);
-    await op("order.ship", { orderId: o.id });
+    await op("order.ship", { orderId: o.id, trackingNo: "T1" });
     await expect(op("order.update", { orderId: o.id, customerName: "測試顧客", items: items([f.v100.id, 2]) })).rejects.toThrow(/已出貨/);
     await expectReconciled();
   });

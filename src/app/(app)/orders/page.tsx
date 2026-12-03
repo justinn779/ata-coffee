@@ -5,18 +5,21 @@ import { fmtDateTime } from "@/lib/time";
 import { FULFILL, ORDER_CHANNEL, PAYMENT, opts } from "@/lib/labels";
 import { useCol } from "@/lib/data";
 import { Guard, useQS } from "@/lib/page";
+import { useAuth } from "@/components/auth";
 import { DataTable } from "@/components/data-table";
 import { StatusBadge } from "@/components/status";
 import { Badge, LinkButton, PageHeader, Tabs } from "@/components/ui";
 
 export default function OrdersPage() {
+  const { admin } = useAuth();
+  const canWrite = admin?.role !== "VIEWER";
   const pay = useQS("pay");
   const ful = useQS("ful");
   const o = useCol("orders", [], "orderedAt");
   const rows = o.data.filter((x) => (pay === "open" ? ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" : ful ? x.fulfillmentStatus === ful : true));
   return (
     <>
-      <PageHeader title="訂單管理" description="付款狀態與履約狀態分開管理；建立訂單時即保留成品（庫存不足會先提醒）" actions={<><LinkButton href="/print/orders/?status=READY_TO_SHIP&type=picking" variant="outline">列印揀貨單</LinkButton><LinkButton href="/print/orders/?status=READY_TO_SHIP" variant="outline">列印可出貨訂單</LinkButton><LinkButton href="/orders/new/">＋ 建立手動訂單</LinkButton></>} />
+      <PageHeader title="訂單管理" description="付款狀態與履約狀態分開管理；建立訂單時即保留成品（庫存不足會先提醒）" actions={<><LinkButton href="/print/orders/?status=READY_TO_SHIP&type=picking" variant="outline">列印揀貨單</LinkButton><LinkButton href="/print/orders/?status=READY_TO_SHIP" variant="outline">列印可出貨訂單</LinkButton>{canWrite && <LinkButton href="/orders/new/">＋ 建立手動訂單</LinkButton>}</>} />
       <Tabs
         active={pay === "open" ? "pay" : (ful ?? "all")}
         tabs={[
@@ -34,7 +37,7 @@ export default function OrdersPage() {
             columns={[
               { key: "no", label: "訂單編號", sortable: true },
               { key: "date", label: "下單時間", sortable: true, hideOnMobile: true },
-              { key: "customer", label: "顧客" },
+              { key: "customer", label: "顧客", wrap: true },
               { key: "channel", label: "通路", hideOnMobile: true },
               { key: "total", label: "金額", align: "right", sortable: true },
               { key: "pay", label: "付款" },
@@ -57,8 +60,8 @@ export default function OrdersPage() {
                 date: fmtDateTime(x.orderedAt),
                 customer: (
                   <span>
-                    {x.customerName}
-                    {x.instagram ? <span className="block text-xs text-muted">{x.instagram}</span> : null}
+                    <span className="block">{x.customerName}</span>
+                    <span className="block text-xs text-muted">{x.expectedShipOn ? `預計出貨日 ${x.expectedShipOn}` : "未設定"}</span>
                   </span>
                 ),
                 channel: ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立",

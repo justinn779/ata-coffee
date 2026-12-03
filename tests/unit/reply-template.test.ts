@@ -2,9 +2,12 @@
  * 客服範本變數與物流商顯示。不含任何真實收款資料。
  */
 import { describe, expect, it } from "vitest";
-import { CARRIERS, REPLY_CATEGORY, carrierLabel } from "../../src/lib/labels";
-import { SAMPLE_REPLY_TEMPLATES } from "../../src/lib/reply-samples";
-import { fillReplyTemplate, paymentInfoText } from "../../src/lib/reply";
+import { CARRIERS, carrierLabel, adminRoleLabel } from "../../src/lib/labels";
+import { SAMPLE_REPLY_TEMPLATES } from "../../scripts/reply-templates";
+import { EXPECTED_SHIP_REQUIRED, composeReplyPreview, fillReplyTemplate, paymentInfoText, QR_PASTE_HINT } from "../../src/lib/reply";
+import { LAST5_ERROR, normalizeLast5 } from "../../src/lib/remittance";
+import { instagramDisplay, instagramKey, instagramStored } from "../../src/lib/instagram";
+import { DELIVERY_METHOD, normalizeTracking, shipDateShift } from "../../src/lib/shipping";
 
 describe("回覆範本", () => {
   it("帶入顧客、訂單、金額與收款資訊；缺欄位時不留下變數", () => {
@@ -20,12 +23,47 @@ describe("回覆範本", () => {
     expect(paymentInfoText({})).toMatch(/尚未設定/);
   });
 
-  it("範例範本涵蓋每個分類，且沒有看起來像真實帳號的長數字", () => {
-    expect(new Set(SAMPLE_REPLY_TEMPLATES.map((t) => t.category))).toEqual(new Set(Object.keys(REPLY_CATEGORY)));
+  it("模擬器種子只有四則草稿，沒有看起來像真實帳號的長數字", () => {
+    expect(SAMPLE_REPLY_TEMPLATES.map((t) => t.title)).toEqual(["匯款說明", "已收到款項", "出貨通知", "售完／候補"]);
     for (const t of SAMPLE_REPLY_TEMPLATES) {
       expect(t.content).not.toMatch(/\d{6,}/);
-      expect(t.title).toMatch(/範例/);
+      expect(t.content).toContain("您");
     }
+    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "出貨通知")?.content).toContain("{{7-11 交貨便編號}}");
+    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "已收到款項")?.content).toContain("{{預計出貨日}}");
+  });
+
+  it("收款資訊未填或載入中時，預覽與複製都不含提示句；QR 說明留在框外", () => {
+    const loading = composeReplyPreview({ template: "請匯款\n{{收款資訊}}", payment: null, paymentLoading: true, hasQr: false, customerName: "示範", orderNo: "SO-1", amount: "NT$ 1" });
+    expect(loading.text).not.toContain("尚未設定");
+    expect(loading.canCopy).toBe(false);
+    expect(loading.warning).toMatch(/載入中/);
+
+    const empty = composeReplyPreview({ template: "請匯款\n{{收款資訊}}", payment: {}, paymentLoading: false, hasQr: true, customerName: "示範", orderNo: "SO-1", amount: "NT$ 1" });
+    expect(empty.text).not.toContain("尚未設定");
+    expect(empty.text).not.toMatch(/QR|後台/);
+    expect(empty.canCopy).toBe(false);
+    expect(empty.qrHint).toBe(QR_PASTE_HINT);
+
+    const ready = composeReplyPreview({ template: "{{顧客名稱}}\n{{收款資訊}}", payment: { bankName: "示範銀行", accountNumber: "000" }, paymentLoading: false, hasQr: true, customerName: "示範顧客" });
+    expect(ready.canCopy).toBe(true);
+    expect(ready.text).toContain("銀行：示範銀行");
+    expect(ready.text).not.toMatch(/QR|後台|尚未設定/);
+    expect(ready.qrHint).toBe(QR_PASTE_HINT);
+
+    const plain = composeReplyPreview({ template: "您好 {{顧客名稱}}", payment: null, paymentLoading: true, hasQr: false, customerName: "示範" });
+    expect(plain.canCopy).toBe(true);
+    expect(plain.text).toBe("您好 示範");
+    expect(plain.warning).toBeNull();
+  });
+
+  it("後五碼全形轉半形；錯誤文案含範例；角色有中文名", () => {
+    expect(normalizeLast5("００１２３")).toBe("00123");
+    expect(normalizeLast5("  ")).toBeNull();
+    expect(LAST5_ERROR).toBe("匯款後五碼必須是 5 位數字（例如 00123）");
+    expect(adminRoleLabel("ADMIN")).toBe("系統管理員");
+    expect(adminRoleLabel("STAFF")).toBe("員工");
+    expect(adminRoleLabel("VIEWER")).toBe("唯讀");
   });
 
   it("物流商代碼顯示中文；其他與舊的自由文字沿用原文", () => {
@@ -34,5 +72,41 @@ describe("回覆範本", () => {
     expect(carrierLabel("OTHER", "店家自送")).toBe("店家自送");
     expect(carrierLabel(null, "示範物流")).toBe("示範物流");
     expect(carrierLabel(undefined, undefined)).toBe("—");
+    expect(carrierLabel("SEVEN", "7-11 交貨便")).toBe("7-11 交貨便");
+    expect(DELIVERY_METHOD).toBe("7-11 交貨便（店到店）");
+  });
+
+  it("預計出貨日沒填時停用複製；交貨便編號與 Instagram 比對", () => {
+    const blocked = composeReplyPreview({
+      template: "約 {{預計出貨日}} 出貨，編號 {{7-11 交貨便編號}}",
+      payment: null,
+      paymentLoading: false,
+      hasQr: false,
+      expectedShipOn: "",
+      trackingNo: "ab1",
+    });
+    expect(blocked.canCopy).toBe(false);
+    expect(blocked.warning).toBe(EXPECTED_SHIP_REQUIRED);
+    expect(blocked.text).not.toContain("{{預計出貨日}}");
+
+    const ready = composeReplyPreview({
+      template: "約 {{預計出貨日}}，編號 {{7-11 交貨便編號}}",
+      payment: null,
+      paymentLoading: true,
+      hasQr: false,
+      expectedShipOn: "2026-12-15",
+      trackingNo: "AB1",
+    });
+    expect(ready.canCopy).toBe(true);
+    expect(ready.text).toBe("約 2026-12-15，編號 AB1");
+    expect(ready.warning).toBeNull();
+
+    expect(instagramKey(" @Ata Coffee ")).toBe("atacoffee");
+    expect(instagramStored("ATA_COFFEE")).toBe("@ata_coffee");
+    expect(instagramDisplay("ata_coffee")).toBe("@ata_coffee");
+    expect(normalizeTracking("  ab-12 ")).toBe("AB-12");
+    expect(shipDateShift("2026-12-15", "2026-12-16")).toBe("預計 12/15 → 實際 12/16");
+    expect(shipDateShift("2026-12-15", "2026-12-15")).toBeNull();
+    expect(CARRIERS.some((c) => c.value === "SEVEN")).toBe(true);
   });
 });

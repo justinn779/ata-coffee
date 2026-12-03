@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { useAuth } from "@/components/auth";
 import { toast } from "@/components/toast";
 import { Button, Card, CardBody, CardHeader, Notice } from "@/components/ui";
 import { fmtMoney } from "@/lib/decimal";
 import { useCol, useDocument, type Row } from "@/lib/data";
 import { REPLY_CATEGORY } from "@/lib/labels";
-import { fillReplyTemplate, paymentInfoText } from "@/lib/reply";
+import { composeReplyPreview } from "@/lib/reply";
+import { useState } from "react";
 
 /** 選範本、帶入這筆訂單的變數、複製。不會寄出任何訊息。 */
 export function ReplyBox({ order }: { order: Row }) {
@@ -20,12 +20,21 @@ export function ReplyBox({ order }: { order: Row }) {
   if (admin?.role === "VIEWER") return <Notice>客服回覆範本僅 ADMIN 與 STAFF 可讀取，以便複製。</Notice>;
   const list = [...templates.data].sort((a, b) => Number(a.sort ?? 0) - Number(b.sort ?? 0) || String(a.title).localeCompare(String(b.title), "zh-Hant"));
   const tpl = list.find((t) => t.id === id);
-  const payment = pay.data?.qrPath ? `${paymentInfoText(pay.data)}\n（另有收款 QR，請於後台查看圖片）` : paymentInfoText(pay.data);
-  const text = tpl ? fillReplyTemplate(String(tpl.content ?? ""), { customerName: order.customerName, orderNo: order.orderNo, amount: fmtMoney(order.total), paymentInfo: payment }) : "";
+  const preview = composeReplyPreview({
+    template: tpl ? String(tpl.content ?? "") : null,
+    payment: pay.data,
+    paymentLoading: pay.loading,
+    hasQr: !!pay.data?.qrPath,
+    customerName: order.customerName,
+    orderNo: order.orderNo,
+    amount: fmtMoney(order.total),
+    expectedShipOn: order.expectedShipOn,
+    trackingNo: order.shipment?.trackingNo,
+  });
   const copy = async () => {
-    if (!text) return;
+    if (!preview.canCopy) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(preview.text);
       toast("已複製到剪貼簿，不會自動寄出");
     } catch {
       toast("複製失敗，請手動選取文字", "error");
@@ -36,6 +45,7 @@ export function ReplyBox({ order }: { order: Row }) {
       <CardHeader title="客服回覆" description="選擇範本後帶入這筆訂單的顧客、編號、金額與收款資訊。只複製到剪貼簿，不會自動傳送。" />
       <CardBody className="grid gap-3">
         {templates.error && <Notice tone="warning">{templates.error}</Notice>}
+        {preview.warning && <Notice tone="warning">{preview.warning}</Notice>}
         <label className="text-xs text-muted">
           範本
           <select value={id} onChange={(e) => setId(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg">
@@ -47,8 +57,12 @@ export function ReplyBox({ order }: { order: Row }) {
             ))}
           </select>
         </label>
-        <textarea readOnly value={text} rows={6} className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm" placeholder={list.length ? "選擇範本後顯示預覽" : "尚未建立範本。請到系統設定 → 客服回覆範本。"} />
-        <Button type="button" variant="outline" className="w-fit" disabled={!text} onClick={copy}>
+        <label className="text-xs text-muted">
+          預覽
+          <textarea readOnly value={preview.text} rows={6} className="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-fg" placeholder={list.length ? "選擇範本後顯示預覽" : "尚未建立範本。請到系統設定 → 客服回覆範本。"} />
+        </label>
+        {preview.qrHint && <p className="text-xs text-muted">{preview.qrHint}</p>}
+        <Button type="button" variant="outline" className="w-fit" disabled={!preview.canCopy} onClick={copy}>
           複製
         </Button>
       </CardBody>

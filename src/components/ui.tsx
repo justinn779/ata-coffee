@@ -35,12 +35,12 @@ export function Card({ className, ...p }: ComponentProps<"section">) {
 
 export function CardHeader({ title, description, action, className }: { title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-start justify-between gap-3 border-b border-border px-5 py-4", className)}>
+    <div className={cn("flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4", className)}>
       <div className="min-w-0">
         <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
         {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
       </div>
-      {action}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
@@ -146,7 +146,7 @@ export function Notice({ tone = "info", children }: { tone?: Tone; children: Rea
   return <div className={cn("rounded-lg px-4 py-3 text-sm", tones[tone])}>{children}</div>;
 }
 
-export function SimpleTable({ head, rows, empty = "尚無資料" }: { head: ReactNode[]; rows: ReactNode[][]; empty?: string }) {
+export function SimpleTable({ head, rows, empty = "尚無資料", wrap = [] }: { head: ReactNode[]; rows: ReactNode[][]; empty?: string; wrap?: number[] }) {
   if (!rows.length) return <p className="px-5 py-6 text-sm text-muted">{empty}</p>;
   return (
     <div className="overflow-x-auto">
@@ -164,7 +164,7 @@ export function SimpleTable({ head, rows, empty = "尚無資料" }: { head: Reac
           {rows.map((r, i) => (
             <tr key={i} className="border-b border-border last:border-0">
               {r.map((c, j) => (
-                <td key={j} className="num px-4 py-2.5 align-top whitespace-nowrap">
+                <td key={j} className={cn("num px-4 py-2.5 align-top", wrap.includes(j) ? "whitespace-normal break-all" : "whitespace-nowrap")}>
                   {c}
                 </td>
               ))}

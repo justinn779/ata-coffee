@@ -14,7 +14,7 @@ import { createCupping, createBrew } from "../functions/src/domain/lab";
 import { saveCurve } from "../functions/src/domain/curves";
 import { withComputedRor, type CurvePoint } from "../functions/src/curves/parse";
 import { toTaipeiLocalInput } from "../src/lib/time";
-import { SAMPLE_REPLY_TEMPLATES } from "../src/lib/reply-samples";
+import { SAMPLE_REPLY_TEMPLATES } from "./reply-templates";
 
 if (process.argv.includes("--emulator")) {
   process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";

@@ -4,14 +4,24 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useFieldArray, useForm, type Control, type UseFormRegister, type FieldErrors } from "react-hook-form";
 import type { ActionResult } from "@/lib/action-result";
+import { instagramDisplay, instagramKey } from "@/lib/instagram";
 import { toast } from "./toast";
 import { Button, cn } from "./ui";
+
+export interface IgCustomer {
+  id: string;
+  name?: string;
+  instagram?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+}
 
 export type Option = { value: string; label: string };
 export interface FieldDef {
   name: string;
   label: string;
-  type?: "text" | "number" | "textarea" | "select" | "date" | "datetime" | "checkbox" | "mmss" | "email" | "password" | "array" | "hidden";
+  type?: "text" | "number" | "textarea" | "select" | "date" | "datetime" | "checkbox" | "mmss" | "email" | "password" | "array" | "hidden" | "ig";
   options?: Option[];
   required?: boolean;
   placeholder?: string;
@@ -24,6 +34,8 @@ export interface FieldDef {
   itemFields?: FieldDef[];
   addLabel?: string;
   newItem?: Record<string, string>;
+  /** 另一欄等於某值才顯示。收合時仍保留已輸入的值。 */
+  showWhen?: { field: string; equals: string };
 }
 export interface SectionDef {
   key: string;
@@ -52,6 +64,11 @@ export function EntityForm({
   redirectTo,
   successMessage = "已儲存",
   footer,
+  customerLookup,
+  igMode,
+  igCustomers,
+  igSelfId,
+  readOnly,
 }: {
   fields: FieldDef[];
   sections?: SectionDef[];
@@ -62,6 +79,13 @@ export function EntityForm({
   redirectTo?: string;
   successMessage?: string;
   footer?: ReactNode;
+  /** 選了顧客後帶入 Instagram。初次載入若訂單已有帳號則不覆蓋。 */
+  customerLookup?: Record<string, { instagram?: string }>;
+  /** order：重複時詢問要不要沿用。customer：重複時擋下存檔。 */
+  igMode?: "order" | "customer";
+  igCustomers?: IgCustomer[];
+  igSelfId?: string;
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -70,7 +94,67 @@ export function EntityForm({
   const [hasDraft, setHasDraft] = useState(false);
   const submitted = useRef(false);
   const form = useForm<Values>({ defaultValues });
-  const { register, handleSubmit, formState, setError, reset, watch, control } = form;
+  const { register, handleSubmit, formState, setError, reset, watch, control, getValues, setValue } = form;
+  const customerId = watch("customerId");
+  const seenCustomer = useRef<string | null>(null);
+  useEffect(() => {
+    if (!customerLookup) return;
+    const id = String(customerId ?? "");
+    const currentIg = String(getValues("instagram") ?? "");
+    if (seenCustomer.current === null) {
+      seenCustomer.current = id;
+      if (id && !currentIg && customerLookup[id]) setValue("instagram", instagramKey(customerLookup[id].instagram) ?? "", { shouldDirty: false });
+      return;
+    }
+    if (seenCustomer.current === id) {
+      if (id && !currentIg && customerLookup[id]?.instagram) setValue("instagram", instagramKey(customerLookup[id].instagram) ?? "", { shouldDirty: false });
+      return;
+    }
+    seenCustomer.current = id;
+    if (id && customerLookup[id]) setValue("instagram", instagramKey(customerLookup[id].instagram) ?? "", { shouldDirty: true });
+  }, [customerId, customerLookup, getValues, setValue]);
+
+  const igValue = watch("instagram");
+  const igList = igCustomers ?? [];
+  const [igPrompt, setIgPrompt] = useState<IgCustomer | null>(null);
+  const igDismissed = useRef<string | null>(null);
+  const igDialog = useRef<HTMLDialogElement>(null);
+  const matchIg = (value: unknown) => {
+    const key = instagramKey(value == null ? "" : String(value));
+    if (!key) return null;
+    return igList.find((c) => c.id !== igSelfId && instagramKey(c.instagram) === key) ?? null;
+  };
+  useEffect(() => {
+    if (!igMode) return;
+    const key = instagramKey(igValue == null ? "" : String(igValue));
+    if (!key) {
+      setIgPrompt(null);
+      return;
+    }
+    if (igDismissed.current === key) return;
+    const hit = matchIg(igValue);
+    if (!hit) return;
+    if (igMode === "order" && hit.id === String(customerId ?? "")) return;
+    setIgPrompt(hit);
+    // matchIg 隨名單變動，刻意只在帳號或已選顧客改變時重算
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [igValue, customerId, igMode, igList, igSelfId]);
+  useEffect(() => {
+    const el = igDialog.current;
+    if (!el) return;
+    if (igPrompt && !el.open) el.showModal();
+    if (!igPrompt && el.open) el.close();
+  }, [igPrompt]);
+  const adoptIg = (hit: IgCustomer) => {
+    igDismissed.current = instagramKey(hit.instagram);
+    setValue("customerId", hit.id, { shouldDirty: true });
+    if (hit.name) setValue("customerName", hit.name, { shouldDirty: true });
+    setValue("customerPhone", hit.phone ?? "", { shouldDirty: true });
+    setValue("customerEmail", hit.email ?? "", { shouldDirty: true });
+    setValue("shippingAddress", hit.address ?? "", { shouldDirty: true });
+    setValue("instagram", instagramKey(hit.instagram) ?? "", { shouldDirty: true });
+    setIgPrompt(null);
+  };
 
   const secs = useMemo(() => sections ?? [{ key: "_", title: "" }], [sections]);
   const fieldsOf = (k: string) => fields.filter((f) => (f.section ?? secs[0].key) === k);
@@ -101,6 +185,14 @@ export function EntityForm({
 
   const onSubmit = handleSubmit((values) => {
     setServerError(null);
+    if (igMode === "customer") {
+      const hit = matchIg(values.instagram);
+      if (hit) {
+        setIgPrompt(hit);
+        setServerError("已有這位顧客，請改用既有資料");
+        return;
+      }
+    }
     start(async () => {
       const res = await action(values);
       if (!res.ok) {
@@ -135,8 +227,9 @@ export function EntityForm({
   });
 
   const multi = secs.length > 1;
+  const watched = watch();
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form onSubmit={readOnly ? (e) => e.preventDefault() : onSubmit} noValidate className="space-y-5">
       {hasDraft && draftKey && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-info-soft px-4 py-2.5 text-sm text-fg">
           發現尚未送出的草稿。
@@ -180,7 +273,7 @@ export function EntityForm({
       )}
 
       {secs.map((s, i) => (
-        <fieldset key={s.key} className={cn("rounded-[var(--radius-card)] border border-border bg-surface p-5", multi && i !== step && "hidden md:block")}>
+        <fieldset key={s.key} disabled={readOnly} className={cn("rounded-[var(--radius-card)] border border-border bg-surface p-5", multi && i !== step && "hidden md:block")}>
           {s.title && (
             <legend className="sr-only">{s.title}</legend>
           )}
@@ -191,9 +284,10 @@ export function EntityForm({
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {fieldsOf(s.key).map((f) => (
-              <FieldInput key={f.name} f={f} register={register} errors={formState.errors} control={control} />
-            ))}
+            {fieldsOf(s.key).map((f) => {
+              const shown = !f.showWhen || String(watched[f.showWhen.field] ?? "") === f.showWhen.equals;
+              return <FieldInput key={f.name} f={f} register={register} errors={formState.errors} control={control} hidden={!shown} disabled={readOnly} />;
+            })}
           </div>
         </fieldset>
       ))}
@@ -217,12 +311,50 @@ export function EntityForm({
             )}
           </div>
         )}
-        <Button type="submit" disabled={pending} className="ml-auto md:ml-0">
-          {pending ? "處理中…" : submitLabel}
-        </Button>
+        {!readOnly && (
+          <Button type="submit" disabled={pending} className="ml-auto md:ml-0">
+            {pending ? "處理中…" : submitLabel}
+          </Button>
+        )}
         {formState.isDirty && !pending && <span className="text-xs text-muted">有未儲存的變更</span>}
         {footer}
       </div>
+      <dialog
+        ref={igDialog}
+        className="m-auto w-[calc(100%-1rem)] max-w-md rounded-[var(--radius-card)] border border-border bg-surface p-5 text-fg backdrop:bg-black/40"
+        onClose={() => {
+          igDismissed.current = instagramKey(igValue == null ? "" : String(igValue));
+          setIgPrompt(null);
+        }}
+      >
+        {igPrompt && (
+          <div className="grid gap-4">
+            <p className="text-sm">已有這位顧客：{igPrompt.name || "（未命名）"}（{instagramDisplay(igPrompt.instagram)}）。要沿用嗎？</p>
+            <div className="flex flex-col gap-2">
+              {igMode === "customer" ? (
+                <Button type="button" className="h-11 min-h-[44px] w-full" onClick={() => router.push(`/customers/view/?id=${igPrompt.id}`)}>
+                  查看既有顧客
+                </Button>
+              ) : (
+                <Button type="button" className="h-11 min-h-[44px] w-full" onClick={() => adoptIg(igPrompt)}>
+                  沿用這位顧客
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 min-h-[44px] w-full"
+                onClick={() => {
+                  igDismissed.current = instagramKey(String(igValue ?? ""));
+                  setIgPrompt(null);
+                }}
+              >
+                {igMode === "customer" ? "返回修改" : "仍要新增"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </dialog>
     </form>
   );
 }
@@ -234,7 +366,7 @@ function getErr(errors: FieldErrors<Values>, name: string): string | undefined {
   return (cur as { message?: string } | undefined)?.message;
 }
 
-function FieldInput({ f, register, errors, control }: { f: FieldDef; register: UseFormRegister<Values>; errors: FieldErrors<Values>; control: Control<Values> }) {
+function FieldInput({ f, register, errors, control, hidden, disabled }: { f: FieldDef; register: UseFormRegister<Values>; errors: FieldErrors<Values>; control: Control<Values>; hidden?: boolean; disabled?: boolean }) {
   const err = getErr(errors, f.name);
   const id = "f-" + f.name.replaceAll(".", "-");
   if (f.type === "hidden") return <input type="hidden" {...register(f.name)} />;
@@ -259,6 +391,34 @@ function FieldInput({ f, register, errors, control }: { f: FieldDef; register: U
         </select>
       );
       break;
+    case "ig": {
+      const reg = register(f.name, rules);
+      input = (
+        <div className="relative">
+          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted" aria-hidden>
+            @
+          </span>
+          <input
+            {...reg}
+            id={id}
+            disabled={disabled}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            inputMode="text"
+            aria-invalid={!!err}
+            aria-describedby={err ? id + "-err" : f.hint ? id + "-hint" : undefined}
+            className={cn(inputCls, "pl-7")}
+            onChange={(e) => {
+              const key = instagramKey(e.target.value) ?? "";
+              e.target.value = key;
+              void reg.onChange(e);
+            }}
+          />
+        </div>
+      );
+      break;
+    }
     case "checkbox":
       return (
         <label className={cn("flex items-center gap-2 text-sm", f.wide && "sm:col-span-2 lg:col-span-3")}>
@@ -275,6 +435,7 @@ function FieldInput({ f, register, errors, control }: { f: FieldDef; register: U
             inputMode={f.type === "number" ? "decimal" : f.type === "mmss" ? "numeric" : undefined}
             placeholder={f.placeholder ?? (f.type === "mmss" ? "mm:ss" : undefined)}
             className={cn(inputCls, f.unit && "pr-12")}
+            disabled={disabled}
             {...common}
           />
           {f.unit && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted">{f.unit}</span>}
@@ -282,7 +443,7 @@ function FieldInput({ f, register, errors, control }: { f: FieldDef; register: U
       );
   }
   return (
-    <div className={cn("min-w-0", f.wide && "sm:col-span-2 lg:col-span-3")}>
+    <div className={cn("min-w-0", f.wide && "sm:col-span-2 lg:col-span-3", hidden && "hidden")} hidden={hidden}>
       <label htmlFor={id} className="mb-1 block text-xs font-medium text-muted">
         {f.label}
         {f.required && <span className="text-danger"> *</span>}

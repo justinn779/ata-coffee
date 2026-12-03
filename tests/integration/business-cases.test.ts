@@ -185,7 +185,7 @@ describe("Case 5：取消訂單", () => {
     await packageUnits(r.roastedLotId, f.v100.id, 4);
     const o = await order(f.v100.id, 1);
     await op("order.confirmPayment", { orderId: o.id });
-    await op("order.ship", { orderId: o.id });
+    await op("order.ship", { orderId: o.id, trackingNo: "T1" });
     await expect(op("order.cancel", { orderId: o.id })).rejects.toThrow(/退貨/);
   });
 });
@@ -236,7 +236,7 @@ describe("Case 7：歷史成本快照", () => {
     await packageUnits(r1.roastedLotId, f.v100.id, 4);
     const o = await order(f.v100.id, 2);
     await op("order.confirmPayment", { orderId: o.id });
-    await op("order.ship", { orderId: o.id });
+    await op("order.ship", { orderId: o.id, trackingNo: "T1" });
     const before = await orderDoc(o.id);
     const itemBefore = (await docs(C.orderItems, "orderId", o.id))[0];
     await op("green.correctCost", { greenLotId: g.id, unitPricePerKg: "1200", reason: "供應商補開發票" });
@@ -261,7 +261,7 @@ describe("Case 8：退貨", () => {
     const pk = await packageUnits(r.roastedLotId, f.v100.id, 4);
     const o = await order(f.v100.id, 2);
     await op("order.confirmPayment", { orderId: o.id });
-    await op("order.ship", { orderId: o.id });
+    await op("order.ship", { orderId: o.id, trackingNo: "T1" });
     expect(n((await lotOf(pk.lotId)).onHand)).toBe(2);
     const alloc = (await docs(C.allocations, "orderId", o.id))[0];
     await op("order.return", { orderId: o.id, reason: "包裝破損", items: [{ allocationId: alloc.id, quantity: "2" }] });
@@ -333,7 +333,7 @@ describe("Case 10：全流程追溯", () => {
     const pk = await packageUnits(r.roastedLotId, f.v100.id, 4, 3);
     const o = await op<{ id: string }>("order.create", { customerName: "王小明", customerPhone: "0912345678", shippingAddress: "臺北市", items: [{ variantId: f.v100.id, quantity: "2" }] });
     await op("order.confirmPayment", { orderId: o.id });
-    await op("order.ship", { orderId: o.id });
+    await op("order.ship", { orderId: o.id, trackingNo: "T1" });
     const t = await op<{ chains: Array<Record<string, any>>; checks: Array<Record<string, unknown>> }>("order.trace", { orderId: o.id }); // eslint-disable-line @typescript-eslint/no-explicit-any
     const c = t.chains[0];
     expect(c.sku).toBe("YRG-100");
