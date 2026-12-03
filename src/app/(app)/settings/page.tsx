@@ -385,14 +385,61 @@ function DataExport() {
   );
 }
 
+const ADMIN_ROLE_OPTIONS = [
+  { value: "ADMIN", label: "ADMIN" },
+  { value: "STAFF", label: "STAFF" },
+  { value: "VIEWER", label: "VIEWER" },
+];
+
 function Admins() {
+  const { user } = useAuth();
   const a = useCol("admins", [], "createdAt", false);
   return (
     <div className="grid gap-6">
-      <Notice>新增管理員：先在 Firebase Console → Authentication 建立使用者（Email／密碼由該使用者自行設定），再把該使用者的 UID 加入下方名單。</Notice>
       <Card>
-        <CardHeader title="管理員名單" action={<ActionDialog label="＋ 新增管理員" size="sm" title="新增管理員" fields={[{ name: "uid", label: "使用者 UID", required: true }, { name: "email", label: "Email", required: true }, { name: "name", label: "名稱", required: true }]} action={opAction("admin.add")} />} />
-        <SimpleTable head={["名稱", "Email", "角色", "UID", "加入時間"]} rows={a.data.map((x) => [x.name, x.email, x.role, <code key="u" className="text-xs">{x.id}</code>, fmtDateTime(x.createdAt)])} />
+        <CardHeader
+          title="管理員名單"
+          action={
+            <ActionDialog
+              label="＋ 新增管理員"
+              size="sm"
+              title="新增管理員"
+              fields={[
+                { name: "email", label: "Email", required: true },
+                { name: "name", label: "名稱", required: true },
+                { name: "password", label: "密碼（至少 6 字元）", type: "password", required: true },
+                { name: "role", label: "角色", type: "select", options: ADMIN_ROLE_OPTIONS, defaultValue: "ADMIN" },
+              ]}
+              action={opAction("admin.add")}
+            />
+          }
+        />
+        <SimpleTable
+          head={["名稱", "Email", "角色", "加入時間", ""]}
+          rows={a.data.map((x) => [
+            x.name,
+            x.email,
+            x.role,
+            fmtDateTime(x.createdAt),
+            <span key="e" className="flex gap-1">
+              <ActionDialog
+                label="編輯"
+                size="sm"
+                variant="ghost"
+                title={`編輯管理員「${s(x.name)}」`}
+                payload={{ id: x.id }}
+                fields={[
+                  { name: "name", label: "名稱", required: true, defaultValue: s(x.name) },
+                  { name: "role", label: "角色", type: "select", options: ADMIN_ROLE_OPTIONS, defaultValue: s(x.role) },
+                  { name: "password", label: "重設密碼（留空表示不變更，至少 6 字元）", type: "password" },
+                ]}
+                action={opAction("admin.update")}
+              />
+              {x.id !== user?.uid && <DeleteButton what="管理員" name={String(x.name ?? "")} id={x.id} op="admin.delete" />}
+            </span>,
+          ])}
+          empty={a.loading ? "載入中…" : "尚無資料"}
+        />
       </Card>
     </div>
   );

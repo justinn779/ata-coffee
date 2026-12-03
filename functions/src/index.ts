@@ -5,6 +5,7 @@
  *  - dailyDigest：每天 08:30（臺北）寄送每日彙整到 Telegram／Email
  */
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { setGlobalOptions } from "firebase-functions/v2";
@@ -23,6 +24,7 @@ import { notifyAfterOp, sendDailySummary } from "./notify/notify";
 
 initializeApp();
 const db = getFirestore();
+const adminAuth = getAuth();
 setGlobalOptions({ region: "asia-east1", maxInstances: 10 });
 const BOOTSTRAP_ADMIN_EMAIL = defineString("BOOTSTRAP_ADMIN_EMAIL", { default: "" });
 /** App Check 強制驗證：正式環境在 functions/.env.<專案> 設 ENFORCE_APP_CHECK=true；模擬器預設 false */
@@ -60,7 +62,7 @@ export const api = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, timeoutSeconds: 
     if (!admin.exists) throw new HttpsError("permission-denied", "此帳號不是管理員");
     if (admin.data()?.role === "VIEWER") throw new HttpsError("permission-denied", "權限不足");
     if (!auth.token.email_verified && process.env.FUNCTIONS_EMULATOR !== "true" && admin.data()?.requireVerified) throw new HttpsError("permission-denied", "請先驗證 Email");
-    const ctx: OpCtx = { db, actor: { userId: auth.uid, name: (admin.data()?.name as string) ?? auth.token.email ?? null, ip: req.rawRequest.ip ?? null }, readFile };
+    const ctx: OpCtx = { db, actor: { userId: auth.uid, name: (admin.data()?.name as string) ?? auth.token.email ?? null, ip: req.rawRequest.ip ?? null }, readFile, auth: adminAuth };
     const data = await runOp(opName, req.data?.input, ctx);
     return { ok: true, data };
   } catch (e) {
