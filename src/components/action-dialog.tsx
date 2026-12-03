@@ -70,7 +70,11 @@ export function ActionDialog({
 
   const open = () => {
     const init: Record<string, string> = {};
-    for (const f of fields) init[f.name] = f.defaultValue ?? "";
+    for (const f of fields) {
+      // 下拉沒指定預設、也沒有空白選項時，送出第一個選項。避免畫面看起來已選、送出卻是空字串。
+      const first = f.type === "select" && f.defaultValue == null && f.options?.[0] && !f.options.some((o) => o.value === "") ? f.options[0].value : undefined;
+      init[f.name] = f.defaultValue ?? first ?? "";
+    }
     setLive(init);
     setError(null);
     ref.current?.showModal();
