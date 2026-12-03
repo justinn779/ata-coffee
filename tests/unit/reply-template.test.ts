@@ -4,9 +4,9 @@
 import { describe, expect, it } from "vitest";
 import { CARRIERS, carrierLabel, adminRoleLabel } from "../../src/lib/labels";
 import { SAMPLE_REPLY_TEMPLATES } from "../../scripts/reply-templates";
-import { EXPECTED_SHIP_PLACEHOLDER, EXPECTED_SHIP_REQUIRED, PICKUP_PLACEHOLDER, PICKUP_REQUIRED_PREVIEW, TRACKING_PLACEHOLDER, TRACKING_REQUIRED_PREVIEW, composeReplyPreview, fillReplyTemplate, paymentInfoText, QR_PASTE_HINT } from "../../src/lib/reply";
+import { EXPECTED_SHIP_PLACEHOLDER, EXPECTED_SHIP_REQUIRED, PAYMENT_PLACEHOLDER, PICKUP_PLACEHOLDER, PICKUP_REQUIRED_PREVIEW, TRACKING_PLACEHOLDER, TRACKING_REQUIRED_PREVIEW, composeReplyPreview, fillReplyTemplate, paymentInfoText, QR_PASTE_HINT } from "../../src/lib/reply";
 import { LAST5_ERROR, digitsFieldValue, normalizeLast5 } from "../../src/lib/remittance";
-import { instagramDisplay, instagramKey, instagramStored } from "../../src/lib/instagram";
+import { IG_CHAR_ERROR, IG_POST_ERROR, IG_URL_ERROR, instagramDisplay, instagramKey, instagramStored, instagramWrite } from "../../src/lib/instagram";
 import { DELIVERY_METHOD, normalizeTracking, shipDateShift } from "../../src/lib/shipping";
 
 describe("回覆範本", () => {
@@ -45,6 +45,7 @@ describe("回覆範本", () => {
 
     const empty = composeReplyPreview({ template: "請匯款\n{{收款資訊}}", payment: {}, paymentLoading: false, hasQr: true, customerName: "示範", orderNo: "SO-1", amount: "NT$ 1" });
     expect(empty.text).not.toContain("尚未設定");
+    expect(empty.text).toContain(PAYMENT_PLACEHOLDER);
     expect(empty.text).not.toMatch(/QR|後台/);
     expect(empty.canCopy).toBe(false);
     expect(empty.qrHint).toBe(QR_PASTE_HINT);
@@ -133,9 +134,18 @@ describe("回覆範本", () => {
 
     expect(instagramKey(" @Ata Coffee ")).toBe("atacoffee");
     expect(instagramKey("https://www.instagram.com/Ata_Coffee/")).toBe("ata_coffee");
+    expect(instagramKey("https://www.instagram.com/p/AbCdEf/")).toBeNull();
+    expect(instagramKey("https://instagram.com/stories/ata_coffee/")).toBeNull();
+    expect(instagramKey("咖啡ata")).toBeNull();
     expect(instagramKey("https://example.com/ata")).toBeNull();
     expect(instagramStored("https://example.com/ata")).toBeNull();
+    expect(instagramStored("咖啡ata")).toBeNull();
     expect(instagramStored("ATA_COFFEE")).toBe("@ata_coffee");
+    expect(() => instagramWrite("https://www.instagram.com/p/AbCdEf/")).toThrow(IG_POST_ERROR);
+    expect(() => instagramWrite("https://instagram.com/stories/ata_coffee/")).toThrow(IG_POST_ERROR);
+    expect(() => instagramWrite("咖啡ata")).toThrow(IG_CHAR_ERROR);
+    expect(() => instagramWrite("https://example.com/ata")).toThrow(IG_URL_ERROR);
+    expect(instagramWrite("https://www.instagram.com/Ata_Coffee/")).toBe("@ata_coffee");
     expect(instagramDisplay("ata_coffee")).toBe("@ata_coffee");
     expect(normalizeTracking("  ab-12 ")).toBe("AB-12");
     expect(shipDateShift("2026-12-15", "2026-12-16")).toBe("預計 12/15 → 實際 12/16");

@@ -30,7 +30,7 @@ export function LinkButton({ variant = "primary", size = "md", className, ...p }
 }
 
 export function Card({ className, ...p }: ComponentProps<"section">) {
-  return <section className={cn("rounded-[var(--radius-card)] border border-border bg-surface", className)} {...p} />;
+  return <section className={cn("min-w-0 rounded-[var(--radius-card)] border border-border bg-surface", className)} {...p} />;
 }
 
 export function CardHeader({ title, description, action, className }: { title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string }) {
@@ -143,13 +143,13 @@ export function Tabs({ tabs, active }: { tabs: Array<{ key: string; label: strin
 }
 
 export function Notice({ tone = "info", children }: { tone?: Tone; children: ReactNode }) {
-  return <div className={cn("rounded-lg px-4 py-3 text-sm", tones[tone])}>{children}</div>;
+  return <div className={cn("break-words rounded-lg px-4 py-3 text-sm", tones[tone])}>{children}</div>;
 }
 
 export function SimpleTable({ head, rows, empty = "尚無資料", wrap = [] }: { head: ReactNode[]; rows: ReactNode[][]; empty?: string; wrap?: number[] }) {
   if (!rows.length) return <p className="px-5 py-6 text-sm text-muted">{empty}</p>;
   return (
-    <div className="overflow-x-auto">
+    <div className="max-w-full min-w-0 overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted">

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useFieldArray, useForm, type Control, type UseFormRegister, type FieldErrors } from "react-hook-form";
 import type { ActionResult } from "@/lib/action-result";
-import { duplicateCustomerMessage, instagramDisplay, instagramKey } from "@/lib/instagram";
+import { duplicateCustomerMessage, instagramDisplay, instagramIssue, instagramKey, parseInstagram } from "@/lib/instagram";
 import { toast } from "./toast";
 import { Button, cn } from "./ui";
 
@@ -94,7 +94,7 @@ export function EntityForm({
   const [hasDraft, setHasDraft] = useState(false);
   const submitted = useRef(false);
   const form = useForm<Values>({ defaultValues });
-  const { register, handleSubmit, formState, setError, reset, watch, control, getValues, setValue } = form;
+  const { register, handleSubmit, formState, setError, clearErrors, reset, watch, control, getValues, setValue } = form;
   const customerId = watch("customerId");
   const seenCustomer = useRef<string | null>(null);
   useEffect(() => {
@@ -191,6 +191,12 @@ export function EntityForm({
 
   const onSubmit = handleSubmit((values) => {
     setServerError(null);
+    const igErr = instagramIssue(values.instagram == null ? "" : String(values.instagram));
+    if (igErr) {
+      setError("instagram", { message: igErr });
+      setServerError(igErr);
+      return;
+    }
     if (igMode === "customer" && !igUnchanged(values.instagram)) {
       const hit = matchIg(values.instagram);
       if (hit) {
@@ -292,7 +298,7 @@ export function EntityForm({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {fieldsOf(s.key).map((f) => {
               const shown = !f.showWhen || String(watched[f.showWhen.field] ?? "") === f.showWhen.equals;
-              return <FieldInput key={f.name} f={f} register={register} errors={formState.errors} control={control} hidden={!shown} disabled={readOnly} />;
+              return <FieldInput key={f.name} f={f} register={register} errors={formState.errors} control={control} hidden={!shown} disabled={readOnly} setError={setError} clearErrors={clearErrors} />;
             })}
           </div>
         </fieldset>
@@ -376,7 +382,7 @@ function getErr(errors: FieldErrors<Values>, name: string): string | undefined {
   return (cur as { message?: string } | undefined)?.message;
 }
 
-function FieldInput({ f, register, errors, control, hidden, disabled }: { f: FieldDef; register: UseFormRegister<Values>; errors: FieldErrors<Values>; control: Control<Values>; hidden?: boolean; disabled?: boolean }) {
+function FieldInput({ f, register, errors, control, hidden, disabled, setError, clearErrors }: { f: FieldDef; register: UseFormRegister<Values>; errors: FieldErrors<Values>; control: Control<Values>; hidden?: boolean; disabled?: boolean; setError?: (name: string, error: { type?: string; message: string }) => void; clearErrors?: (name?: string) => void }) {
   const err = getErr(errors, f.name);
   const id = "f-" + f.name.replaceAll(".", "-");
   if (f.type === "hidden") return <input type="hidden" {...register(f.name)} />;
@@ -402,7 +408,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled }: { f: Fie
       );
       break;
     case "ig": {
-      const reg = register(f.name, rules);
+      const reg = register(f.name, { ...rules, validate: (v) => instagramIssue(v == null ? "" : String(v)) ?? true });
       input = (
         <div className="relative">
           <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted" aria-hidden>
@@ -420,9 +426,40 @@ function FieldInput({ f, register, errors, control, hidden, disabled }: { f: Fie
             aria-describedby={err ? id + "-err" : f.hint ? id + "-hint" : undefined}
             className={cn(inputCls, "pl-7")}
             onChange={(e) => {
-              const key = instagramKey(e.target.value) ?? "";
-              e.target.value = key;
+              const el = e.target;
+              const raw = el.value;
+              const start = el.selectionStart ?? raw.length;
+              const end = el.selectionEnd ?? start;
+              let next = raw;
+              let cursor = start;
+              let cursorEnd = end;
+              if (/instagram\.com\//i.test(raw)) {
+                const parsed = parseInstagram(raw);
+                if (parsed.ok && parsed.key) {
+                  next = parsed.key;
+                  cursor = next.length;
+                  cursorEnd = next.length;
+                }
+              } else if (/^@+/.test(raw)) {
+                const cut = raw.match(/^@+/)?.[0].length ?? 0;
+                next = raw.slice(cut);
+                cursor = Math.max(0, start - cut);
+                cursorEnd = Math.max(0, end - cut);
+              }
+              if (next !== raw) {
+                el.value = next;
+                const place = () => {
+                  try {
+                    el.setSelectionRange(cursor, cursorEnd);
+                  } catch {}
+                };
+                place();
+                requestAnimationFrame(place);
+              }
               void reg.onChange(e);
+              const issue = instagramIssue(el.value);
+              if (issue) setError?.(f.name, { type: "validate", message: issue });
+              else clearErrors?.(f.name);
             }}
           />
         </div>

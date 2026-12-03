@@ -10,6 +10,7 @@ export interface PaymentInfoFields {
 }
 
 export const PAYMENT_UNSET_LABEL = "（尚未設定收款資訊）";
+export const PAYMENT_PLACEHOLDER = "【請先填收款資訊】";
 export const QR_PASTE_HINT = "請在 Instagram 另外傳圖";
 
 /** 有填的欄位組成純文字；完全空白時回傳 null（不要把提示句寫進剪貼簿）。 */
@@ -89,7 +90,7 @@ export function composeReplyPreview(args: {
     customerName: args.customerName,
     orderNo: args.orderNo,
     amount: args.amount,
-    paymentInfo: paymentBlocked ? "" : (body ?? ""),
+    paymentInfo: paymentBlocked ? (args.paymentLoading ? "" : PAYMENT_PLACEHOLDER) : (body ?? ""),
     expectedShipOn: expectedBlocked ? EXPECTED_SHIP_PLACEHOLDER : args.expectedShipOn,
     trackingNo: trackingBlocked ? TRACKING_PLACEHOLDER : args.trackingNo,
     pickupStore: pickupBlocked ? PICKUP_PLACEHOLDER : args.pickupStore,

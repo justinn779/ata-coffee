@@ -7,7 +7,7 @@ import type { Auth } from "firebase-admin/auth";
 import { z } from "zod";
 import { D } from "../../src/lib/decimal";
 import { DomainError } from "../../src/lib/errors";
-import { duplicateCustomerMessage, instagramKey, instagramStored } from "../../src/lib/instagram";
+import { duplicateCustomerMessage, instagramKey, instagramWrite } from "../../src/lib/instagram";
 import { LAST5_ERROR, normalizeLast5 } from "../../src/lib/remittance";
 import { ACTUAL_SHIP_FUTURE, normalizeTracking } from "../../src/lib/shipping";
 import { parseTaipeiLocal, todayTaipei } from "../../src/lib/time";
@@ -641,7 +641,7 @@ export const OPS = {
           if (shippedOn) shipment = { ...shipment, shippedOn, shippedAt: parseTaipeiLocal(`${shippedOn}T12:00`).toISOString() };
         }
         const patch: Record<string, unknown> = { ...d };
-        if (instagram !== undefined) patch.instagram = instagramStored(instagram);
+        if (instagram !== undefined) patch.instagram = instagramWrite(instagram);
         if (shippingMethod?.trim()) patch.shippingMethod = shippingMethod.trim();
         if (pickupStoreName !== undefined) patch.pickupStoreName = pickupStoreName?.trim() || null;
         if (pickupStoreNo !== undefined) patch.pickupStoreNo = pickupStoreNo?.trim() || null;
@@ -696,7 +696,7 @@ export const OPS = {
   "order.trace": op(z.object({ orderId: docId("訂單") }), (i, ctx) => traceOrder(ctx.db, i.orderId)),
   "customer.save": op(z.object({ id: optDocId(), name: reqStr("顧客名稱", 100), phone: optStr(50), email: optEmail(), instagram: keepStr(100), address: optStr(500), note: optStr() }), ({ id, ...d }, ctx) =>
     tx(ctx, async (t) => {
-      const instagram = d.instagram === undefined ? undefined : instagramStored(d.instagram);
+      const instagram = d.instagram === undefined ? undefined : instagramWrite(d.instagram);
       const key = instagramKey(instagram);
       const prevDoc = id ? await t.must(C.customers, id, "顧客") : null;
       const prev = instagramKey((prevDoc?.instagram as string | null) ?? null);

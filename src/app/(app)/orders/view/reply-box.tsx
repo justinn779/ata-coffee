@@ -45,12 +45,12 @@ export function ReplyBox({ order }: { order: Row }) {
   return (
     <Card>
       <CardHeader title="客服回覆" description="選擇範本後帶入這筆訂單的顧客、編號、金額與收款資訊。只複製到剪貼簿，不會自動傳送。" />
-      <CardBody className="grid gap-3">
+      <CardBody className="grid min-w-0 gap-3 [&>*]:min-w-0">
         {templates.error && <Notice tone="warning">{templates.error}</Notice>}
         {preview.warning && <Notice tone="warning">{preview.warning}</Notice>}
         <label className="text-xs text-muted">
           範本
-          <select value={id} onChange={(e) => setId(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg">
+          <select value={id} onChange={(e) => setId(e.target.value)} className="mt-1 h-10 w-full min-w-0 max-w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg">
             <option value="">選擇範本</option>
             {list.map((t) => (
               <option key={t.id} value={t.id}>
@@ -61,7 +61,7 @@ export function ReplyBox({ order }: { order: Row }) {
         </label>
         <label className="text-xs text-muted">
           預覽
-          <textarea readOnly value={preview.text} rows={6} className="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-fg" placeholder={list.length ? "選擇範本後顯示預覽" : "尚未建立範本。請到系統設定 → 客服回覆範本。"} />
+          <textarea readOnly value={preview.text} rows={6} className="mt-1 w-full max-w-full break-words rounded-lg border border-border bg-bg px-3 py-2 text-sm text-fg" placeholder={list.length ? "選擇範本後顯示預覽" : "尚未建立範本。請到系統設定 → 客服回覆範本。"} />
         </label>
         {preview.qrHint && <p className="text-xs text-muted">{preview.qrHint}</p>}
         <Button type="button" variant="outline" className="w-fit" disabled={!preview.canCopy} onClick={copy}>

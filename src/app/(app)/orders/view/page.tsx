@@ -77,7 +77,7 @@ export default function OrderDetail() {
                           ) : (
                             <Notice tone="warning">尚未填取貨門市，請先向顧客確認</Notice>
                           )}
-                          {(String(x.shippingMethod ?? "").includes("宅配") || (legacyShipmentText({ shippingMethod: x.shippingMethod, shipment: x.shipment }) ?? "").includes("宅配")) && <Notice tone="warning">系統現在只能以 7-11 出貨，確認嗎？</Notice>}
+                          {(String(x.shippingMethod ?? "").includes("宅配") || (legacyShipmentText({ shippingMethod: x.shippingMethod, shipment: x.shipment }) ?? "").includes("宅配")) && <Notice tone="warning">這筆訂單原本是宅配，系統現在只能以 7-11 交貨便出貨</Notice>}
                         </>
                       }
                       fields={[
@@ -85,7 +85,7 @@ export default function OrderDetail() {
                           ? []
                           : [
                               { name: "pickupStoreName", label: "取貨門市名稱" },
-                              { name: "pickupStoreNo", label: "取貨門市店號" },
+                              { name: "pickupStoreNo", label: "取貨門市店號（選填）" },
                             ]),
                         { name: "shippedOn", label: "實際出貨日", type: "date" as const, defaultValue: todayTaipei(), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
                         { name: "trackingNo", label: "7-11 交貨便編號", required: true, requiredMessage: "請填寫 7-11 交貨便編號", normalize: "upper" as const },
@@ -132,7 +132,7 @@ export default function OrderDetail() {
                         { name: "instagram", label: "Instagram 帳號", defaultValue: instagramKey(x.instagram) ?? "", hint: "選填，例如 @ata_coffee" },
                         { name: "shippingAddress", label: "收件地址", type: "textarea", defaultValue: x.shippingAddress ?? "" },
                         { name: "pickupStoreName", label: "取貨門市名稱", defaultValue: x.pickupStoreName ?? "" },
-                        { name: "pickupStoreNo", label: "取貨門市店號", defaultValue: x.pickupStoreNo ?? "" },
+                        { name: "pickupStoreNo", label: "取貨門市店號（選填）", defaultValue: x.pickupStoreNo ?? "" },
                         ...(x.shipment
                           ? [
                               { name: "trackingNo", label: "7-11 交貨便編號", normalize: "upper" as const, defaultValue: x.shipment.trackingNo ?? "" },
@@ -149,13 +149,13 @@ export default function OrderDetail() {
                 </>
               }
             />
-            <div className="grid gap-6">
+            <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
               {x.fulfillmentStatus === "AWAITING_PACKAGING" && (
                 <Notice tone="warning">
                   此訂單有接單後分裝的品項：{pos.data.filter((p) => p.status === "PLANNED").map((p) => <A key={p.id} href={`/production/view/?id=${p.id}`}>{` ${p.orderNo}`}</A>)}，完成分裝後會自動分配並轉為「可出貨」。
                 </Notice>
               )}
-              <div className="grid gap-6 lg:grid-cols-3">
+              <div className="grid min-w-0 gap-6 [&>*]:min-w-0 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
                   <CardHeader title="訂單明細" description="單價、商品名稱與成本均為快照，不隨日後價格變動" />
                   <SimpleTable head={["品項編號", "商品", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "履約方式"]} rows={items.data.map((it) => [it.skuSnapshot, it.nameSnapshot, it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} />
@@ -176,7 +176,7 @@ export default function OrderDetail() {
                 <SimpleTable head={["品項編號", "成品批次", "數量", "每件成本", "狀態"]} rows={allocs.data.map((a) => [a.sku, <A key="l" href={`/inventory/lot/?id=${a.lotId}`}>{a.lotCode}</A>, fmtNum(a.quantity, 0), fmtMoney2(a.unitCost), a.status === "RESERVED" ? <Badge key="s" tone="warning">已保留</Badge> : a.status === "SHIPPED" ? <Badge key="s" tone="sage">已出貨</Badge> : <Badge key="s">已釋放</Badge>])} empty="尚未分配批次" />
               </Card>
               <ReplyBox order={x} />
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid min-w-0 gap-6 [&>*]:min-w-0 lg:grid-cols-2">
                 <Card>
                   <CardHeader title="付款紀錄" />
                   <SimpleTable head={["時間", "類型", "方式", "金額", "參考"]} rows={pays.data.map((p) => [fmtDateTime(p.occurredAt), p.type === "PAYMENT" ? "付款" : "退款", PAYMENT_METHOD[p.method], fmtMoney(p.amount), p.reference ?? "—"])} empty="尚無付款紀錄" />
@@ -272,7 +272,7 @@ function ShipInfo({ order, canWrite }: { order: Row; canWrite: boolean }) {
   return (
     <Card>
       <CardHeader title="出貨資訊" description="新出貨一律使用 7-11 交貨便（店到店）。舊訂單上的其他物流文字會留著。" />
-      <CardBody className="grid gap-3 text-sm">
+      <CardBody className="grid min-w-0 gap-3 text-sm [&>*]:min-w-0">
         <p>配送方式：{DELIVERY_METHOD}</p>
         {legacy && <p className="text-xs text-muted">原紀錄：{legacy}</p>}
         <p>取貨門市：{pickup ?? "未設定"}</p>
@@ -285,7 +285,7 @@ function ShipInfo({ order, canWrite }: { order: Row; canWrite: boolean }) {
         {shift && <p className="text-xs text-muted">{shift}</p>}
         {canWrite && !shipped && order.fulfillmentStatus !== "CANCELLED" && (
           <form
-            className="mt-2 grid gap-3 sm:grid-cols-2"
+            className="mt-2 grid min-w-0 gap-3 [&>*]:min-w-0 sm:grid-cols-2"
             onSubmit={async (e) => {
               e.preventDefault();
               const fd = new FormData(e.currentTarget);
@@ -307,7 +307,7 @@ function ShipInfo({ order, canWrite }: { order: Row; canWrite: boolean }) {
           >
             <label className="text-xs text-muted sm:col-span-2">
               預計出貨日（選填）
-              <input name="expectedShipOn" type="date" defaultValue={order.expectedShipOn ?? ""} className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
+              <input name="expectedShipOn" type="date" defaultValue={order.expectedShipOn ?? ""} className="mt-1 h-10 w-full min-w-0 max-w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
               <span className="mt-1 block">預購商品請填大約出貨日</span>
             </label>
             <label className="text-xs text-muted">
@@ -315,7 +315,7 @@ function ShipInfo({ order, canWrite }: { order: Row; canWrite: boolean }) {
               <input name="pickupStoreName" defaultValue={order.pickupStoreName ?? ""} className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
             </label>
             <label className="text-xs text-muted">
-              取貨門市店號
+              取貨門市店號（選填）
               <input name="pickupStoreNo" defaultValue={order.pickupStoreNo ?? ""} className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
             </label>
             {err && <p className="text-sm text-danger sm:col-span-2">{err}</p>}

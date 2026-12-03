@@ -117,6 +117,12 @@ describe("Instagram 重複", () => {
     expect((await docs(C.customers)).find((x) => x.id === "dup-b")?.name).toBe("乙改名");
     await op("customer.save", { name: "沒有帳號的丙" });
     await op("customer.save", { name: "沒有帳號的丁" });
+    await expect(op("customer.save", { name: "錯字", instagram: "咖啡ata" })).rejects.toThrow(/只能有英數字/);
+    await expect(op("customer.save", { name: "貼文", instagram: "https://www.instagram.com/p/AbCdEf/" })).rejects.toThrow(/貼文、限動/);
+    await expect(op("customer.save", { name: "限動", instagram: "https://instagram.com/stories/ata_coffee/" })).rejects.toThrow(/貼文、限動/);
+    expect((await docs(C.customers)).some((x) => x.instagram === "@ata" || x.instagram === "@p" || x.instagram === "@stories")).toBe(false);
+    const profile = await op<{ id: string }>("customer.save", { name: "個人頁", instagram: "https://www.instagram.com/profile.only/" });
+    expect((await docs(C.customers)).find((x) => x.id === profile.id)?.instagram).toBe("@profile.only");
   });
 });
 

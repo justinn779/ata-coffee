@@ -89,7 +89,7 @@ export default function NewOrderPage() {
                 { name: "shippingAddress", label: "收件地址", section: "a", wide: true },
                 { name: "items", label: "訂購品項", type: "array", section: "b", addLabel: "新增品項", newItem: { quantity: "1" }, itemFields: [{ name: "variantId", label: "商品品項", type: "select", required: true, options: variants }, { name: "quantity", label: "數量", type: "number", required: true }, { name: "discount", label: "折扣金額", type: "number", unit: "TWD" }] },
                 { name: "pickupStoreName", label: "取貨門市名稱", section: "c", hint: "選填。出貨前沒填只會提醒，不會擋住出貨。" },
-                { name: "pickupStoreNo", label: "取貨門市店號", section: "c" },
+                { name: "pickupStoreNo", label: "取貨門市店號（選填）", section: "c", hint: "選填。私訊通常只問店名。" },
                 { name: "expectedShipOn", label: "預計出貨日（選填）", type: "date", section: "c", wide: true, hint: "預購商品請填大約出貨日" },
                 { name: "shippingFee", label: "向顧客收取運費", type: "number", unit: "TWD", section: "c" },
                 { name: "note", label: "訂單備註", type: "textarea", wide: true, section: "c" },

@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { D, money, toDb, type Num, Decimal } from "../../../src/lib/decimal";
 import { DomainError, InsufficientStockError, InvalidStateError } from "../../../src/lib/errors";
 import { CARRIER_LABEL } from "../../../src/lib/labels";
-import { instagramStored } from "../../../src/lib/instagram";
+import { instagramWrite } from "../../../src/lib/instagram";
 import { LAST5_ERROR, normalizeLast5 } from "../../../src/lib/remittance";
 import { ACTUAL_SHIP_FUTURE, DELIVERY_METHOD, TRACKING_REQUIRED, normalizeTracking } from "../../../src/lib/shipping";
 import { addDaysYmd, parseTaipeiLocal, todayTaipei } from "../../../src/lib/time";
@@ -66,7 +66,7 @@ export async function createOrder(tx: Tx, input: CreateOrderInput, actor: Actor)
     customerName: input.customerName.trim(),
     customerPhone: input.customerPhone ?? null,
     customerEmail: input.customerEmail ?? null,
-    instagram: instagramStored(input.instagram),
+    instagram: instagramWrite(input.instagram),
     shippingAddress: input.shippingAddress ?? null,
     shippingMethod: input.shippingMethod?.trim() || DELIVERY_METHOD,
     expectedShipOn: input.expectedShipOn ?? null,
@@ -249,7 +249,7 @@ export async function updateOrder(tx: Tx, orderId: string, input: UpdateOrderInp
     customerName: input.customerName.trim(),
     customerPhone: input.customerPhone ?? null,
     customerEmail: input.customerEmail ?? null,
-    instagram: input.instagram !== undefined ? instagramStored(input.instagram) : ((o.instagram as string | null) ?? null),
+    instagram: input.instagram !== undefined ? instagramWrite(input.instagram) : ((o.instagram as string | null) ?? null),
     channel: input.channel ?? (o.channel as string) ?? "MANUAL",
     shippingAddress: input.shippingAddress ?? null,
     shippingMethod: input.shippingMethod?.trim() || ((o.shippingMethod as string | null) ?? null),
@@ -298,7 +298,7 @@ async function updateShippedOrderInfo(tx: Tx, o: Record<string, unknown> & { id:
     customerName: input.customerName.trim(),
     customerPhone: input.customerPhone ?? null,
     customerEmail: input.customerEmail ?? null,
-    instagram: input.instagram !== undefined ? instagramStored(input.instagram) : ((o.instagram as string | null) ?? null),
+    instagram: input.instagram !== undefined ? instagramWrite(input.instagram) : ((o.instagram as string | null) ?? null),
     channel: input.channel ?? (o.channel as string) ?? "MANUAL",
     shippingAddress: input.shippingAddress ?? null,
     shippingMethod: input.shippingMethod?.trim() || ((o.shippingMethod as string | null) ?? null),
