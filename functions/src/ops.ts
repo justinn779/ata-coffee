@@ -714,7 +714,13 @@ export const OPS = {
   "admin.update": op(z.object({ id: docId("管理員"), name: reqStr("名稱", 100), role: enumList(ADMIN_ROLES, "角色"), password: optStr(100) }), async (i, ctx) => {
     if (i.password) {
       if (i.password.length < 6) throw new DomainError("密碼至少 6 個字元");
-      await ctx.auth!.updateUser(i.id, { password: i.password });
+      try {
+        await ctx.auth!.updateUser(i.id, { password: i.password });
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        if (code === "auth/user-not-found") throw new DomainError("這筆管理員不是用「新增管理員」建立的帳號，沒有對應的登入帳號可以重設密碼；請先刪除，再用「新增管理員」重新建立");
+        throw new DomainError(`重設密碼失敗：${(e as Error).message ?? ""}`);
+      }
     }
     return tx(ctx, async (t) => {
       await t.update(C.admins, i.id, { name: i.name, role: i.role });
