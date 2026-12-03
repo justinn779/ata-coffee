@@ -8,7 +8,7 @@ import { z } from "zod";
 import { D } from "../../src/lib/decimal";
 import { DomainError } from "../../src/lib/errors";
 import { bool, boolStr, docId, enumList, isoDate, isoDateTime, optDec, optDocId, optEmail, optInt, optIsoDate, optMmSs, optStr, reqDec, reqInt, reqStr } from "../../src/lib/zod";
-import { runTx, nowIso } from "./tx";
+import { runTx, nowIso, type Tx } from "./tx";
 import { withSoft } from "./soft";
 import { C, type Actor } from "./types";
 import { audit, DEFAULT_SETTINGS } from "./domain/core";
@@ -48,6 +48,35 @@ interface Op<S extends z.ZodTypeAny> {
 const num = (min: number, max: number) => z.number().min(min).max(max).nullable().optional();
 const op = <S extends z.ZodTypeAny>(schema: S, run: (input: z.infer<S>, ctx: OpCtx) => Promise<unknown>): Op<S> => ({ schema, run });
 const ADMIN_ROLES = ["ADMIN", "STAFF", "VIEWER"] as const;
+const ADMIN_MANAGE_DENIED = "只有 ADMIN 可以管理管理員帳號";
+
+/** 呼叫者必須是 ADMIN（Firestore 名單為準，不看用戶端自稱的角色） */
+async function assertCallerIsAdmin(ctx: OpCtx) {
+  const uid = ctx.actor.userId;
+  if (!uid) throw new DomainError(ADMIN_MANAGE_DENIED, "FORBIDDEN", 403);
+  const me = await ctx.db.collection(C.admins).doc(uid).get();
+  if (!me.exists || me.data()?.role !== "ADMIN") throw new DomainError(ADMIN_MANAGE_DENIED, "FORBIDDEN", 403);
+}
+
+/** 交易內再確認一次，避免角色在檢查後被改掉 */
+async function assertCallerIsAdminTx(t: Tx, ctx: OpCtx) {
+  const uid = ctx.actor.userId;
+  if (!uid) throw new DomainError(ADMIN_MANAGE_DENIED, "FORBIDDEN", 403);
+  const me = await t.get(C.admins, uid);
+  if (!me || me.role !== "ADMIN") throw new DomainError(ADMIN_MANAGE_DENIED, "FORBIDDEN", 403);
+}
+
+/**
+ * 刪除或把角色改離 ADMIN 之後，系統仍須至少留一位 ADMIN。
+ * nextRole 為 null 代表刪除。
+ */
+async function assertAdminRemains(t: Tx, targetId: string, nextRole: string | null, actorId: string | null) {
+  const target = await t.must(C.admins, targetId, "管理員");
+  if (target.role !== "ADMIN" || nextRole === "ADMIN") return;
+  const admins = await t.query(C.admins, [["role", "==", "ADMIN"]]);
+  if (admins.some((a) => a.id !== targetId)) return;
+  throw new DomainError(actorId === targetId ? "不可將自己降級，系統必須至少保留一位 ADMIN" : "不可刪除或降級最後一位 ADMIN", "FORBIDDEN", 403);
+}
 const id = z.object({ id: docId("資料") });
 /** 修改時的來源：沒傳就沿用原本的（undefined），空字串代表清除 */
 const keepId = () => z.preprocess((v) => (v === "" ? null : v), z.string().max(200).nullable().optional());
@@ -696,6 +725,7 @@ export const OPS = {
     }),
   ),
   "admin.add": op(z.object({ email: reqStr("Email", 200), name: reqStr("名稱", 100), password: reqStr("密碼", 100).min(6, "密碼至少 6 個字元"), role: enumList(ADMIN_ROLES, "角色") }), async (i, ctx) => {
+    await assertCallerIsAdmin(ctx);
     let uid: string;
     try {
       uid = (await ctx.auth!.createUser({ email: i.email, password: i.password, displayName: i.name })).uid;
@@ -706,31 +736,40 @@ export const OPS = {
       throw new DomainError(`建立帳號失敗：${(e as Error).message ?? ""}`);
     }
     return tx(ctx, async (t) => {
+      await assertCallerIsAdminTx(t, ctx);
       t.set(C.admins, uid, { email: i.email, name: i.name, role: i.role, createdAt: nowIso() });
       audit(t, ctx.actor, "admin.add", "Admin", uid, `新增管理員 ${i.email}`);
       return { message: "已新增管理員" };
     });
   }),
   "admin.update": op(z.object({ id: docId("管理員"), name: reqStr("名稱", 100), role: enumList(ADMIN_ROLES, "角色"), password: optStr(100) }), async (i, ctx) => {
-    if (i.password) {
-      if (i.password.length < 6) throw new DomainError("密碼至少 6 個字元");
-      try {
-        await ctx.auth!.updateUser(i.id, { password: i.password });
-      } catch (e) {
-        const code = (e as { code?: string }).code;
-        if (code === "auth/user-not-found") throw new DomainError("這筆管理員不是用「新增管理員」建立的帳號，沒有對應的登入帳號可以重設密碼；請先刪除，再用「新增管理員」重新建立");
-        throw new DomainError(`重設密碼失敗：${(e as Error).message ?? ""}`);
-      }
-    }
-    return tx(ctx, async (t) => {
+    await assertCallerIsAdmin(ctx);
+    if (i.password && i.password.length < 6) throw new DomainError("密碼至少 6 個字元");
+    const result = await tx(ctx, async (t) => {
+      await assertCallerIsAdminTx(t, ctx);
+      await assertAdminRemains(t, i.id, i.role, ctx.actor.userId);
       await t.update(C.admins, i.id, { name: i.name, role: i.role });
       audit(t, ctx.actor, "admin.update", "Admin", i.id, `更新管理員 ${i.name}`);
       return { message: "已更新管理員" };
     });
+    // 先通過角色與「最後一位 ADMIN」檢查再改密碼，避免被拒絕的降級仍改到密碼
+    if (i.password) {
+      try {
+        await ctx.auth!.updateUser(i.id, { password: i.password });
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        if (code === "auth/user-not-found") throw new DomainError("名稱與角色已更新，但這筆管理員不是用「新增管理員」建立的帳號，沒有對應的登入帳號可以重設密碼；請先刪除，再用「新增管理員」重新建立");
+        throw new DomainError(`名稱與角色已更新，但重設密碼失敗：${(e as Error).message ?? ""}`);
+      }
+    }
+    return result;
   }),
   "admin.delete": op(z.object({ id: docId("管理員") }), async (i, ctx) => {
+    await assertCallerIsAdmin(ctx);
     if (i.id === ctx.actor.userId) throw new DomainError("不能刪除自己的管理員帳號");
     await tx(ctx, async (t) => {
+      await assertCallerIsAdminTx(t, ctx);
+      await assertAdminRemains(t, i.id, null, ctx.actor.userId);
       await t.delete(C.admins, i.id);
       audit(t, ctx.actor, "admin.delete", "Admin", i.id, "刪除管理員");
     });
