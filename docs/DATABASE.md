@@ -25,7 +25,9 @@
 | `invItems`、`invLots`、`invTxs`、`invTxReversals`、`reservations` | 庫存品項（GREEN／ROASTED／FINISHED／MATERIAL）、批次餘額、帳本、沖銷關聯、保留 |
 | `productionOrders`、`packagingBatches` | 分裝生產單（耗用明細內嵌）、包裝批次 |
 | `brandSeries`、`products`、`variants` | 品牌系列、商品、SKU（包材 BOM 與套組組件內嵌） |
-| `customers`、`orders`、`orderItems`、`allocations`、`payments`、`returns` | 顧客、訂單（出貨資訊內嵌）、明細（價格與成本快照）、批次分配、付款／退款、退貨（明細內嵌） |
+| `customers`、`orders`、`orderItems`、`allocations`、`payments`、`returns` | 顧客（含選填 Instagram）、訂單（通路、出貨資訊、匯款後五碼內嵌）、明細（價格與成本快照）、批次分配、付款／退款、退貨（明細內嵌） |
+| `paymentInfo` | 收款資訊單筆文件 `default`（銀行名稱、帳號、戶名、備註、QR 的 Storage 路徑）。只有 ADMIN／STAFF 可讀，用戶端不可寫 |
+| `replyTemplates` | 客服回覆範本（標題、分類、內容、排序）。只有 ADMIN／STAFF 可讀，用戶端不可寫。正式環境由 ATA 建立，程式不內建真實文案 |
 | `costEntries`、`costRules` | 成本紀錄（估計／實際、計算說明）、分攤規則 |
 | `traces`、`publicTraces` | 內部履歷對照、公開履歷（僅可公開欄位） |
 | `brandAssets`、`apiKeys` | 品牌素材、官網 API 金鑰（只存雜湊） |

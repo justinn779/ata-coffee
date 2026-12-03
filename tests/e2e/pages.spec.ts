@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const SETTINGS = ["account", "roasters", "suppliers", "equipment", "templates", "materials", "locations", "defaults", "notify", "brand", "data", "admins", "api", "audit"];
+const SETTINGS = ["account", "roasters", "suppliers", "equipment", "templates", "materials", "locations", "defaults", "notify", "brand", "payment", "replies", "data", "admins", "api", "audit"];
 const PAGES: Array<[string, RegExp]> = [
   ["./", /主畫面/],
   ["flavors/", /風味描述/],

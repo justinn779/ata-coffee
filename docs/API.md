@@ -12,10 +12,12 @@
 | 庫存 | `inventory.adjust`、`inventory.reverse`、`inventory.lotStatus`、`inventory.threshold`、`inventory.receiveMaterial`、`inventory.reconcile` |
 | 分裝 | `production.create`、`production.complete`、`production.cancel` |
 | 商品 | `product.save`、`variant.save` |
-| 訂單 | `order.create`、`order.markPending`、`order.confirmPayment`、`order.ship`、`order.complete`、`order.cancel`、`order.refund`、`order.return`、`order.inspectReturn`、`order.addCost`、`order.trace`、`customer.save` |
+| 訂單 | `order.create`、`order.markPending`、`order.setRemittance`、`order.confirmPayment`、`order.ship`、`order.complete`、`order.cancel`、`order.refund`、`order.return`、`order.inspectReturn`、`order.addCost`、`order.trace`、`customer.save` |
 | 報表 | `report.monthly`、`report.sku`、`report.loss`、`cost.addPeriod`、`cost.addRule` |
 | 品牌 | `series.save`、`trace.setPublished`、`brand.register` |
-| 設定 | `supplier.save`、`roaster.save`、`equipment.save`、`flavor.save`、`template.create`、`material.save`、`location.save`、`settings.save`、`apikey.create`、`apikey.revoke`、`admin.add`、`admin.claimFirst` |
+| 設定 | `supplier.save`、`roaster.save`、`equipment.save`、`flavor.save`、`template.create`、`material.save`、`location.save`、`settings.save`、`paymentInfo.save`、`replyTemplate.save`、`replyTemplate.delete`、`apikey.create`、`apikey.revoke`、`admin.add`、`admin.claimFirst` |
+
+`paymentInfo.save`、`replyTemplate.save`、`replyTemplate.delete` 僅 ADMIN。`order.setRemittance` 登錄匯款後五碼（5 位數字）與匯款日期，不改變付款狀態。訂單通路：`MANUAL`、`WEB`、`INSTAGRAM`（Instagram 私訊）、`OTHER`。
 
 錯誤：`invalid-argument`（含 `details.fieldErrors`）、`unauthenticated`、`permission-denied`、`not-found`、`failed-precondition`（庫存不足、狀態不符），訊息為繁體中文。
 

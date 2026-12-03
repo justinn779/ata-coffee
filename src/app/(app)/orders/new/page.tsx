@@ -6,6 +6,7 @@ import { useCol, useDocument } from "@/lib/data";
 import { Guard, useQS, useVariantOptions } from "@/lib/page";
 import { EntityForm } from "@/components/entity-form";
 import { Notice, PageHeader } from "@/components/ui";
+import { ORDER_CHANNEL, opts } from "@/lib/labels";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 
@@ -33,13 +34,15 @@ export default function NewOrderPage() {
               customerName: s(x.customerName),
               customerPhone: s(x.customerPhone),
               customerEmail: s(x.customerEmail),
+              instagram: s(x.instagram),
+              channel: s(x.channel) || "MANUAL",
               shippingAddress: s(x.shippingAddress),
               shippingMethod: s(x.shippingMethod),
               shippingFee: s(x.shippingFee),
               note: s(x.note),
               items: curItems.data.map((it) => ({ variantId: it.variantId, quantity: s(it.quantity), discount: Number(it.discount) ? s(it.discount) : "" })),
             }
-          : { customerId: customer ?? "", items: [{ variantId: "", quantity: "1", discount: "" }], shippingFee: "0", shippingMethod: "宅配", idempotencyKey: idem };
+          : { customerId: customer ?? "", items: [{ variantId: "", quantity: "1", discount: "" }], shippingFee: "0", shippingMethod: "宅配", channel: "MANUAL", idempotencyKey: idem };
         return (
           <>
             <PageHeader
@@ -71,6 +74,8 @@ export default function NewOrderPage() {
                 { name: "customerName", label: "顧客名稱", section: "a" },
                 { name: "customerPhone", label: "電話", section: "a" },
                 { name: "customerEmail", label: "Email", type: "email", section: "a" },
+                { name: "instagram", label: "Instagram", section: "a", hint: "帳號，例如 @name。留空且有選顧客時，會帶入顧客的 Instagram" },
+                { name: "channel", label: "通路", type: "select", options: opts(ORDER_CHANNEL), section: "a" },
                 { name: "shippingAddress", label: "收件地址", section: "a", wide: true },
                 { name: "items", label: "訂購品項", type: "array", section: "b", addLabel: "新增品項", newItem: { quantity: "1" }, itemFields: [{ name: "variantId", label: "商品品項", type: "select", required: true, options: variants }, { name: "quantity", label: "數量", type: "number", required: true }, { name: "discount", label: "折扣金額", type: "number", unit: "TWD" }] },
                 { name: "shippingMethod", label: "配送方式", section: "c" },

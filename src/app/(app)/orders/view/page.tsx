@@ -1,8 +1,9 @@
 "use client";
 
 import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
-import { fmtDateTime, fmtDbDate } from "@/lib/time";
-import { COST_CATEGORY, FULFILL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
+import { fmtDate, fmtDateTime, fmtDbDate, todayTaipei } from "@/lib/time";
+import { CARRIERS, COST_CATEGORY, FULFILL, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS, carrierLabel } from "@/lib/labels";
+import { ReplyBox } from "./reply-box";
 import { callOp, opAction } from "@/lib/api";
 import { useCol, useDocument, useOp, type Row } from "@/lib/data";
 import { Guard, useQS } from "@/lib/page";
@@ -44,18 +45,19 @@ export default function OrderDetail() {
                   <StatusBadge map={PAYMENT} value={x.paymentStatus} />
                   <StatusBadge map={FULFILL} value={x.fulfillmentStatus} />
                   <span>{fmtDateTime(x.orderedAt)}</span>
-                  {x.channel !== "MANUAL" && <Badge tone="info">{x.channel === "WEB" ? "官網" : "其他通路"}</Badge>}
+                  <Badge tone="info">{ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"}</Badge>
                 </span>
               }
               back={{ href: "/orders/", label: "訂單管理" }}
               actions={
                 <>
-                  {x.paymentStatus === "UNPAID" && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="標記待確認" variant="outline" title="顧客已回報匯款" payload={{ orderId: x.id }} fields={[{ name: "reference", label: "匯款資訊（例：末五碼）" }]} action={opAction("order.markPending")} />}
+                  {x.paymentStatus === "UNPAID" && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="標記待確認" variant="outline" title="顧客已回報匯款" payload={{ orderId: x.id }} fields={[{ name: "reference", label: "匯款備註" }, { name: "remittanceLast5", label: "匯款後五碼", hint: "須為 5 位數字，可含前導 0" }, { name: "remittanceDate", label: "匯款日期", type: "date" }]} action={opAction("order.markPending")} />}
+                  {["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="登錄匯款資料" variant="outline" title="登錄匯款後五碼" description="只記錄顧客回報的匯款資訊，不會自動確認入帳，也不會寄出訊息。" payload={{ orderId: x.id }} fields={[{ name: "remittanceLast5", label: "匯款後五碼", defaultValue: x.remittanceLast5 ?? "", hint: "須為 5 位數字，可含前導 0。留空表示清除" }, { name: "remittanceDate", label: "匯款日期", type: "date", defaultValue: x.remittanceDate ?? "" }]} action={opAction("order.setRemittance")} />}
                   {["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && (
                     <ActionDialog label="確認匯款" title={`確認收到 ${fmtMoney(x.total)}`} description="付款確認不會異動庫存；重複確認不會重複記錄。" payload={{ orderId: x.id }} fields={[{ name: "method", label: "付款方式", type: "select", options: Object.entries(PAYMENT_METHOD).map(([value, label]) => ({ value, label })) }, { name: "reference", label: "匯款參考（末五碼等）" }, { name: "note", label: "備註" }]} action={opAction("order.confirmPayment")} />
                   )}
                   {preShip && (
-                    <ActionDialog label="標記出貨" title="出貨" description={x.fulfillmentStatus !== "READY_TO_SHIP" ? "⚠ 還有商品沒備妥，出貨時只會扣已保留的部分，送出前會再提醒一次。" : x.paymentStatus !== "PAID" ? "⚠ 訂單尚未確認付款，送出前會再提醒一次。" : "將扣除已保留的成品庫存（出貨扣帳）。"} payload={{ orderId: x.id }} fields={[{ name: "method", label: "配送方式", defaultValue: x.shippingMethod ?? "" }, { name: "carrier", label: "物流商" }, { name: "trackingNo", label: "追蹤號碼" }, { name: "shippingCost", label: "實際物流成本（TWD）", type: "number" }, { name: "note", label: "出貨備註" }]} action={opAction("order.ship")} />
+                    <ActionDialog label="標記出貨" title="出貨" description={x.fulfillmentStatus !== "READY_TO_SHIP" ? "⚠ 還有商品沒備妥，出貨時只會扣已保留的部分，送出前會再提醒一次。" : x.paymentStatus !== "PAID" ? "⚠ 訂單尚未確認付款，送出前會再提醒一次。" : "將扣除已保留的成品庫存（出貨扣帳）。"} payload={{ orderId: x.id }} fields={[{ name: "method", label: "配送方式", defaultValue: x.shippingMethod ?? "" }, { name: "carrierCode", label: "物流商", type: "select", options: [{ value: "", label: "（未選）" }, ...CARRIERS.map((c) => ({ value: c.value, label: c.label }))] }, { name: "carrierOther", label: "其他物流商（選「其他」時填寫）" }, { name: "trackingNo", label: "追蹤號碼" }, { name: "shippedOn", label: "出貨日期", type: "date", defaultValue: todayTaipei() }, { name: "shippingCost", label: "實際物流成本（TWD）", type: "number" }, { name: "note", label: "出貨備註" }]} action={opAction("order.ship")} />
                   )}
                   {x.fulfillmentStatus === "SHIPPED" && <ActionDialog label="標記完成" variant="outline" title="標記訂單完成？" payload={{ orderId: x.id }} action={opAction("order.complete")} />}
                   {returnable.length > 0 && (
@@ -91,9 +93,17 @@ export default function OrderDetail() {
                         { name: "customerName", label: "顧客名稱", required: true, defaultValue: x.customerName ?? "" },
                         { name: "customerPhone", label: "電話", defaultValue: x.customerPhone ?? "" },
                         { name: "customerEmail", label: "Email", defaultValue: x.customerEmail ?? "" },
+                        { name: "instagram", label: "Instagram", defaultValue: x.instagram ?? "" },
                         { name: "shippingAddress", label: "收件地址", type: "textarea", defaultValue: x.shippingAddress ?? "" },
                         { name: "shippingMethod", label: "配送方式", defaultValue: x.shippingMethod ?? "" },
-                        ...(x.shipment ? [{ name: "carrier", label: "物流業者", defaultValue: x.shipment.carrier ?? "" }, { name: "trackingNo", label: "物流單號", defaultValue: x.shipment.trackingNo ?? "" }] : []),
+                        ...(x.shipment
+                          ? [
+                              { name: "carrierCode", label: "物流商", type: "select" as const, options: [{ value: "", label: "（不變更）" }, ...CARRIERS.map((c) => ({ value: c.value, label: c.label }))], defaultValue: x.shipment.carrierCode ?? "" },
+                              { name: "carrierOther", label: "其他物流商（選「其他」時填寫）", defaultValue: x.shipment.carrierCode === "OTHER" ? (x.shipment.carrier ?? "") : "" },
+                              { name: "trackingNo", label: "物流單號", defaultValue: x.shipment.trackingNo ?? "" },
+                              { name: "shippedOn", label: "出貨日期", type: "date" as const, defaultValue: x.shipment.shippedOn ?? fmtDate(x.shipment.shippedAt).replace("—", "") },
+                            ]
+                          : []),
                         { name: "note", label: "備註", type: "textarea", defaultValue: x.note ?? "" },
                       ]}
                       action={opAction("order.updateInfo")}
@@ -121,7 +131,7 @@ export default function OrderDetail() {
                 <Card>
                   <CardHeader title="顧客與配送" />
                   <CardBody>
-                    <KV cols={2} items={[["顧客", x.customerId ? <A key="c" href={`/customers/view/?id=${x.customerId}`}>{x.customerName}</A> : x.customerName], ["電話", x.customerPhone], ["Email", x.customerEmail], ["地址", x.shippingAddress], ["配送方式", x.shipment?.method ?? x.shippingMethod], ["物流商", x.shipment?.carrier], ["追蹤號碼", x.shipment?.trackingNo], ["出貨時間", fmtDateTime(x.shipment?.shippedAt)], ["備註", <span key="n" className="whitespace-pre-line">{[x.note, x.cancelReason && `取消原因：${x.cancelReason}`].filter(Boolean).join("\n") || "—"}</span>]]} />
+                    <KV cols={2} items={[["顧客", x.customerId ? <A key="c" href={`/customers/view/?id=${x.customerId}`}>{x.customerName}</A> : x.customerName], ["電話", x.customerPhone], ["Email", x.customerEmail], ["Instagram", x.instagram], ["地址", x.shippingAddress], ["通路", ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"], ["配送方式", x.shipment?.method ?? x.shippingMethod], ["物流商", x.shipment ? carrierLabel(x.shipment.carrierCode, x.shipment.carrier) : "—"], ["追蹤號碼", x.shipment?.trackingNo], ["出貨日期", x.shipment?.shippedOn ?? (x.shipment?.shippedAt ? fmtDate(x.shipment.shippedAt) : null)], ["匯款後五碼", x.remittanceLast5], ["匯款日期", x.remittanceDate], ["備註", <span key="n" className="whitespace-pre-line">{[x.note, x.cancelReason && `取消原因：${x.cancelReason}`].filter(Boolean).join("\n") || "—"}</span>]]} />
                   </CardBody>
                 </Card>
               </div>
@@ -129,6 +139,7 @@ export default function OrderDetail() {
                 <CardHeader title="庫存批次分配" description="出貨時依此明確分配的批次扣帳" />
                 <SimpleTable head={["品項編號", "成品批次", "數量", "每件成本", "狀態"]} rows={allocs.data.map((a) => [a.sku, <A key="l" href={`/inventory/lot/?id=${a.lotId}`}>{a.lotCode}</A>, fmtNum(a.quantity, 0), fmtMoney2(a.unitCost), a.status === "RESERVED" ? <Badge key="s" tone="warning">已保留</Badge> : a.status === "SHIPPED" ? <Badge key="s" tone="sage">已出貨</Badge> : <Badge key="s">已釋放</Badge>])} empty="尚未分配批次" />
               </Card>
+              <ReplyBox order={x} />
               <div className="grid gap-6 lg:grid-cols-2">
                 <Card>
                   <CardHeader title="付款紀錄" />

@@ -7,6 +7,7 @@ import type { Auth } from "firebase-admin/auth";
 import { z } from "zod";
 import { D } from "../../src/lib/decimal";
 import { DomainError } from "../../src/lib/errors";
+import { parseTaipeiLocal } from "../../src/lib/time";
 import { bool, boolStr, docId, enumList, isoDate, isoDateTime, optDec, optDocId, optEmail, optInt, optIsoDate, optMmSs, optStr, reqDec, reqInt, reqStr } from "../../src/lib/zod";
 import { runTx, nowIso } from "./tx";
 import { withSoft } from "./soft";
@@ -16,7 +17,7 @@ import { MANUAL_TX_TYPES, manualAdjust, reverseTransaction, reconcile } from "./
 import { correctGreenCost, receiveGreenPurchase , updateGreenPurchase, deleteGreenPurchase} from "./domain/green";
 import { createRoastBatch, deleteRoastBatch, updateRoastBatch, type RoastExtraCost } from "./domain/roasting";
 import { cancelProductionOrder, completeProductionOrder, createProductionOrder , updateProductionOrder, reopenProductionOrder, deleteProductionOrder } from "./domain/production";
-import { addOrderCost, cancelOrder, completeOrder, confirmPayment, createOrder, createReturn, inspectReturnItem, markPaymentPending, recordRefund, shipOrder, updateOrder , deleteOrder } from "./domain/orders";
+import { addOrderCost, cancelOrder, completeOrder, confirmPayment, createOrder, createReturn, inspectReturnItem, markPaymentPending, recordRefund, resolveCarrier, setRemittance, shipOrder, updateOrder , deleteOrder } from "./domain/orders";
 import { createBrew, createCupping, deleteBrew, deleteCupping, saveRecipeFromBrew, updateBrew, updateCupping } from "./domain/lab";
 import { lossStats, monthlyReport, skuPerformance } from "./domain/reports";
 import { cleanOrphanVariants, DELETABLE, deleteCostEntry, deleteMaster } from "./domain/cascade";
@@ -28,6 +29,23 @@ import { randomBytes } from "node:crypto";
 import { realChannels, type Channels } from "./notify/channels";
 import { dispatch, getChannels, getNotifySettings, NOTIFY_EVENTS, notifyAfterOp, SECRETS_COL, sendDailySummary } from "./notify/notify";
 import { detectMapping, parseArtisanAlog, parseCsvCurve, preprocessCsv, withComputedRor, type ColumnMapping } from "./curves/parse";
+import { CARRIERS } from "../../src/lib/labels";
+
+const ORDER_CHANNELS = ["MANUAL", "WEB", "INSTAGRAM", "OTHER"] as const;
+const CARRIER_VALUES = CARRIERS.map((c) => c.value) as [(typeof CARRIERS)[number]["value"], ...Array<(typeof CARRIERS)[number]["value"]>];
+const carrierCodeSchema = z.preprocess((v) => (v === "" || v == null ? null : v), z.enum(CARRIER_VALUES).nullable());
+const channelSchema = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(ORDER_CHANNELS).optional());
+/** 匯款後五碼：空白為未填；有值必須剛好 5 位數字 */
+const last5Schema = z.preprocess((v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : typeof v === "number" ? String(v) : v), z.string().regex(/^\d{5}$/, "匯款後五碼必須是 5 位數字").nullable());
+const REPLY_CATEGORIES = ["PAYMENT_REMINDER", "SHIPPING_NOTICE", "STOCK_DELAY", "RETURN_EXCHANGE", "GENERAL"] as const;
+const qrPathSchema = z.preprocess((v) => (typeof v === "string" ? v.trim() || null : (v ?? null)), z.string().regex(/^brand\/qr\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/, "QR 圖片路徑無效").nullable());
+
+async function assertAdmin(ctx: OpCtx, message: string) {
+  const uid = ctx.actor.userId;
+  if (!uid) throw new DomainError(message, "FORBIDDEN", 403);
+  const me = await ctx.db.collection(C.admins).doc(uid).get();
+  if (me.data()?.role !== "ADMIN") throw new DomainError(message, "FORBIDDEN", 403);
+}
 
 export interface OpCtx {
   db: Firestore;
@@ -553,10 +571,12 @@ export const OPS = {
       customerName: optStr(100),
       customerPhone: optStr(50),
       customerEmail: optStr(200),
+      instagram: optStr(100),
       shippingAddress: optStr(500),
       shippingMethod: optStr(100),
       shippingFee: optDec("運費", { min: 0 }),
       note: optStr(),
+      channel: channelSchema,
       idempotencyKey: z.string().max(100).optional(),
       items: z.array(z.object({ variantId: docId("商品"), quantity: reqInt("數量"), discount: optDec("折扣", { min: 0 }) })).min(1, "至少需要一項商品"),
     }),
@@ -565,19 +585,27 @@ export const OPS = {
         const c = i.customerId ? await t.must(C.customers, i.customerId, "顧客") : null;
         const name = i.customerName || (c?.name as string);
         if (!name) throw new DomainError("請選擇顧客或填寫顧客名稱");
-        return createOrder(t, { ...i, customerName: name, customerPhone: i.customerPhone || (c?.phone as string) || null, customerEmail: i.customerEmail || (c?.email as string) || null, shippingAddress: i.shippingAddress || (c?.address as string) || null }, ctx.actor);
+        return createOrder(t, { ...i, customerName: name, customerPhone: i.customerPhone || (c?.phone as string) || null, customerEmail: i.customerEmail || (c?.email as string) || null, instagram: i.instagram || (c?.instagram as string) || null, shippingAddress: i.shippingAddress || (c?.address as string) || null, channel: i.channel ?? "MANUAL" }, ctx.actor);
       });
       return { id: r.order.id, duplicate: r.duplicate };
     },
   ),
   /** 任何狀態的訂單都可修改顧客、收件、出貨單號與備註（不影響金額、品項與庫存） */
   "order.updateInfo": op(
-    z.object({ orderId: docId("訂單"), customerName: reqStr("顧客名稱", 100), customerPhone: optStr(50), customerEmail: optStr(200), shippingAddress: optStr(500), shippingMethod: optStr(100), carrier: optStr(100), trackingNo: optStr(100), note: optStr() }),
-    ({ orderId, carrier, trackingNo, ...d }, ctx) =>
+    z.object({ orderId: docId("訂單"), customerName: reqStr("顧客名稱", 100), customerPhone: optStr(50), customerEmail: optStr(200), instagram: optStr(100), shippingAddress: optStr(500), shippingMethod: optStr(100), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), shippedOn: optIsoDate(), note: optStr() }),
+    ({ orderId, carrier, carrierCode, carrierOther, trackingNo, shippedOn, ...d }, ctx) =>
       tx(ctx, async (t) => {
         const o = await t.must(C.orders, orderId, "訂單");
-        const shipment = o.shipment ? { ...(o.shipment as object), carrier: carrier ?? null, trackingNo: trackingNo ?? null } : undefined;
-        await t.update(C.orders, orderId, { ...d, ...(shipment ? { shipment } : {}), updatedAt: nowIso() });
+        let shipment = o.shipment ? { ...(o.shipment as Record<string, unknown>) } : undefined;
+        if (shipment) {
+          if (carrierCode) {
+            const resolved = resolveCarrier({ carrierCode, carrierOther, carrier });
+            shipment = { ...shipment, carrier: resolved.carrier, carrierCode: resolved.carrierCode };
+          } else if (carrier !== undefined) shipment = { ...shipment, carrier: carrier ?? null };
+          shipment = { ...shipment, trackingNo: trackingNo ?? null };
+          if (shippedOn) shipment = { ...shipment, shippedOn, shippedAt: parseTaipeiLocal(`${shippedOn}T12:00`).toISOString() };
+        }
+        await t.update(C.orders, orderId, { ...d, ...(shipment ? { shipment, ...(shippedOn ? { shippedAt: shipment.shippedAt } : {}) } : {}), updatedAt: nowIso() });
         audit(t, ctx.actor, "order.updateInfo", "SalesOrder", orderId, `修改訂單 ${o.orderNo} 的顧客／收件資訊`);
         return { message: "已更新訂單資訊" };
       }),
@@ -589,10 +617,12 @@ export const OPS = {
       customerName: optStr(100),
       customerPhone: optStr(50),
       customerEmail: optStr(200),
+      instagram: optStr(100),
       shippingAddress: optStr(500),
       shippingMethod: optStr(100),
       shippingFee: optDec("運費", { min: 0 }),
       note: optStr(),
+      channel: channelSchema,
       items: z.array(z.object({ variantId: docId("商品"), quantity: reqInt("數量"), discount: optDec("折扣", { min: 0 }) })).min(1, "至少需要一項商品"),
     }),
     async ({ orderId, ...i }, ctx) => {
@@ -600,17 +630,18 @@ export const OPS = {
         const c = i.customerId ? await t.must(C.customers, i.customerId, "顧客") : null;
         const name = i.customerName || (c?.name as string);
         if (!name) throw new DomainError("請選擇顧客或填寫顧客名稱");
-        return updateOrder(t, orderId, { ...i, customerName: name }, ctx.actor);
+        return updateOrder(t, orderId, { ...i, customerName: name, instagram: i.instagram || (c?.instagram as string) || null }, ctx.actor);
       });
       return { id: o.id, message: `已修改訂單，金額 ${o.total}` };
     },
   ),
-  "order.markPending": op(z.object({ orderId: docId("訂單"), reference: optStr(100) }), (i, ctx) => tx(ctx, (t) => markPaymentPending(t, i.orderId, ctx.actor, i.reference)).then(() => ({ message: "已標記為待確認" }))),
+  "order.markPending": op(z.object({ orderId: docId("訂單"), reference: optStr(100), remittanceLast5: last5Schema.optional(), remittanceDate: optIsoDate() }), (i, ctx) => tx(ctx, (t) => markPaymentPending(t, i.orderId, ctx.actor, i.reference, { remittanceLast5: i.remittanceLast5, remittanceDate: i.remittanceDate })).then(() => ({ message: "已標記為待確認" }))),
+  "order.setRemittance": op(z.object({ orderId: docId("訂單"), remittanceLast5: last5Schema, remittanceDate: optIsoDate() }), (i, ctx) => tx(ctx, (t) => setRemittance(t, i.orderId, i, ctx.actor)).then(() => ({ message: "已登錄匯款資料" }))),
   "order.confirmPayment": op(z.object({ orderId: docId("訂單"), method: z.enum(["BANK_TRANSFER", "CASH", "CARD", "OTHER"]).default("BANK_TRANSFER"), reference: optStr(100), note: optStr(500) }), async ({ orderId, ...i }, ctx) => {
     const r = await tx(ctx, (t) => confirmPayment(t, orderId, i, ctx.actor));
     return { message: r.alreadyPaid ? "此訂單先前已確認付款，未重複記錄" : "已確認付款", alreadyPaid: r.alreadyPaid };
   }),
-  "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("物流成本", { min: 0 }), note: optStr(500) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
+  "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
   "order.complete": op(z.object({ orderId: docId("訂單") }), (i, ctx) => tx(ctx, (t) => completeOrder(t, i.orderId, ctx.actor)).then(() => ({ message: "訂單已完成" }))),
   "order.delete": op(id, ({ id }, ctx) => tx(ctx, (t) => deleteOrder(t, id, ctx.actor)).then(() => ({ message: "已刪除訂單，保留的庫存已釋放" }))),
   "order.cancel": op(z.object({ orderId: docId("訂單"), reason: optStr(300), refundAmount: optDec("退款金額", { min: 0 }) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => cancelOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "訂單已取消，保留已釋放" }))),
@@ -619,7 +650,7 @@ export const OPS = {
   "order.inspectReturn": op(z.object({ returnId: docId("退貨單"), itemId: reqStr("明細"), disposition: z.enum(["RESTOCK", "SCRAP"]), note: optStr(300) }), (i, ctx) => tx(ctx, (t) => inspectReturnItem(t, i.returnId, i.itemId, i.disposition, ctx.actor, i.note)).then(() => ({ message: i.disposition === "RESTOCK" ? "檢查合格，已重新入庫" : "已報廢" }))),
   "order.addCost": op(z.object({ orderId: docId("訂單"), category: z.enum(["SHIPPING", "PLATFORM_FEE", "PAYMENT_FEE", "ORDER_OTHER"]), amount: reqDec("金額", { positive: true }), isEstimate: boolStr(), calcNote: optStr(300) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => addOrderCost(t, orderId, i, ctx.actor)).then(() => ({ message: "已新增訂單直接成本" }))),
   "order.trace": op(z.object({ orderId: docId("訂單") }), (i, ctx) => traceOrder(ctx.db, i.orderId)),
-  "customer.save": op(z.object({ id: optDocId(), name: reqStr("顧客名稱", 100), phone: optStr(50), email: optEmail(), address: optStr(500), note: optStr() }), ({ id, ...d }, ctx) =>
+  "customer.save": op(z.object({ id: optDocId(), name: reqStr("顧客名稱", 100), phone: optStr(50), email: optEmail(), instagram: optStr(100), address: optStr(500), note: optStr() }), ({ id, ...d }, ctx) =>
     tx(ctx, async (t) => upsert(t, C.customers, id, id ? d : { ...d, code: await import("./domain/core").then((m) => m.nextNumber(t, "C", { daily: false, pad: 4 })) }, ctx.actor, { label: "顧客" })),
   ),
 
@@ -686,6 +717,36 @@ export const OPS = {
         return { message: "已更新系統預設值（僅影響新交易）" };
       }),
   ),
+  /** 收款資訊（單筆）。只有 ADMIN 可寫；ADMIN／STAFF 由安全規則讀取。正式環境由 ATA 填寫，這裡不放真實帳號。 */
+  "paymentInfo.save": op(
+    z.object({ bankName: optStr(100), accountNumber: optStr(50), accountName: optStr(100), note: optStr(1000), qrPath: qrPathSchema }),
+    async (i, ctx) => {
+      await assertAdmin(ctx, "只有 ADMIN 可以修改收款資訊");
+      return tx(ctx, async (t) => {
+        const prev = await t.get(C.paymentInfo, "default");
+        t.set(C.paymentInfo, "default", { ...i, updatedAt: nowIso(), createdAt: (prev?.createdAt as string) ?? nowIso() });
+        audit(t, ctx.actor, "paymentInfo.save", "PaymentInfo", "default", "更新收款資訊");
+        return { message: "已更新收款資訊" };
+      });
+    },
+  ),
+  "replyTemplate.save": op(
+    z.object({ id: optDocId(), title: reqStr("標題", 100), category: z.enum(REPLY_CATEGORIES, { error: "請選擇分類" }), content: reqStr("內容", 4000), sort: optInt("排序", 0, 9999) }),
+    async ({ id, sort, ...d }, ctx) => {
+      await assertAdmin(ctx, "只有 ADMIN 可以管理客服回覆範本");
+      const doc = await tx(ctx, (t) => upsert(t, C.replyTemplates, id, { ...d, sort: sort ?? 0 }, ctx.actor, { label: "回覆範本" }));
+      return { id: doc.id, message: id ? "已更新回覆範本" : "已新增回覆範本" };
+    },
+  ),
+  "replyTemplate.delete": op(z.object({ id: docId("範本") }), async (i, ctx) => {
+    await assertAdmin(ctx, "只有 ADMIN 可以管理客服回覆範本");
+    return tx(ctx, async (t) => {
+      await t.must(C.replyTemplates, i.id, "回覆範本");
+      await t.delete(C.replyTemplates, i.id);
+      audit(t, ctx.actor, "replyTemplate.delete", "ReplyTemplate", i.id, "刪除回覆範本");
+      return { message: "已刪除回覆範本" };
+    });
+  }),
   "settings.get": op(z.object({}), async (_i, ctx) => runTx(ctx.db, async (t) => (await import("./domain/core")).getSettings(t)).catch(() => DEFAULT_SETTINGS)),
   "apikey.create": op(z.object({ name: reqStr("名稱", 100) }), async (i, ctx) => ({ message: `API 金鑰（只會顯示這一次，請立即存入官網伺服器環境變數）：\n${await tx(ctx, (t) => createApiKey(t, i.name, ctx.actor))}` })),
   "apikey.revoke": op(z.object({ id: docId("金鑰") }), (i, ctx) =>

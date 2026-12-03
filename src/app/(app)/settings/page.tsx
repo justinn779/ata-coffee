@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { EmailAuthProvider, GoogleAuthProvider, linkWithPopup, reauthenticateWithCredential, unlink, updatePassword } from "firebase/auth";
 import { googleErrorMessage, googleProvider } from "@/lib/google-auth";
 import { NotifySettings } from "./notify";
+import { PaymentInfoCard, ReplyTemplatesCard } from "./service";
 import { collection, getDocs } from "firebase/firestore";
 import { getBlob, ref, uploadBytes } from "firebase/storage";
 import { fmtNum } from "@/lib/decimal";
@@ -34,6 +35,8 @@ const SECTIONS = [
   ["defaults", "系統預設與預警"],
   ["notify", "通知"],
   ["brand", "品牌素材"],
+  ["payment", "收款資訊"],
+  ["replies", "客服回覆範本"],
   ["data", "匯出與備份"],
   ["admins", "管理員"],
   ["api", "前台 API"],
@@ -75,6 +78,10 @@ function Section({ section }: { section: string }) {
       return <Defaults />;
     case "brand":
       return <Brand />;
+    case "payment":
+      return <PaymentInfoCard />;
+    case "replies":
+      return <ReplyTemplatesCard />;
     case "data":
       return <DataExport />;
     case "admins":
@@ -349,7 +356,9 @@ const EXPORTS: Array<[string, string]> = [
 const ALL_COLLECTIONS = ["admins", "auditLogs", "settings", "sequences", "uniq", "suppliers", "coffees", "greenPurchases", "greenLots", "roasters", "roastBatches", "roastCurves", "flavorTags", "cuppingTemplates", "cuppingSessions", "equipment", "brewRecipes", "brewSessions", "researchProjects", "locations", "materials", "invItems", "invLots", "invTxs", "invTxReversals", "reservations", "productionOrders", "packagingBatches", "brandSeries", "products", "variants", "customers", "orders", "orderItems", "allocations", "payments", "returns", "costEntries", "costRules", "traces", "brandAssets"];
 
 function DataExport() {
+  const { admin } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
+  const collections = admin?.role === "VIEWER" ? ALL_COLLECTIONS : [...ALL_COLLECTIONS, "paymentInfo", "replyTemplates"];
   const grab = async (col: string) => (await getDocs(collection(fb().db, col))).docs.map((d) => ({ id: d.id, ...d.data() }));
   return (
     <div className="grid gap-6">
@@ -371,7 +380,7 @@ function DataExport() {
             onClick={async () => {
               setBusy("all");
               const out: Record<string, unknown[]> = {};
-              for (const c of ALL_COLLECTIONS) out[c] = await grab(c);
+              for (const c of collections) out[c] = await grab(c);
               downloadBlob(`ata-backup-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}.json`, new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), collections: out }, null, 1)], { type: "application/json" }));
               setBusy(null);
               toast("備份檔已下載");

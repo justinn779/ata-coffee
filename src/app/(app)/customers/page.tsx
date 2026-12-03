@@ -19,6 +19,7 @@ export default function CustomersPage() {
             columns={[
               { key: "name", label: "顧客", sortable: true },
               { key: "phone", label: "電話" },
+              { key: "ig", label: "Instagram", hideOnMobile: true },
               { key: "orders", label: "訂單數", align: "right", sortable: true },
               { key: "spent", label: "累計金額", align: "right", sortable: true },
               { key: "last", label: "最近下單", sortable: true, hideOnMobile: true },
@@ -27,7 +28,7 @@ export default function CustomersPage() {
               const os = orders.data.filter((o) => o.customerId === c.id && o.fulfillmentStatus !== "CANCELLED");
               const spent = os.reduce((s, o) => s.add(o.total), D(0));
               const last = os.map((o) => o.orderedAt).sort().pop();
-              return { id: c.id, href: `/customers/view/?id=${c.id}`, search: [c.code, c.name, c.phone, c.email, c.address].join(" "), sort: { name: c.name, orders: os.length, spent: spent.toNumber(), last: last ?? null }, cells: { name: `${c.name}（${c.code}）`, phone: c.phone ?? "—", orders: os.length, spent: fmtMoney(spent), last: fmtDate(last) } };
+              return { id: c.id, href: `/customers/view/?id=${c.id}`, search: [c.code, c.name, c.phone, c.email, c.instagram, c.address].join(" "), sort: { name: c.name, orders: os.length, spent: spent.toNumber(), last: last ?? null }, cells: { name: `${c.name}（${c.code}）`, phone: c.phone ?? "—", ig: c.instagram ?? "—", orders: os.length, spent: fmtMoney(spent), last: fmtDate(last) } };
             })}
           />
         )}

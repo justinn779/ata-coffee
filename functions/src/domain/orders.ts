@@ -6,7 +6,8 @@
 import { createHash } from "node:crypto";
 import { D, money, toDb, type Num, Decimal } from "../../../src/lib/decimal";
 import { DomainError, InsufficientStockError, InvalidStateError } from "../../../src/lib/errors";
-import { addDaysYmd } from "../../../src/lib/time";
+import { CARRIER_LABEL } from "../../../src/lib/labels";
+import { addDaysYmd, parseTaipeiLocal } from "../../../src/lib/time";
 import { newId, nowIso, type Tx } from "../tx";
 import { confirmOr, warn } from "../soft";
 import { C, type Actor, type InvLot } from "../types";
@@ -24,7 +25,9 @@ export interface CreateOrderInput {
   shippingMethod?: string | null;
   shippingFee?: Num | null;
   note?: string | null;
-  channel?: "MANUAL" | "WEB" | "OTHER";
+  /** Instagram 帳號（可含 @）。舊訂單沒有這個欄位。 */
+  instagram?: string | null;
+  channel?: "MANUAL" | "WEB" | "INSTAGRAM" | "OTHER";
   externalRef?: string | null;
   idempotencyKey?: string | null;
   orderedAt?: string;
@@ -56,6 +59,7 @@ export async function createOrder(tx: Tx, input: CreateOrderInput, actor: Actor)
     customerName: input.customerName.trim(),
     customerPhone: input.customerPhone ?? null,
     customerEmail: input.customerEmail ?? null,
+    instagram: input.instagram?.trim() || null,
     shippingAddress: input.shippingAddress ?? null,
     shippingMethod: input.shippingMethod ?? null,
     orderedAt: input.orderedAt ?? now,
@@ -166,7 +170,32 @@ async function createItems(tx: Tx, order: { id: string; orderNo: string; ordered
   }
 }
 
-export type UpdateOrderInput = Omit<CreateOrderInput, "channel" | "externalRef" | "idempotencyKey" | "orderedAt">;
+export type UpdateOrderInput = Omit<CreateOrderInput, "externalRef" | "idempotencyKey" | "orderedAt">;
+
+const CARRIER_CODES = new Set(Object.keys(CARRIER_LABEL));
+
+/** 物流商：有代碼就存代碼與中文名稱；沒有代碼則沿用自由文字（舊資料）。 */
+export function resolveCarrier(input: { carrierCode?: string | null; carrierOther?: string | null; carrier?: string | null }): { carrier: string | null; carrierCode: string | null } {
+  const code = input.carrierCode || null;
+  if (!code) return { carrier: input.carrier?.trim() || null, carrierCode: null };
+  if (!CARRIER_CODES.has(code)) throw new DomainError("請選擇物流商");
+  if (code === "OTHER") {
+    const name = (input.carrierOther ?? input.carrier)?.trim();
+    if (!name) throw new DomainError("請填寫物流商名稱");
+    return { carrier: name, carrierCode: "OTHER" };
+  }
+  return { carrier: CARRIER_LABEL[code], carrierCode: code };
+}
+
+/** 匯款後五碼：空白代表清除；有值就必須是 5 位數字（可含前導 0）。 */
+export function parseLast5(v?: string | null): string | null {
+  if (v == null || String(v).trim() === "") return null;
+  const s = String(v).trim();
+  if (!/^\d{5}$/.test(s)) throw new DomainError("匯款後五碼必須是 5 位數字");
+  return s;
+}
+
+const taipeiNoon = (ymd: string) => parseTaipeiLocal(`${ymd}T12:00`).toISOString();
 
 /**
  * 出貨前修改訂單（品項、數量、折扣、運費、收件資訊）。
@@ -204,6 +233,8 @@ export async function updateOrder(tx: Tx, orderId: string, input: UpdateOrderInp
     customerName: input.customerName.trim(),
     customerPhone: input.customerPhone ?? null,
     customerEmail: input.customerEmail ?? null,
+    instagram: input.instagram !== undefined ? input.instagram?.trim() || null : ((o.instagram as string | null) ?? null),
+    channel: input.channel ?? (o.channel as string) ?? "MANUAL",
     shippingAddress: input.shippingAddress ?? null,
     shippingMethod: input.shippingMethod ?? null,
     note: input.note ?? null,
@@ -248,6 +279,8 @@ async function updateShippedOrderInfo(tx: Tx, o: Record<string, unknown> & { id:
     customerName: input.customerName.trim(),
     customerPhone: input.customerPhone ?? null,
     customerEmail: input.customerEmail ?? null,
+    instagram: input.instagram !== undefined ? input.instagram?.trim() || null : ((o.instagram as string | null) ?? null),
+    channel: input.channel ?? (o.channel as string) ?? "MANUAL",
     shippingAddress: input.shippingAddress ?? null,
     shippingMethod: input.shippingMethod ?? null,
     note: input.note ?? null,
@@ -269,11 +302,32 @@ async function planMadeToOrder(tx: Tx, args: { orderId: string; orderItemId: str
   return createProductionOrder(tx, { sourceLotId: src.id, targetVariantId: v.id, plannedQty: args.units, plannedDate: addDaysYmd(new Date(), 0), mode: "MADE_TO_ORDER", orderItemId: args.orderItemId, orderId: args.orderId, note: "接單後分裝（系統依訂單建立）" }, args.actor);
 }
 
-export async function markPaymentPending(tx: Tx, orderId: string, actor: Actor, reference?: string | null) {
+export async function markPaymentPending(tx: Tx, orderId: string, actor: Actor, reference?: string | null, remittance?: { remittanceLast5?: string | null; remittanceDate?: string | null }) {
   const o = await tx.must(C.orders, orderId, "訂單");
-  if (o.paymentStatus !== "UNPAID") return o;
+  const patch: Record<string, unknown> = {};
+  if (remittance?.remittanceLast5 != null) patch.remittanceLast5 = parseLast5(remittance.remittanceLast5);
+  if (remittance?.remittanceDate) patch.remittanceDate = remittance.remittanceDate;
+  if (o.paymentStatus !== "UNPAID") {
+    if (o.paymentStatus === "PENDING_CONFIRMATION" && (Object.keys(patch).length > 0 || reference)) {
+      if (reference) patch.paymentReference = reference;
+      audit(tx, actor, "order.paymentPending", "SalesOrder", orderId, `更新匯款資料 ${patch.remittanceLast5 ?? reference ?? ""}`);
+      return tx.update(C.orders, orderId, { ...patch, updatedAt: nowIso() });
+    }
+    return o;
+  }
   audit(tx, actor, "order.paymentPending", "SalesOrder", orderId, `顧客回報匯款 ${reference ?? ""}`);
-  return tx.update(C.orders, orderId, { paymentStatus: "PENDING_CONFIRMATION", paymentReference: reference ?? null, updatedAt: nowIso() });
+  return tx.update(C.orders, orderId, { paymentStatus: "PENDING_CONFIRMATION", paymentReference: reference ?? null, ...patch, updatedAt: nowIso() });
+}
+
+/** 登錄或修改匯款後五碼與匯款日期。不改變付款狀態，也不會寄出任何訊息。 */
+export async function setRemittance(tx: Tx, orderId: string, input: { remittanceLast5?: string | null; remittanceDate?: string | null }, actor: Actor) {
+  const o = await tx.must(C.orders, orderId, "訂單");
+  if (o.fulfillmentStatus === "CANCELLED") throw new DomainError("已取消的訂單不能登錄匯款資料");
+  if (!["UNPAID", "PENDING_CONFIRMATION"].includes(o.paymentStatus as string)) throw new DomainError("只有未付款或待確認的訂單可以登錄匯款資料");
+  const last5 = parseLast5(input.remittanceLast5);
+  const date = input.remittanceDate ?? null;
+  audit(tx, actor, "order.setRemittance", "SalesOrder", orderId, `登錄匯款資料 ${last5 ?? "（無後五碼）"} ${date ?? ""}`);
+  return tx.update(C.orders, orderId, { remittanceLast5: last5, remittanceDate: date, updatedAt: nowIso() });
 }
 
 export async function confirmPayment(tx: Tx, orderId: string, input: { method?: string; amount?: Num | null; reference?: string | null; note?: string | null; paidAt?: string }, actor: Actor) {
@@ -289,14 +343,16 @@ export async function confirmPayment(tx: Tx, orderId: string, input: { method?: 
   return { order: updated, alreadyPaid: false };
 }
 
-export async function shipOrder(tx: Tx, orderId: string, input: { method?: string | null; carrier?: string | null; trackingNo?: string | null; shippingCost?: Num | null; shippedAt?: string; note?: string | null }, actor: Actor) {
+export async function shipOrder(tx: Tx, orderId: string, input: { method?: string | null; carrier?: string | null; carrierCode?: string | null; carrierOther?: string | null; trackingNo?: string | null; shippingCost?: Num | null; shippedAt?: string; shippedOn?: string | null; note?: string | null }, actor: Actor) {
   const o = await tx.must(C.orders, orderId, "訂單");
   if (["SHIPPED", "COMPLETED"].includes(o.fulfillmentStatus as string)) throw new InvalidStateError("訂單已出貨，不可重複出貨");
   if (o.fulfillmentStatus === "CANCELLED") confirmOr("這筆訂單已取消，仍要出貨嗎？");
   else if (o.fulfillmentStatus !== "READY_TO_SHIP") confirmOr("訂單還有商品沒備妥（沒有保留到庫存），出貨時只會扣已保留的部分。仍要出貨嗎？");
   const settings = await getSettings(tx);
   if (settings.order.requirePaymentBeforeShip && o.paymentStatus !== "PAID") confirmOr("訂單尚未確認付款，仍要出貨嗎？");
-  const shippedAt = input.shippedAt ?? nowIso();
+  const carrier = resolveCarrier(input);
+  const shippedOn = input.shippedOn ?? null;
+  const shippedAt = shippedOn ? taipeiNoon(shippedOn) : (input.shippedAt ?? nowIso());
   const allocs = (await tx.query<AllocationDoc>(C.allocations, [["orderId", "==", orderId]])).filter((a) => a.status === "RESERVED");
   const groupId = newId();
   for (const a of allocs) {
@@ -308,11 +364,11 @@ export async function shipOrder(tx: Tx, orderId: string, input: { method?: strin
   }
   const updated = await tx.update(C.orders, orderId, {
     fulfillmentStatus: "SHIPPED",
-    shipment: { method: input.method ?? o.shippingMethod ?? null, carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, shippingCost: toDb(input.shippingCost ?? 0, 2), shippedAt, note: input.note ?? null },
+    shipment: { method: input.method ?? o.shippingMethod ?? null, carrier: carrier.carrier, carrierCode: carrier.carrierCode, trackingNo: input.trackingNo ?? null, shippingCost: toDb(input.shippingCost ?? 0, 2), shippedAt, shippedOn, note: input.note ?? null },
     shippedAt,
     updatedAt: nowIso(),
   });
-  audit(tx, actor, "order.ship", "SalesOrder", orderId, `出貨 ${o.orderNo} ${input.carrier ?? ""} ${input.trackingNo ?? ""}`);
+  audit(tx, actor, "order.ship", "SalesOrder", orderId, `出貨 ${o.orderNo} ${carrier.carrier ?? ""} ${input.trackingNo ?? ""}`);
   return updated;
 }
 

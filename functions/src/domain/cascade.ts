@@ -63,7 +63,7 @@ export async function cascadeAfterSave(tx: Tx, col: string, cur: Doc, prev: Doc 
       if (changed("name")) for (const f of ["grinder", "dripper", "filter"]) await patchAll(tx, C.brews, [[`${f}Id`, "==", cur.id]], () => ({ [`${f}Name`]: cur.name }));
       break;
     case C.customers:
-      if (changed("name", "phone", "email")) await patchAll(tx, C.orders, [["customerId", "==", cur.id]], () => ({ customerName: cur.name, customerPhone: cur.phone ?? null, customerEmail: cur.email ?? null }));
+      if (changed("name", "phone", "email", "instagram")) await patchAll(tx, C.orders, [["customerId", "==", cur.id]], () => ({ customerName: cur.name, customerPhone: cur.phone ?? null, customerEmail: cur.email ?? null, instagram: (cur.instagram as string | null) ?? null }));
       break;
     case C.materials:
       if (changed("name", "code")) {

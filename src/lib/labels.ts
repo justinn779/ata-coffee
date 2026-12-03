@@ -78,4 +78,45 @@ export const ROAST_EVENT: Record<string, string> = {
 export const SERIES_CHARACTER: Record<string, string> = { NONE: "無", ATI: "Ati", ATO: "Ato", BOTH: "Ati & Ato" };
 export const PAYMENT_METHOD: Record<string, string> = { BANK_TRANSFER: "銀行匯款", CASH: "現金", CARD: "信用卡", OTHER: "其他" };
 
+/** 訂單通路。舊訂單沒有這個欄位時，畫面依「手動建立」顯示。 */
+export const ORDER_CHANNEL: Record<string, string> = {
+  MANUAL: "手動建立",
+  WEB: "官網",
+  INSTAGRAM: "Instagram 私訊",
+  OTHER: "其他",
+};
+
+/**
+ * 出貨物流商。選 OTHER 時另外填寫名稱。
+ * 增減選項只改這裡；已出貨的舊資料若是自由文字，仍照原文顯示。
+ */
+export const CARRIERS = [
+  { value: "T_CAT", label: "黑貓宅急便" },
+  { value: "HCT", label: "新竹物流" },
+  { value: "SEVEN", label: "7-11 交貨便" },
+  { value: "FAMILY", label: "全家店到店" },
+  { value: "POST", label: "郵局" },
+  { value: "OTHER", label: "其他" },
+] as const;
+export type CarrierCode = (typeof CARRIERS)[number]["value"];
+export const CARRIER_LABEL: Record<string, string> = Object.fromEntries(CARRIERS.map((c) => [c.value, c.label]));
+
+/** 已知代碼顯示中文；「其他」與舊的自由文字沿用 carrier 欄位。 */
+export function carrierLabel(code?: string | null, legacy?: string | null): string {
+  if (code === "OTHER") return legacy?.trim() || "其他";
+  if (code && CARRIER_LABEL[code]) return CARRIER_LABEL[code];
+  return legacy?.trim() || "—";
+}
+
+/** 客服回覆範本分類。 */
+export const REPLY_CATEGORY: Record<string, string> = {
+  PAYMENT_REMINDER: "付款提醒",
+  SHIPPING_NOTICE: "出貨通知",
+  STOCK_DELAY: "缺貨或延遲",
+  RETURN_EXCHANGE: "退換貨",
+  GENERAL: "一般詢問",
+};
+/** 範本內可替換的變數（原樣出現在內容裡，複製前才帶入該訂單）。 */
+export const REPLY_VARS = ["{{顧客名稱}}", "{{訂單編號}}", "{{應付金額}}", "{{收款資訊}}"] as const;
+
 export const opts = (m: Record<string, string | [string, Tone]>) => Object.entries(m).map(([value, l]) => ({ value, label: Array.isArray(l) ? l[0] : l }));
