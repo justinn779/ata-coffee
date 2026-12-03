@@ -77,13 +77,20 @@ export default function OrderDetail() {
                           ) : (
                             <Notice tone="warning">尚未填取貨門市，請先向顧客確認</Notice>
                           )}
+                          {(String(x.shippingMethod ?? "").includes("宅配") || (legacyShipmentText({ shippingMethod: x.shippingMethod, shipment: x.shipment }) ?? "").includes("宅配")) && <Notice tone="warning">系統現在只能以 7-11 出貨，確認嗎？</Notice>}
                         </>
                       }
                       fields={[
-                        { name: "shippedOn", label: "實際出貨日", type: "date", defaultValue: todayTaipei(), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
-                        { name: "trackingNo", label: "7-11 交貨便編號", required: true, requiredMessage: "請填寫 7-11 交貨便編號", normalize: "upper" },
-                        { name: "shippingCost", label: "成本", type: "number" },
-                        { name: "note", label: "備註", type: "textarea" },
+                        ...(pickupStoreLabel(x.pickupStoreName, x.pickupStoreNo)
+                          ? []
+                          : [
+                              { name: "pickupStoreName", label: "取貨門市名稱" },
+                              { name: "pickupStoreNo", label: "取貨門市店號" },
+                            ]),
+                        { name: "shippedOn", label: "實際出貨日", type: "date" as const, defaultValue: todayTaipei(), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
+                        { name: "trackingNo", label: "7-11 交貨便編號", required: true, requiredMessage: "請填寫 7-11 交貨便編號", normalize: "upper" as const },
+                        { name: "shippingCost", label: "成本", type: "number" as const },
+                        { name: "note", label: "備註", type: "textarea" as const },
                       ]}
                       action={opAction("order.ship")}
                     />

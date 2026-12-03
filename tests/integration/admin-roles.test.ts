@@ -59,16 +59,16 @@ describe("管理員角色檢查", () => {
     const { auth, users } = mockAuth();
     for (const id of ["staff-1", "viewer-1"]) {
       const c = asUser(id, auth);
-      await expect(runOp("admin.add", addInput, c)).rejects.toThrow(/只有 ADMIN 可以管理管理員帳號/);
-      await expect(runOp("admin.update", { id: "staff-1", name: "櫃檯", role: "ADMIN" }, c)).rejects.toThrow(/只有 ADMIN 可以管理管理員帳號/);
-      await expect(runOp("admin.delete", { id: "admin-a" }, c)).rejects.toThrow(/只有 ADMIN 可以管理管理員帳號/);
+      await expect(runOp("admin.add", addInput, c)).rejects.toThrow(/只有系統管理員可以管理管理員帳號/);
+      await expect(runOp("admin.update", { id: "staff-1", name: "櫃檯", role: "ADMIN" }, c)).rejects.toThrow(/只有系統管理員可以管理管理員帳號/);
+      await expect(runOp("admin.delete", { id: "admin-a" }, c)).rejects.toThrow(/只有系統管理員可以管理管理員帳號/);
     }
     expect(users.size).toBe(0);
     expect((await docs(C.admins)).map((a) => a.role).sort()).toEqual(["ADMIN", "STAFF", "VIEWER"]);
   });
 
   it("沒有管理員文件的呼叫者也不能操作", async () => {
-    await expect(runOp("admin.add", addInput, asUser("outsider"))).rejects.toThrow(/只有 ADMIN 可以管理管理員帳號/);
+    await expect(runOp("admin.add", addInput, asUser("outsider"))).rejects.toThrow(/只有系統管理員可以管理管理員帳號/);
   });
 
   it("ADMIN 可以新增、改名、改角色與刪除；STAFF 不能把自己升成 ADMIN", async () => {
@@ -81,7 +81,7 @@ describe("管理員角色檢查", () => {
     expect(staff.role).toBe("STAFF");
     expect(users.get(staff.id)?.password).toBe("secret1");
 
-    await expect(runOp("admin.update", { id: staff.id, name: "櫃檯", role: "ADMIN" }, asUser(staff.id, auth))).rejects.toThrow(/只有 ADMIN/);
+    await expect(runOp("admin.update", { id: staff.id, name: "櫃檯", role: "ADMIN" }, asUser(staff.id, auth))).rejects.toThrow(/只有系統管理員/);
 
     await runOp("admin.update", { id: staff.id, name: "櫃檯乙", role: "STAFF", password: "secret2" }, admin);
     expect((await docs(C.admins)).find((a) => a.id === staff.id)?.name).toBe("櫃檯乙");
@@ -129,7 +129,7 @@ describe("管理員角色檢查", () => {
     expect((await docs(C.admins)).map((a) => a.id)).toEqual(["admin-a"]);
     await seedAdmin("admin-c", "ADMIN", "第三者");
     await runOp("admin.update", { id: "admin-c", name: "第三者", role: "STAFF" }, asUser("admin-a", auth));
-    await expect(runOp("admin.delete", { id: "admin-a" }, asUser("admin-c", auth))).rejects.toThrow(/只有 ADMIN/);
+    await expect(runOp("admin.delete", { id: "admin-a" }, asUser("admin-c", auth))).rejects.toThrow(/只有系統管理員/);
     expect(await docs(C.admins)).toHaveLength(2);
   });
 });

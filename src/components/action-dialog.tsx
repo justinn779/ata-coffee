@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import type { ActionResult } from "@/lib/action-result";
-import { toHalfWidthDigits } from "@/lib/remittance";
+import { digitsFieldValue } from "@/lib/remittance";
 import { toast } from "./toast";
 import { Button, buttonClass, cn } from "./ui";
 
@@ -84,8 +84,8 @@ export function ActionDialog({
 
   const setField = (f: DialogField, raw: string) => {
     let value = raw;
-    if (f.type === "digits") value = toHalfWidthDigits(raw);
-    if (f.normalize === "upper") value = raw.toUpperCase();
+    if (f.type === "digits") value = digitsFieldValue(raw, f.maxLength);
+    else if (f.normalize === "upper") value = raw.toUpperCase();
     setLive((s) => ({ ...s, [f.name]: value }));
   };
 
@@ -98,7 +98,7 @@ export function ActionDialog({
         continue;
       }
       let text = live[f.name] ?? "";
-      if (f.type === "digits") text = toHalfWidthDigits(text);
+      if (f.type === "digits") text = digitsFieldValue(text, f.maxLength);
       if (f.normalize === "upper") text = text.trim().toUpperCase();
       if (f.required && !text.trim()) {
         setError(f.requiredMessage ?? `請填寫${f.label}`);
@@ -168,7 +168,7 @@ export function ActionDialog({
                       type={f.type === "datetime" ? "datetime-local" : f.type === "date" ? "date" : f.type === "password" ? "password" : "text"}
                       inputMode={f.type === "digits" ? "numeric" : f.type === "number" ? "decimal" : undefined}
                       autoComplete={f.type === "password" ? "new-password" : f.type === "digits" ? "off" : undefined}
-                      maxLength={f.type === "digits" ? (f.maxLength ?? 5) : f.maxLength}
+                      maxLength={f.type === "digits" ? undefined : f.maxLength}
                       max={f.type === "date" ? f.max : undefined}
                       value={value}
                       required={f.required && !f.requiredMessage}

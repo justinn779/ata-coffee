@@ -437,7 +437,7 @@ function Admins() {
                   { name: "email", label: "Email", required: true },
                   { name: "name", label: "名稱", required: true },
                   { name: "password", label: "密碼（至少 6 字元）", type: "password", required: true },
-                  { name: "role", label: "角色", type: "select", options: ADMIN_ROLE_OPTIONS, defaultValue: "STAFF", hint: ADMIN_ROLE_HINT, warnWhen: { field: "role", equals: "ADMIN", text: "此角色可新增或刪除管理員" } },
+                  { name: "role", label: "角色", type: "select", options: ADMIN_ROLE_OPTIONS, defaultValue: "STAFF", hint: ADMIN_ROLE_HINT, warnWhen: { field: "role", equals: "ADMIN", text: "⚠ 此角色可新增或刪除管理員" } },
                 ]}
                 action={opAction("admin.add")}
               />
@@ -470,7 +470,7 @@ function adminActions(x: Row, canManage: boolean, adminCount: number, selfId?: s
             defaultValue: s(x.role),
             disabled: x.role === "ADMIN" && adminCount <= 1,
             hint: x.role === "ADMIN" && adminCount <= 1 ? "這是最後一位系統管理員，不能改成其他角色" : ADMIN_ROLE_HINT,
-            warnWhen: { field: "role", equals: "ADMIN", text: "此角色可新增或刪除管理員" },
+            warnWhen: { field: "role", equals: "ADMIN", text: "⚠ 此角色可新增或刪除管理員" },
           },
           { name: "password", label: "重設密碼（留空表示不變更，至少 6 字元）", type: "password" },
         ]}

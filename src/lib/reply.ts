@@ -1,5 +1,7 @@
 /** 收款資訊與客服範本的純函式（不含真實帳戶；正式資料在 Firestore）。 */
 
+import { shortMd } from "./shipping";
+
 export interface PaymentInfoFields {
   bankName?: string | null;
   accountNumber?: string | null;
@@ -24,20 +26,27 @@ export function paymentInfoText(info?: PaymentInfoFields | Record<string, unknow
   return paymentInfoBody(info) ?? PAYMENT_UNSET_LABEL;
 }
 
-export const EXPECTED_SHIP_REQUIRED = "這則範本需要預計出貨日，請先填寫";
+export const EXPECTED_SHIP_REQUIRED = "還沒有預計出貨日。請先到出貨資訊填寫；若日期尚未決定，請改用「已收到款項（出貨日未定）」。";
+export const EXPECTED_SHIP_PLACEHOLDER = "【請先填預計出貨日】";
+export const TRACKING_REQUIRED_PREVIEW = "這筆訂單還沒有 7-11 交貨便編號。請先按「標記出貨」填寫，再複製這則通知。";
+export const TRACKING_PLACEHOLDER = "【請先填 7-11 交貨便編號】";
+export const PICKUP_REQUIRED_PREVIEW = "這筆訂單還沒有取貨門市。請先到出貨資訊填寫，再複製這則通知。";
+export const PICKUP_PLACEHOLDER = "【請先填取貨門市】";
 
-/** 把範本變數換成這一筆訂單的文字。未提供的變數變成空字串，不留著大括號。 */
+/** 把範本變數換成這一筆訂單的文字。未提供的變數變成空字串，不留著大括號。預計出貨日用 12/20。 */
 export function fillReplyTemplate(
   content: string,
-  vars: { customerName?: string | null; orderNo?: string | null; amount?: string | null; paymentInfo?: string | null; expectedShipOn?: string | null; trackingNo?: string | null },
+  vars: { customerName?: string | null; orderNo?: string | null; amount?: string | null; paymentInfo?: string | null; expectedShipOn?: string | null; trackingNo?: string | null; pickupStore?: string | null },
 ) {
+  const expected = vars.expectedShipOn?.trim() ? (shortMd(vars.expectedShipOn) ?? vars.expectedShipOn) : "";
   return content
     .replaceAll("{{顧客名稱}}", vars.customerName ?? "")
     .replaceAll("{{訂單編號}}", vars.orderNo ?? "")
     .replaceAll("{{應付金額}}", vars.amount ?? "")
     .replaceAll("{{收款資訊}}", vars.paymentInfo ?? "")
-    .replaceAll("{{預計出貨日}}", vars.expectedShipOn ?? "")
-    .replaceAll("{{7-11 交貨便編號}}", vars.trackingNo ?? "");
+    .replaceAll("{{預計出貨日}}", expected ?? "")
+    .replaceAll("{{7-11 交貨便編號}}", vars.trackingNo ?? "")
+    .replaceAll("{{取貨門市}}", vars.pickupStore ?? "");
 }
 
 export interface ReplyPreview {
@@ -63,25 +72,33 @@ export function composeReplyPreview(args: {
   amount?: string | null;
   expectedShipOn?: string | null;
   trackingNo?: string | null;
+  pickupStore?: string | null;
 }): ReplyPreview {
   const qrHint = args.hasQr && !args.paymentLoading ? QR_PASTE_HINT : null;
   if (!args.template) return { text: "", canCopy: false, warning: null, qrHint };
   const usesPayment = args.template.includes("{{收款資訊}}");
   const usesExpected = args.template.includes("{{預計出貨日}}");
+  const usesTracking = args.template.includes("{{7-11 交貨便編號}}");
+  const usesPickup = args.template.includes("{{取貨門市}}");
   const body = paymentInfoBody(args.payment);
   const paymentBlocked = usesPayment && (args.paymentLoading || !body);
   const expectedBlocked = usesExpected && !args.expectedShipOn?.trim();
+  const trackingBlocked = usesTracking && !args.trackingNo?.trim();
+  const pickupBlocked = usesPickup && !args.pickupStore?.trim();
   const text = fillReplyTemplate(args.template, {
     customerName: args.customerName,
     orderNo: args.orderNo,
     amount: args.amount,
     paymentInfo: paymentBlocked ? "" : (body ?? ""),
-    expectedShipOn: expectedBlocked ? "" : args.expectedShipOn,
-    trackingNo: args.trackingNo,
+    expectedShipOn: expectedBlocked ? EXPECTED_SHIP_PLACEHOLDER : args.expectedShipOn,
+    trackingNo: trackingBlocked ? TRACKING_PLACEHOLDER : args.trackingNo,
+    pickupStore: pickupBlocked ? PICKUP_PLACEHOLDER : args.pickupStore,
   });
   const warnings: string[] = [];
   if (usesPayment && args.paymentLoading) warnings.push("收款資訊載入中，請稍候再複製。");
   else if (usesPayment && !body) warnings.push("尚未設定收款資訊，無法複製。請先到系統設定填寫。");
   if (expectedBlocked) warnings.push(EXPECTED_SHIP_REQUIRED);
+  if (trackingBlocked) warnings.push(TRACKING_REQUIRED_PREVIEW);
+  if (pickupBlocked) warnings.push(PICKUP_REQUIRED_PREVIEW);
   return { text, canCopy: warnings.length === 0 && text.trim().length > 0, warning: warnings.length ? warnings.join(" ") : null, qrHint };
 }

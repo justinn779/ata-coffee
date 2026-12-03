@@ -364,7 +364,7 @@ export async function confirmPayment(tx: Tx, orderId: string, input: { method?: 
   return { order: updated, alreadyPaid: false };
 }
 
-export async function shipOrder(tx: Tx, orderId: string, input: { method?: string | null; carrier?: string | null; carrierCode?: string | null; carrierOther?: string | null; trackingNo?: string | null; shippingCost?: Num | null; shippedAt?: string; shippedOn?: string | null; note?: string | null }, actor: Actor) {
+export async function shipOrder(tx: Tx, orderId: string, input: { method?: string | null; carrier?: string | null; carrierCode?: string | null; carrierOther?: string | null; trackingNo?: string | null; shippingCost?: Num | null; shippedAt?: string; shippedOn?: string | null; note?: string | null; pickupStoreName?: string | null; pickupStoreNo?: string | null }, actor: Actor) {
   const o = await tx.must(C.orders, orderId, "訂單");
   const trackingNo = normalizeTracking(input.trackingNo);
   if (!trackingNo) throw new DomainError(TRACKING_REQUIRED);
@@ -376,6 +376,11 @@ export async function shipOrder(tx: Tx, orderId: string, input: { method?: strin
   if (settings.order.requirePaymentBeforeShip && o.paymentStatus !== "PAID") confirmOr("訂單尚未確認付款，仍要出貨嗎？");
   const shippedOn = input.shippedOn || todayTaipei();
   const shippedAt = taipeiNoon(shippedOn);
+  const storeName = input.pickupStoreName?.trim() || "";
+  const storeNo = input.pickupStoreNo?.trim() || "";
+  const pickup = storeName || storeNo
+    ? { pickupStoreName: storeName || (o.pickupStoreName as string | null) || null, pickupStoreNo: storeNo || (o.pickupStoreNo as string | null) || null }
+    : {};
   const allocs = (await tx.query<AllocationDoc>(C.allocations, [["orderId", "==", orderId]])).filter((a) => a.status === "RESERVED");
   const groupId = newId();
   for (const a of allocs) {
@@ -388,6 +393,7 @@ export async function shipOrder(tx: Tx, orderId: string, input: { method?: strin
   const updated = await tx.update(C.orders, orderId, {
     fulfillmentStatus: "SHIPPED",
     shipment: { method: DELIVERY_METHOD, carrier: DELIVERY_METHOD, carrierCode: "SEVEN", trackingNo, shippingCost: toDb(input.shippingCost ?? 0, 2), shippedAt, shippedOn, note: input.note ?? null },
+    ...pickup,
     shippedAt,
     updatedAt: nowIso(),
   });

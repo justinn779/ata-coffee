@@ -1,9 +1,11 @@
 "use client";
 
 import { fmtMoney } from "@/lib/decimal";
+import { instagramDisplay } from "@/lib/instagram";
+import { shortMd } from "@/lib/shipping";
 import { fmtDateTime } from "@/lib/time";
 import { FULFILL, ORDER_CHANNEL, PAYMENT, opts } from "@/lib/labels";
-import { useCol } from "@/lib/data";
+import { useCol, type Row } from "@/lib/data";
 import { Guard, useQS } from "@/lib/page";
 import { useAuth } from "@/components/auth";
 import { DataTable } from "@/components/data-table";
@@ -61,7 +63,7 @@ export default function OrdersPage() {
                 customer: (
                   <span>
                     <span className="block">{x.customerName}</span>
-                    <span className="block text-xs text-muted">{x.expectedShipOn ? `預計出貨日 ${x.expectedShipOn}` : "未設定"}</span>
+                    {customerSub(x) && <span className="block text-xs text-muted">{customerSub(x)}</span>}
                   </span>
                 ),
                 channel: ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立",
@@ -81,4 +83,13 @@ export default function OrdersPage() {
       </Guard>
     </>
   );
+}
+
+/** 顧客欄第二行。已出貨不顯示預計日；沒有預計日要寫明「預計出貨：未設定」。 */
+function customerSub(x: Row) {
+  const ig = instagramDisplay(x.instagram);
+  const shipped = ["SHIPPED", "COMPLETED"].includes(String(x.fulfillmentStatus)) || !!x.shipment?.shippedOn;
+  if (shipped) return ig;
+  const plan = x.expectedShipOn ? `預計 ${shortMd(x.expectedShipOn) ?? x.expectedShipOn}` : "預計出貨：未設定";
+  return ig ? `${ig} · ${plan}` : plan;
 }

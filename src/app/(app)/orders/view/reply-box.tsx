@@ -7,6 +7,7 @@ import { fmtMoney } from "@/lib/decimal";
 import { useCol, useDocument, type Row } from "@/lib/data";
 import { REPLY_CATEGORY } from "@/lib/labels";
 import { composeReplyPreview } from "@/lib/reply";
+import { pickupStoreLabel } from "@/lib/shipping";
 import { useState } from "react";
 
 /** 選範本、帶入這筆訂單的變數、複製。不會寄出任何訊息。 */
@@ -17,7 +18,7 @@ export function ReplyBox({ order }: { order: Row }) {
   const pay = useDocument("paymentInfo", canRead ? "default" : null);
   const [id, setId] = useState("");
   if (loading) return <p className="text-sm text-muted">載入中…</p>;
-  if (admin?.role === "VIEWER") return <Notice>客服回覆範本僅 ADMIN 與 STAFF 可讀取，以便複製。</Notice>;
+  if (admin?.role === "VIEWER") return <Notice>客服回覆範本僅系統管理員與員工可讀取，以便複製。</Notice>;
   const list = [...templates.data].sort((a, b) => Number(a.sort ?? 0) - Number(b.sort ?? 0) || String(a.title).localeCompare(String(b.title), "zh-Hant"));
   const tpl = list.find((t) => t.id === id);
   const preview = composeReplyPreview({
@@ -30,6 +31,7 @@ export function ReplyBox({ order }: { order: Row }) {
     amount: fmtMoney(order.total),
     expectedShipOn: order.expectedShipOn,
     trackingNo: order.shipment?.trackingNo,
+    pickupStore: pickupStoreLabel(order.pickupStoreName, order.pickupStoreNo),
   });
   const copy = async () => {
     if (!preview.canCopy) return;

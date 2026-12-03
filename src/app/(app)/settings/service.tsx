@@ -60,7 +60,7 @@ export function PaymentInfoCard() {
   const [removeQr, setRemoveQr] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   if (loading || info.loading) return <p className="text-sm text-muted">載入中…</p>;
-  if (admin?.role === "VIEWER") return <Notice>收款資訊僅 ADMIN 與 STAFF 可讀取。</Notice>;
+  if (admin?.role === "VIEWER") return <Notice>收款資訊僅系統管理員與員工可讀取。</Notice>;
   if (info.error) return <Notice tone="warning">{info.error}</Notice>;
   const x = info.data;
   const copyBody = paymentInfoBody(x);
@@ -68,7 +68,7 @@ export function PaymentInfoCard() {
   if (admin?.role !== "ADMIN") {
     return (
       <Card>
-        <CardHeader title="收款資訊" description="只有 ADMIN 可以修改。複製的是銀行文字，不會自動傳送。" action={<Button size="sm" variant="outline" disabled={!copyBody} onClick={() => copyBody && copyText(copyBody)}>複製</Button>} />
+        <CardHeader title="收款資訊" description="只有系統管理員可以修改。複製的是銀行文字，不會自動傳送。" action={<Button size="sm" variant="outline" disabled={!copyBody} onClick={() => copyBody && copyText(copyBody)}>複製</Button>} />
         <CardBody className="grid gap-4">
           {!copyBody && <Notice tone="warning">尚未設定收款資訊。</Notice>}
           <pre className="whitespace-pre-wrap text-sm">{text}</pre>
@@ -192,7 +192,7 @@ export function ReplyTemplatesCard() {
   const t = useCol(!loading && admin?.role !== "VIEWER" ? "replyTemplates" : null);
   const canEdit = admin?.role === "ADMIN";
   if (loading) return <p className="text-sm text-muted">載入中…</p>;
-  if (admin?.role === "VIEWER") return <Notice>客服回覆範本僅 ADMIN 與 STAFF 可讀取，以便複製。</Notice>;
+  if (admin?.role === "VIEWER") return <Notice>客服回覆範本僅系統管理員與員工可讀取，以便複製。</Notice>;
   const rows = [...t.data].sort((a, b) => Number(a.sort ?? 0) - Number(b.sort ?? 0) || String(a.title).localeCompare(String(b.title), "zh-Hant"));
   return (
     <Card>

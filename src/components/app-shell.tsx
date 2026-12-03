@@ -40,7 +40,7 @@ export function AppShell({ user, logout, children }: { user: { name: string; ema
               <span className="hidden sm:inline">功能選單</span>
             </button>
             <ThemeToggle />
-            <Link href="/settings/?s=account" className="hidden max-w-40 truncate rounded-lg px-2 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg lg:block" title={user.email}>
+            <Link href="/settings/?s=account" className="max-w-16 truncate rounded-lg px-1 py-2 text-xs text-muted hover:bg-surface-2 hover:text-fg sm:max-w-40 sm:px-2 sm:text-sm" title={user.email}>
               {user.name}
             </Link>
             <form action={logout}>

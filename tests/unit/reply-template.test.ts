@@ -4,8 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { CARRIERS, carrierLabel, adminRoleLabel } from "../../src/lib/labels";
 import { SAMPLE_REPLY_TEMPLATES } from "../../scripts/reply-templates";
-import { EXPECTED_SHIP_REQUIRED, composeReplyPreview, fillReplyTemplate, paymentInfoText, QR_PASTE_HINT } from "../../src/lib/reply";
-import { LAST5_ERROR, normalizeLast5 } from "../../src/lib/remittance";
+import { EXPECTED_SHIP_PLACEHOLDER, EXPECTED_SHIP_REQUIRED, PICKUP_PLACEHOLDER, PICKUP_REQUIRED_PREVIEW, TRACKING_PLACEHOLDER, TRACKING_REQUIRED_PREVIEW, composeReplyPreview, fillReplyTemplate, paymentInfoText, QR_PASTE_HINT } from "../../src/lib/reply";
+import { LAST5_ERROR, digitsFieldValue, normalizeLast5 } from "../../src/lib/remittance";
 import { instagramDisplay, instagramKey, instagramStored } from "../../src/lib/instagram";
 import { DELIVERY_METHOD, normalizeTracking, shipDateShift } from "../../src/lib/shipping";
 
@@ -23,14 +23,18 @@ describe("回覆範本", () => {
     expect(paymentInfoText({})).toMatch(/尚未設定/);
   });
 
-  it("模擬器種子只有四則草稿，沒有看起來像真實帳號的長數字", () => {
-    expect(SAMPLE_REPLY_TEMPLATES.map((t) => t.title)).toEqual(["匯款說明", "已收到款項", "出貨通知", "售完／候補"]);
+  it("模擬器種子有五則草稿，沒有看起來像真實帳號的長數字", () => {
+    expect(SAMPLE_REPLY_TEMPLATES.map((t) => t.title)).toEqual(["匯款說明", "已收到款項", "已收到款項（出貨日未定）", "出貨通知", "售完／候補"]);
     for (const t of SAMPLE_REPLY_TEMPLATES) {
       expect(t.content).not.toMatch(/\d{6,}/);
       expect(t.content).toContain("您");
     }
     expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "出貨通知")?.content).toContain("{{7-11 交貨便編號}}");
+    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "出貨通知")?.content).toContain("{{取貨門市}}");
     expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "已收到款項")?.content).toContain("{{預計出貨日}}");
+    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "已收到款項（出貨日未定）")?.content).not.toContain("{{預計出貨日}}");
+    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "售完／候補")?.content).not.toContain("{{預計出貨日}}");
+    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "售完／候補")?.content).toContain("不需要先付款");
   });
 
   it("收款資訊未填或載入中時，預覽與複製都不含提示句；QR 說明留在框外", () => {
@@ -60,6 +64,8 @@ describe("回覆範本", () => {
   it("後五碼全形轉半形；錯誤文案含範例；角色有中文名", () => {
     expect(normalizeLast5("００１２３")).toBe("00123");
     expect(normalizeLast5("  ")).toBeNull();
+    expect(digitsFieldValue(" 00123", 5)).toBe("00123");
+    expect(digitsFieldValue("００１２３ ", 5)).toBe("00123");
     expect(LAST5_ERROR).toBe("匯款後五碼必須是 5 位數字（例如 00123）");
     expect(adminRoleLabel("ADMIN")).toBe("系統管理員");
     expect(adminRoleLabel("STAFF")).toBe("員工");
@@ -87,21 +93,48 @@ describe("回覆範本", () => {
     });
     expect(blocked.canCopy).toBe(false);
     expect(blocked.warning).toBe(EXPECTED_SHIP_REQUIRED);
+    expect(blocked.text).toContain(EXPECTED_SHIP_PLACEHOLDER);
     expect(blocked.text).not.toContain("{{預計出貨日}}");
 
+    const noTracking = composeReplyPreview({
+      template: "編號 {{7-11 交貨便編號}}",
+      payment: null,
+      paymentLoading: false,
+      hasQr: false,
+      trackingNo: "  ",
+    });
+    expect(noTracking.canCopy).toBe(false);
+    expect(noTracking.warning).toBe(TRACKING_REQUIRED_PREVIEW);
+    expect(noTracking.text).toContain(TRACKING_PLACEHOLDER);
+
+    const noStore = composeReplyPreview({
+      template: "門市 {{取貨門市}}",
+      payment: null,
+      paymentLoading: false,
+      hasQr: false,
+      pickupStore: "",
+    });
+    expect(noStore.canCopy).toBe(false);
+    expect(noStore.warning).toBe(PICKUP_REQUIRED_PREVIEW);
+    expect(noStore.text).toContain(PICKUP_PLACEHOLDER);
+
     const ready = composeReplyPreview({
-      template: "約 {{預計出貨日}}，編號 {{7-11 交貨便編號}}",
+      template: "約 {{預計出貨日}}，編號 {{7-11 交貨便編號}}，門市 {{取貨門市}}",
       payment: null,
       paymentLoading: true,
       hasQr: false,
       expectedShipOn: "2026-12-15",
       trackingNo: "AB1",
+      pickupStore: "信義門市（123）",
     });
     expect(ready.canCopy).toBe(true);
-    expect(ready.text).toBe("約 2026-12-15，編號 AB1");
+    expect(ready.text).toBe("約 12/15，編號 AB1，門市 信義門市（123）");
     expect(ready.warning).toBeNull();
 
     expect(instagramKey(" @Ata Coffee ")).toBe("atacoffee");
+    expect(instagramKey("https://www.instagram.com/Ata_Coffee/")).toBe("ata_coffee");
+    expect(instagramKey("https://example.com/ata")).toBeNull();
+    expect(instagramStored("https://example.com/ata")).toBeNull();
     expect(instagramStored("ATA_COFFEE")).toBe("@ata_coffee");
     expect(instagramDisplay("ata_coffee")).toBe("@ata_coffee");
     expect(normalizeTracking("  ab-12 ")).toBe("AB-12");

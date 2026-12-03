@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useFieldArray, useForm, type Control, type UseFormRegister, type FieldErrors } from "react-hook-form";
 import type { ActionResult } from "@/lib/action-result";
-import { instagramDisplay, instagramKey } from "@/lib/instagram";
+import { duplicateCustomerMessage, instagramDisplay, instagramKey } from "@/lib/instagram";
 import { toast } from "./toast";
 import { Button, cn } from "./ui";
 
@@ -124,10 +124,16 @@ export function EntityForm({
     if (!key) return null;
     return igList.find((c) => c.id !== igSelfId && instagramKey(c.instagram) === key) ?? null;
   };
+  const igUnchanged = (value: unknown) => {
+    if (igMode !== "customer" || !igSelfId) return false;
+    const key = instagramKey(value == null ? "" : String(value));
+    const prev = instagramKey(igList.find((c) => c.id === igSelfId)?.instagram);
+    return !!key && key === prev;
+  };
   useEffect(() => {
     if (!igMode) return;
     const key = instagramKey(igValue == null ? "" : String(igValue));
-    if (!key) {
+    if (!key || igUnchanged(igValue)) {
       setIgPrompt(null);
       return;
     }
@@ -185,11 +191,11 @@ export function EntityForm({
 
   const onSubmit = handleSubmit((values) => {
     setServerError(null);
-    if (igMode === "customer") {
+    if (igMode === "customer" && !igUnchanged(values.instagram)) {
       const hit = matchIg(values.instagram);
       if (hit) {
         setIgPrompt(hit);
-        setServerError("已有這位顧客，請改用既有資料");
+        setServerError(duplicateCustomerMessage(hit.name));
         return;
       }
     }
@@ -329,7 +335,11 @@ export function EntityForm({
       >
         {igPrompt && (
           <div className="grid gap-4">
-            <p className="text-sm">已有這位顧客：{igPrompt.name || "（未命名）"}（{instagramDisplay(igPrompt.instagram)}）。要沿用嗎？</p>
+            <p className="text-sm">
+              {igMode === "customer"
+                ? `已有這位顧客：${igPrompt.name || "（未命名）"}（${instagramDisplay(igPrompt.instagram)}）。同一個 IG 不能建立兩位顧客，請查看既有資料，或改掉 IG 再儲存。`
+                : `已有這位顧客：${igPrompt.name || "（未命名）"}（${instagramDisplay(igPrompt.instagram)}）。要沿用嗎？`}
+            </p>
             <div className="flex flex-col gap-2">
               {igMode === "customer" ? (
                 <Button type="button" className="h-11 min-h-[44px] w-full" onClick={() => router.push(`/customers/view/?id=${igPrompt.id}`)}>
@@ -349,7 +359,7 @@ export function EntityForm({
                   setIgPrompt(null);
                 }}
               >
-                {igMode === "customer" ? "返回修改" : "仍要新增"}
+                {igMode === "customer" ? "返回修改" : "不沿用，照這樣建立訂單"}
               </Button>
             </div>
           </div>

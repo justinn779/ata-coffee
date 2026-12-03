@@ -93,7 +93,9 @@ describe("出貨日期與 7-11", () => {
     expect(((await orderDoc(b.id)).shipment as { shippedOn: string }).shippedOn).toBe("2020-06-01");
 
     const c = await op<{ id: string }>("order.create", { customerName: "出貨丙", items: item(f.v100.id), force: true });
-    await op("order.ship", { orderId: c.id, trackingNo: "keep1", force: true });
+    await op("order.ship", { orderId: c.id, trackingNo: "keep1", pickupStoreName: "市府門市", pickupStoreNo: "948", force: true });
+    expect((await orderDoc(c.id)).pickupStoreName).toBe("市府門市");
+    expect((await orderDoc(c.id)).pickupStoreNo).toBe("948");
     await db.collection(C.orders).doc(c.id).update({ "shipment.carrier": "黑貓宅急便", shippingMethod: "宅配" });
     await op("order.updateInfo", { orderId: c.id, customerName: "出貨丙", trackingNo: "keep2" });
     const sc = (await orderDoc(c.id)).shipment as { carrier: string; trackingNo: string };
@@ -107,9 +109,12 @@ describe("Instagram 重複", () => {
   it("比對時去 @、去空白、轉小寫；顧客新增會擋下，同一筆可以改大小寫", async () => {
     await op("customer.save", { name: "甲", instagram: " @Ata_Coffee " });
     expect((await docs(C.customers)).find((x) => x.name === "甲")?.instagram).toBe("@ata_coffee");
-    await expect(op("customer.save", { name: "乙", instagram: "ata_coffee" })).rejects.toThrow(/已有這位顧客，請改用既有資料/);
+    await expect(op("customer.save", { name: "乙", instagram: "ata_coffee" })).rejects.toThrow(/已有這位顧客：甲，請改用既有資料/);
     const id = (await docs(C.customers)).find((x) => x.name === "甲")!.id;
     await op("customer.save", { id, name: "甲", instagram: "ATA_COFFEE" });
+    await db.collection(C.customers).doc("dup-b").set({ name: "乙舊", instagram: "@ata_coffee", code: "C-0099" });
+    await op("customer.save", { id: "dup-b", name: "乙改名", instagram: "@ata_coffee" });
+    expect((await docs(C.customers)).find((x) => x.id === "dup-b")?.name).toBe("乙改名");
     await op("customer.save", { name: "沒有帳號的丙" });
     await op("customer.save", { name: "沒有帳號的丁" });
   });
@@ -122,8 +127,8 @@ describe("收款資訊與回覆範本", () => {
     await seedRole("viewer-1", "VIEWER");
     const admin = asUser("admin-a");
     const input = { bankName: "示範銀行", accountNumber: "請在設定頁填寫", accountName: "（範例戶名）", note: "開發用範例", qrPath: "brand/qr/11111111-1111-1111-1111-111111111111.png" };
-    await expect(runOp("paymentInfo.save", input, asUser("staff-1"))).rejects.toThrow(/只有 ADMIN 可以修改收款資訊/);
-    await expect(runOp("replyTemplate.save", { title: "範例", category: "GENERAL", content: "您好" }, asUser("viewer-1"))).rejects.toThrow(/只有 ADMIN 可以管理客服回覆範本/);
+    await expect(runOp("paymentInfo.save", input, asUser("staff-1"))).rejects.toThrow(/只有系統管理員可以修改收款資訊/);
+    await expect(runOp("replyTemplate.save", { title: "範例", category: "GENERAL", content: "您好" }, asUser("viewer-1"))).rejects.toThrow(/只有系統管理員可以管理客服回覆範本/);
     await expect(runOp("paymentInfo.save", { ...input, qrPath: "brand/logo.png" }, admin)).rejects.toMatchObject({ fieldErrors: { qrPath: expect.stringMatching(/QR 圖片路徑無效/) } });
 
     await runOp("paymentInfo.save", { ...input, extra: "不該留下" }, admin);
@@ -136,6 +141,6 @@ describe("收款資訊與回覆範本", () => {
     expect((await docs(C.replyTemplates))[0].sort).toBe(10);
     await runOp("replyTemplate.delete", { id: tpl.id }, admin);
     expect(await docs(C.replyTemplates)).toHaveLength(0);
-    await expect(runOp("replyTemplate.delete", { id: tpl.id }, asUser("staff-1"))).rejects.toThrow(/只有 ADMIN/);
+    await expect(runOp("replyTemplate.delete", { id: tpl.id }, asUser("staff-1"))).rejects.toThrow(/只有系統管理員/);
   });
 });

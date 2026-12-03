@@ -7,7 +7,7 @@ import type { Auth } from "firebase-admin/auth";
 import { z } from "zod";
 import { D } from "../../src/lib/decimal";
 import { DomainError } from "../../src/lib/errors";
-import { instagramKey, instagramStored } from "../../src/lib/instagram";
+import { duplicateCustomerMessage, instagramKey, instagramStored } from "../../src/lib/instagram";
 import { LAST5_ERROR, normalizeLast5 } from "../../src/lib/remittance";
 import { ACTUAL_SHIP_FUTURE, normalizeTracking } from "../../src/lib/shipping";
 import { parseTaipeiLocal, todayTaipei } from "../../src/lib/time";
@@ -72,7 +72,7 @@ interface Op<S extends z.ZodTypeAny> {
 const num = (min: number, max: number) => z.number().min(min).max(max).nullable().optional();
 const op = <S extends z.ZodTypeAny>(schema: S, run: (input: z.infer<S>, ctx: OpCtx) => Promise<unknown>): Op<S> => ({ schema, run });
 const ADMIN_ROLES = ["ADMIN", "STAFF", "VIEWER"] as const;
-const ADMIN_MANAGE_DENIED = "只有 ADMIN 可以管理管理員帳號";
+const ADMIN_MANAGE_DENIED = "只有系統管理員可以管理管理員帳號";
 
 /** 呼叫者必須是 ADMIN（Firestore 名單為準，不看用戶端自稱的角色） */
 async function assertCallerIsAdmin(ctx: OpCtx) {
@@ -684,7 +684,7 @@ export const OPS = {
     const r = await tx(ctx, (t) => confirmPayment(t, orderId, i, ctx.actor));
     return { message: r.alreadyPaid ? "此訂單先前已確認付款，未重複記錄" : "已確認付款", alreadyPaid: r.alreadyPaid };
   }),
-  "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
+  "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500), pickupStoreName: optStr(80), pickupStoreNo: optStr(40) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
   "order.setPlan": op(z.object({ orderId: docId("訂單"), expectedShipOn: optIsoDate(), pickupStoreName: optStr(80), pickupStoreNo: optStr(40) }), (i, ctx) => tx(ctx, (t) => setOrderPlan(t, i.orderId, i, ctx.actor)).then(() => ({ message: "已更新出貨資訊" }))),
   "order.complete": op(z.object({ orderId: docId("訂單") }), (i, ctx) => tx(ctx, (t) => completeOrder(t, i.orderId, ctx.actor)).then(() => ({ message: "訂單已完成" }))),
   "order.delete": op(id, ({ id }, ctx) => tx(ctx, (t) => deleteOrder(t, id, ctx.actor)).then(() => ({ message: "已刪除訂單，保留的庫存已釋放" }))),
@@ -698,9 +698,11 @@ export const OPS = {
     tx(ctx, async (t) => {
       const instagram = d.instagram === undefined ? undefined : instagramStored(d.instagram);
       const key = instagramKey(instagram);
-      if (key) {
+      const prevDoc = id ? await t.must(C.customers, id, "顧客") : null;
+      const prev = instagramKey((prevDoc?.instagram as string | null) ?? null);
+      if (key && key !== prev) {
         const hit = (await t.query(C.customers, [])).find((r) => r.id !== id && instagramKey(r.instagram as string | null) === key);
-        if (hit) throw new DomainError("已有這位顧客，請改用既有資料");
+        if (hit) throw new DomainError(duplicateCustomerMessage(hit.name as string | null));
       }
       const payload: Record<string, unknown> = { ...d };
       if (instagram === undefined) delete payload.instagram;
@@ -774,11 +776,11 @@ export const OPS = {
         return { message: "已更新系統預設值（僅影響新交易）" };
       }),
   ),
-  /** 收款資訊（單筆）。只有 ADMIN 可寫；ADMIN／STAFF 由安全規則讀取。正式環境由 ATA 填寫，這裡不放真實帳號。 */
+  /** 收款資訊（單筆）。只有系統管理員可寫；系統管理員與員工由安全規則讀取。正式環境由 ATA 填寫，這裡不放真實帳號。 */
   "paymentInfo.save": op(
     z.object({ bankName: optStr(100), accountNumber: optStr(50), accountName: optStr(100), note: optStr(1000), qrPath: qrPathSchema }),
     async (i, ctx) => {
-      await assertAdmin(ctx, "只有 ADMIN 可以修改收款資訊");
+      await assertAdmin(ctx, "只有系統管理員可以修改收款資訊");
       return tx(ctx, async (t) => {
         const prev = await t.get(C.paymentInfo, "default");
         t.set(C.paymentInfo, "default", { ...i, updatedAt: nowIso(), createdAt: (prev?.createdAt as string) ?? nowIso() });
@@ -790,13 +792,13 @@ export const OPS = {
   "replyTemplate.save": op(
     z.object({ id: optDocId(), title: reqStr("標題", 100), category: z.enum(REPLY_CATEGORIES, { error: "請選擇分類" }), content: reqStr("內容", 4000), sort: optInt("排序", 0, 9999) }),
     async ({ id, sort, ...d }, ctx) => {
-      await assertAdmin(ctx, "只有 ADMIN 可以管理客服回覆範本");
+      await assertAdmin(ctx, "只有系統管理員可以管理客服回覆範本");
       const doc = await tx(ctx, (t) => upsert(t, C.replyTemplates, id, { ...d, sort: sort ?? 0 }, ctx.actor, { label: "回覆範本" }));
       return { id: doc.id, message: id ? "已更新回覆範本" : "已新增回覆範本" };
     },
   ),
   "replyTemplate.delete": op(z.object({ id: docId("範本") }), async (i, ctx) => {
-    await assertAdmin(ctx, "只有 ADMIN 可以管理客服回覆範本");
+    await assertAdmin(ctx, "只有系統管理員可以管理客服回覆範本");
     return tx(ctx, async (t) => {
       await t.must(C.replyTemplates, i.id, "回覆範本");
       await t.delete(C.replyTemplates, i.id);
