@@ -14,6 +14,7 @@ import { createCupping, createBrew } from "../functions/src/domain/lab";
 import { saveCurve } from "../functions/src/domain/curves";
 import { withComputedRor, type CurvePoint } from "../functions/src/curves/parse";
 import { toTaipeiLocalInput } from "../src/lib/time";
+import { SAMPLE_REPLY_TEMPLATES } from "./reply-templates";
 
 if (process.argv.includes("--emulator")) {
   process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
@@ -164,7 +165,7 @@ async function main() {
   // 顧客與訂單
   const cs: Array<{ id: string }> = [];
   for (const c of [
-    { name: "示範顧客 林小姐", phone: "0900-000-001", address: "臺北市（示範地址）" },
+    { name: "示範顧客 林小姐", phone: "0900-000-001", instagram: "@demo.customer", address: "臺北市（示範地址）" },
     { name: "示範顧客 陳先生", phone: "0900-000-002", address: "臺中市（示範地址）" },
     { name: "示範咖啡館", phone: "02-0000-0003", address: "新北市（示範地址）", note: "批發客戶（示範）" },
   ]) cs.push(await op("customer.save", c));
@@ -182,7 +183,9 @@ async function main() {
   const o3 = await mk(1, [{ variantId: yrg100.id, quantity: "1" }, { variantId: drip1.id, quantity: "4" }]);
   await op("order.confirmPayment", { orderId: o3.id, reference: "末五碼 00003（示範）" });
   const o4 = await mk(0, [{ variantId: yrg200.id, quantity: "1" }]);
-  await op("order.markPending", { orderId: o4.id, reference: "顧客回報已匯款（示範）" });
+  await op("order.markPending", { orderId: o4.id, reference: "顧客回報已匯款（示範）", remittanceLast5: "00000", remittanceDate: ymd(1) });
+  await op("order.create", { customerId: cs[0].id, channel: "INSTAGRAM", instagram: "@demo.customer", shippingMethod: "宅配", shippingFee: "60", items: [{ variantId: yrg100.id, quantity: "1" }] });
+  for (const tpl of SAMPLE_REPLY_TEMPLATES) await op("replyTemplate.save", tpl);
   await mk(1, [{ variantId: col100.id, quantity: "1" }]);
   await op("cost.addPeriod", { amount: "1200", occurredOn: ymd(5), isEstimate: "false", calcNote: "示範：網站與軟體訂閱" });
   await op("settings.save", { taxMode: "INCLUSIVE", taxRate: "0.05", requirePaymentBeforeShip: "true", lowGreenG: "3000", lowRoastedG: "500", lowFinishedPcs: "5", expiryWarnDays: "14" });

@@ -78,4 +78,59 @@ export const ROAST_EVENT: Record<string, string> = {
 export const SERIES_CHARACTER: Record<string, string> = { NONE: "無", ATI: "Ati", ATO: "Ato", BOTH: "Ati & Ato" };
 export const PAYMENT_METHOD: Record<string, string> = { BANK_TRANSFER: "銀行匯款", CASH: "現金", CARD: "信用卡", OTHER: "其他" };
 
+/** 訂單通路。下拉把 Instagram 私訊放最上面。舊訂單沒有這個欄位時，畫面依「手動建立」顯示。 */
+export const ORDER_CHANNEL: Record<string, string> = {
+  INSTAGRAM: "Instagram 私訊",
+  MANUAL: "手動建立",
+  WEB: "官網",
+  OTHER: "其他",
+};
+
+/**
+ * 舊出貨單上的物流代碼。新出貨不再讓人選擇；讀取時仍要能顯示。
+ * 「其他」與自由文字以 carrier 欄位的原文為準。
+ */
+export const CARRIERS = [
+  { value: "T_CAT", label: "黑貓宅急便" },
+  { value: "HCT", label: "新竹物流" },
+  { value: "SEVEN", label: "7-11 交貨便" },
+  { value: "FAMILY", label: "全家店到店" },
+  { value: "POST", label: "郵局" },
+  { value: "OTHER", label: "其他" },
+] as const;
+export type CarrierCode = (typeof CARRIERS)[number]["value"];
+export const CARRIER_LABEL: Record<string, string> = Object.fromEntries(CARRIERS.map((c) => [c.value, c.label]));
+
+/** 有原文就顯示原文，避免舊物流商被改寫。只有代碼時才用對照表。 */
+export function carrierLabel(code?: string | null, legacy?: string | null): string {
+  const text = legacy?.trim();
+  if (text) return text;
+  if (code === "OTHER") return "其他";
+  if (code && CARRIER_LABEL[code]) return CARRIER_LABEL[code];
+  return "—";
+}
+
+/** 客服回覆範本分類。 */
+export const REPLY_CATEGORY: Record<string, string> = {
+  PAYMENT_REMINDER: "付款提醒",
+  SHIPPING_NOTICE: "出貨通知",
+  STOCK_DELAY: "缺貨或延遲",
+  RETURN_EXCHANGE: "退換貨",
+  GENERAL: "一般詢問",
+};
+/** 範本內可替換的變數（原樣出現在內容裡，複製前才帶入該訂單）。 */
+export const REPLY_VARS = ["{{顧客名稱}}", "{{訂單編號}}", "{{應付金額}}", "{{收款資訊}}", "{{預計出貨日}}", "{{7-11 交貨便編號}}", "{{取貨門市}}"] as const;
+
+/** 管理員角色的店員用語。下拉與名單都用中文，存檔仍是 ADMIN／STAFF／VIEWER。 */
+export const ADMIN_ROLE: Record<string, string> = {
+  ADMIN: "系統管理員",
+  STAFF: "員工",
+  VIEWER: "唯讀",
+};
+export const ADMIN_ROLE_ORDER = ["STAFF", "VIEWER", "ADMIN"] as const;
+export function adminRoleLabel(role?: string | null): string {
+  if (!role) return "—";
+  return ADMIN_ROLE[role] ?? role;
+}
+
 export const opts = (m: Record<string, string | [string, Tone]>) => Object.entries(m).map(([value, l]) => ({ value, label: Array.isArray(l) ? l[0] : l }));

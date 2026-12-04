@@ -12,12 +12,14 @@
 | 庫存 | `inventory.adjust`、`inventory.reverse`、`inventory.lotStatus`、`inventory.threshold`、`inventory.receiveMaterial`、`inventory.reconcile` |
 | 分裝 | `production.create`、`production.complete`、`production.cancel` |
 | 商品 | `product.save`、`variant.save` |
-| 訂單 | `order.create`、`order.markPending`、`order.confirmPayment`、`order.ship`、`order.complete`、`order.cancel`、`order.refund`、`order.return`、`order.inspectReturn`、`order.addCost`、`order.trace`、`customer.save` |
+| 訂單 | `order.create`、`order.update`、`order.updateInfo`、`order.setPlan`、`order.markPending`、`order.setRemittance`、`order.confirmPayment`、`order.ship`、`order.complete`、`order.cancel`、`order.refund`、`order.return`、`order.inspectReturn`、`order.addCost`、`order.trace`、`customer.save` |
 | 報表 | `report.monthly`、`report.sku`、`report.loss`、`cost.addPeriod`、`cost.addRule` |
 | 品牌 | `series.save`、`trace.setPublished`、`brand.register` |
-| 設定 | `supplier.save`、`roaster.save`、`equipment.save`、`flavor.save`、`template.create`、`material.save`、`location.save`、`settings.save`、`apikey.create`、`apikey.revoke`、`admin.add`、`admin.update`、`admin.delete`、`admin.claimFirst` |
+| 設定 | `supplier.save`、`roaster.save`、`equipment.save`、`flavor.save`、`template.create`、`material.save`、`location.save`、`settings.save`、`paymentInfo.save`、`replyTemplate.save`、`replyTemplate.delete`、`apikey.create`、`apikey.revoke`、`admin.add`、`admin.update`、`admin.delete`、`admin.claimFirst` |
 
-`admin.add`／`admin.update`／`admin.delete` 僅角色為 ADMIN 的帳號可呼叫（STAFF、VIEWER 回傳「只有 ADMIN 可以管理管理員帳號」）。不可刪除自己，也不可刪除或降級最後一位 ADMIN。
+`paymentInfo.save`、`replyTemplate.save`、`replyTemplate.delete` 僅 ADMIN。`order.setRemittance` 登錄匯款後五碼（5 位數字）與匯款日期，不改變付款狀態。訂單通路：`MANUAL`、`WEB`、`INSTAGRAM`（Instagram 私訊）、`OTHER`。沒帶通路時仍是 `MANUAL`，網頁新增訂單會自己送 `INSTAGRAM`。`order.ship` 會把新出貨寫成 7-11 交貨便（店到店），交貨便編號必填（只去前後空白並轉大寫），實際出貨日不能晚於今天。`order.setPlan` 在出貨前可改預計出貨日（可為未來）與取貨門市。`customer.save` 的 Instagram 以去 @、去空白、轉小寫比對，重複時拒絕。個人頁網址會取出帳號；貼文、限動、其他網址或英數字以外的字元會被拒絕，不會悄悄刪掉。舊出貨單上的物流文字不會被改寫。
+
+`admin.add`／`admin.update`／`admin.delete` 僅角色為 ADMIN 的帳號可呼叫（STAFF、VIEWER 回傳「只有系統管理員可以管理管理員帳號」）。沒帶角色時 `admin.add` 預設 STAFF。不可刪除自己，也不可刪除或降級最後一位 ADMIN。STAFF 與 VIEWER 可以讀取 `admins`（含 Email），不能寫。VIEWER 呼叫其他寫入時回傳「你的角色是唯讀，無法儲存變更」。`customer.save` 在 Instagram 沒有變動時不重查重複，避免舊資料兩筆相同帳號時無法儲存。
 
 錯誤：`invalid-argument`（含 `details.fieldErrors`）、`unauthenticated`、`permission-denied`、`not-found`、`failed-precondition`（庫存不足、狀態不符），訊息為繁體中文。
 

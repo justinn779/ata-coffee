@@ -42,6 +42,7 @@ Firebase Auth（Email／密碼）                     Cloud Functions（asia-eas
 | 輸入驗證 | 每個操作有 Zod schema，欄位錯誤回傳到表單 |
 | 上傳 | Storage 規則限制路徑、副檔名、MIME、大小，上傳後不可覆寫；Functions 再次驗證 |
 | 公開資料 | 只有 `publicTraces` 中已發布的文件可匿名逐筆讀取（不可列出），且只含可公開欄位 |
+| 收款與範本 | `paymentInfo`、`replyTemplates` 只有 ADMIN／STAFF 可讀，用戶端不可寫；寫入僅 ADMIN（`paymentInfo.save`、`replyTemplate.save`／`delete`）。收款 QR 放在 Storage `brand/qr/` |
 | 稽核 | `auditLogs` 記錄所有寫入操作（用戶端無法寫入） |
 | 金鑰 | 官網 API 金鑰只存 SHA-256 雜湊、只顯示一次；Firebase 網頁設定值依設計為公開資訊 |
 

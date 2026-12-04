@@ -119,8 +119,8 @@ describe("先提醒、確認後照樣執行", () => {
     expect(n((await lotOf(pk.lotId)).reserved)).toBe(1);
     // 沒備妥也能出貨（確認後只扣已保留的部分）
     await op("order.confirmPayment", { orderId: o.id });
-    await expect(op("order.ship", { orderId: o.id })).rejects.toMatchObject({ code: "CONFIRM" });
-    await op("order.ship", { orderId: o.id, force: true });
+    await expect(op("order.ship", { orderId: o.id, trackingNo: "T1" })).rejects.toMatchObject({ code: "CONFIRM" });
+    await op("order.ship", { orderId: o.id, trackingNo: "T1", force: true });
     expect((await orderDoc(o.id)).fulfillmentStatus).toBe("SHIPPED");
     expect(n((await lotOf(pk.lotId)).onHand)).toBe(0);
     await expectReconciled();

@@ -61,8 +61,10 @@ export const api = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, timeoutSeconds: 
     const admin = await db.collection(C.admins).doc(auth.uid).get();
     if (!admin.exists) throw new HttpsError("permission-denied", "此帳號不是管理員");
     const role = admin.data()?.role;
-    if ((opName === "admin.add" || opName === "admin.update" || opName === "admin.delete") && role !== "ADMIN") throw new HttpsError("permission-denied", "只有 ADMIN 可以管理管理員帳號");
-    if (role === "VIEWER") throw new HttpsError("permission-denied", "權限不足");
+    if ((opName === "admin.add" || opName === "admin.update" || opName === "admin.delete") && role !== "ADMIN") throw new HttpsError("permission-denied", "只有系統管理員可以管理管理員帳號");
+    if (opName === "paymentInfo.save" && role !== "ADMIN") throw new HttpsError("permission-denied", "只有系統管理員可以修改收款資訊");
+    if ((opName === "replyTemplate.save" || opName === "replyTemplate.delete") && role !== "ADMIN") throw new HttpsError("permission-denied", "只有系統管理員可以管理客服回覆範本");
+    if (role === "VIEWER") throw new HttpsError("permission-denied", "你的角色是唯讀，無法儲存變更");
     if (!auth.token.email_verified && process.env.FUNCTIONS_EMULATOR !== "true" && admin.data()?.requireVerified) throw new HttpsError("permission-denied", "請先驗證 Email");
     const ctx: OpCtx = { db, actor: { userId: auth.uid, name: (admin.data()?.name as string) ?? auth.token.email ?? null, ip: req.rawRequest.ip ?? null }, readFile, auth: adminAuth };
     const data = await runOp(opName, req.data?.input, ctx);

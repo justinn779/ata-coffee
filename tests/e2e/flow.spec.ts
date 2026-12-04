@@ -19,13 +19,14 @@ test("手動訂單 → 確認匯款（不重複）→ 出貨 → 批次追溯", 
   await expect(page.getByText("已保留").first()).toBeVisible();
 
   await page.getByRole("button", { name: "確認匯款" }).click();
-  await page.getByLabel("匯款參考（末五碼等）").fill("E2E01");
-  await page.getByRole("dialog").getByRole("button", { name: "確認" }).click();
+  const pay = page.getByRole("dialog");
+  await pay.getByLabel("後五碼").fill("E2E01");
+  await pay.getByRole("button", { name: "確認" }).click();
   await expect(page.getByText("已付款").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "確認匯款" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "標記出貨" }).click();
-  await page.getByLabel("追蹤號碼").fill("E2E-TRACK-1");
+  await page.getByLabel("7-11 交貨便編號").fill("E2E-TRACK-1");
   await page.getByRole("dialog").getByRole("button", { name: "確認" }).click();
   await expect(page.getByText("已出貨").first()).toBeVisible();
   await expect(page.getByText("E2E-TRACK-1")).toBeVisible();

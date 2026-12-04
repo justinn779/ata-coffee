@@ -25,22 +25,22 @@ export function AppShell({ user, logout, children }: { user: { name: string; ema
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur print:hidden">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 md:px-8">
+        <div className="mx-auto flex h-16 min-w-0 max-w-7xl items-center gap-1 px-3 sm:gap-2 sm:px-4 md:px-8">
           <BrandMark />
           <div className="ml-auto flex items-center gap-1">
             {!home && (
-              <Link href="/" className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-fg/80 hover:bg-surface-2 hover:text-fg">
+              <Link href="/" className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-fg/80 hover:bg-surface-2 hover:text-fg sm:px-3">
                 <House size={18} strokeWidth={1.75} aria-hidden />
                 <span className="hidden sm:inline">主畫面</span>
                 <span className="sr-only sm:hidden">主畫面</span>
               </Link>
             )}
-            <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-fg/80 hover:bg-surface-2 hover:text-fg" aria-label="開啟選單" aria-expanded={open}>
+            <button type="button" onClick={() => setOpen(true)} className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-fg/80 hover:bg-surface-2 hover:text-fg sm:px-3" aria-label="開啟選單" aria-expanded={open}>
               <LayoutGrid size={18} strokeWidth={1.75} aria-hidden />
               <span className="hidden sm:inline">功能選單</span>
             </button>
             <ThemeToggle />
-            <Link href="/settings/?s=account" className="hidden max-w-40 truncate rounded-lg px-2 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg lg:block" title={user.email}>
+            <Link href="/settings/?s=account" className="max-w-16 truncate rounded-lg px-1 py-2 text-xs text-muted hover:bg-surface-2 hover:text-fg sm:max-w-40 sm:px-2 sm:text-sm" title={user.email}>
               {user.name}
             </Link>
             <form action={logout}>
@@ -99,8 +99,8 @@ export function AppShell({ user, logout, children }: { user: { name: string; ema
         </div>
       )}
 
-      <main className="px-4 py-6 md:px-8 md:py-8">
-        <div className="mx-auto max-w-7xl">
+      <main className="min-w-0 px-4 py-6 md:px-8 md:py-8">
+        <div className="mx-auto min-w-0 max-w-7xl">
           {cur && cur.module.tabs.length > 1 && isListPage(path) && <ModuleTabs module={cur.module} active={cur.tab.href} />}
           {children}
         </div>

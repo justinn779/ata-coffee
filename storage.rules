@@ -5,6 +5,15 @@ service firebase.storage {
     function isAdmin() {
       return request.auth != null && firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
     }
+    function role() {
+      return firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.role;
+    }
+    function isStaffOrAdmin() {
+      return isAdmin() && (role() == "ADMIN" || role() == "STAFF");
+    }
+    function isFullAdmin() {
+      return isAdmin() && role() == "ADMIN";
+    }
     // 曲線原始檔：只能上傳到自己的資料夾；.csv/.txt/.alog；5MB 內；上傳後不可覆寫或刪除（保存原始檔）
     match /uploads/{uid}/{fileName} {
       allow read: if isAdmin();
@@ -13,6 +22,17 @@ service firebase.storage {
         && request.resource.size > 0 && request.resource.size < 5 * 1024 * 1024
         && (request.resource.contentType.matches('text/.*') || request.resource.contentType == 'application/octet-stream' || request.resource.contentType == 'application/vnd.ms-excel');
       allow update, delete: if false;
+    }
+    // 收款 QR：放在 brand/qr/。ADMIN 可上傳與刪除（換圖時清掉舊檔）；ADMIN／STAFF 可讀。不可覆寫同一路徑。
+    match /brand/qr/{fileName} {
+      allow read: if isStaffOrAdmin();
+      allow create: if isFullAdmin()
+        && fileName.matches('^[0-9a-f-]{36}[.](jpg|jpeg|png|webp)$')
+        && request.resource.size > 0 && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow delete: if isFullAdmin()
+        && fileName.matches('^[0-9a-f-]{36}[.](jpg|jpeg|png|webp)$');
+      allow update: if false;
     }
     // 品牌素材：JPG/PNG/WebP，5MB 內
     match /brand/{fileName} {

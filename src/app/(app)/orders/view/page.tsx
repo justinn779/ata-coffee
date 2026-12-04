@@ -1,15 +1,21 @@
 "use client";
 
+import { useState } from "react";
 import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
-import { fmtDateTime, fmtDbDate } from "@/lib/time";
-import { COST_CATEGORY, FULFILL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
+import { fmtDate, fmtDateTime, fmtDbDate, todayTaipei } from "@/lib/time";
+import { COST_CATEGORY, FULFILL, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
+import { instagramDisplay, instagramKey } from "@/lib/instagram";
+import { DELIVERY_METHOD, legacyShipmentText, pickupStoreLabel, shipDateShift } from "@/lib/shipping";
+import { ReplyBox } from "./reply-box";
 import { callOp, opAction } from "@/lib/api";
 import { useCol, useDocument, useOp, type Row } from "@/lib/data";
 import { Guard, useQS } from "@/lib/page";
+import { useAuth } from "@/components/auth";
 import { ActionDialog } from "@/components/action-dialog";
+import { toast } from "@/components/toast";
 import { DeleteButton } from "@/components/delete-button";
 import { StatusBadge } from "@/components/status";
-import { A, Badge, Card, CardBody, CardHeader, KV, LinkButton, Notice, PageHeader, SimpleTable } from "@/components/ui";
+import { A, Badge, Button, Card, CardBody, CardHeader, KV, LinkButton, Notice, PageHeader, SimpleTable } from "@/components/ui";
 
 interface Trace {
   chains: Array<{ sku: string; quantity: string; unitCost: string; packaging: Row | null; roast: Row | null; green: Row | null }>;
@@ -17,6 +23,8 @@ interface Trace {
 }
 
 export default function OrderDetail() {
+  const { admin } = useAuth();
+  const canWrite = admin?.role !== "VIEWER";
   const id = useQS("id");
   const o = useDocument("orders", id);
   const items = useCol("orderItems", [["orderId", id]]);
@@ -44,21 +52,51 @@ export default function OrderDetail() {
                   <StatusBadge map={PAYMENT} value={x.paymentStatus} />
                   <StatusBadge map={FULFILL} value={x.fulfillmentStatus} />
                   <span>{fmtDateTime(x.orderedAt)}</span>
-                  {x.channel !== "MANUAL" && <Badge tone="info">{x.channel === "WEB" ? "官網" : "其他通路"}</Badge>}
+                  <Badge tone="info">{ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"}</Badge>
                 </span>
               }
               back={{ href: "/orders/", label: "訂單管理" }}
               actions={
                 <>
-                  {x.paymentStatus === "UNPAID" && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="標記待確認" variant="outline" title="顧客已回報匯款" payload={{ orderId: x.id }} fields={[{ name: "reference", label: "匯款資訊（例：末五碼）" }]} action={opAction("order.markPending")} />}
-                  {["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && (
-                    <ActionDialog label="確認匯款" title={`確認收到 ${fmtMoney(x.total)}`} description="付款確認不會異動庫存；重複確認不會重複記錄。" payload={{ orderId: x.id }} fields={[{ name: "method", label: "付款方式", type: "select", options: Object.entries(PAYMENT_METHOD).map(([value, label]) => ({ value, label })) }, { name: "reference", label: "匯款參考（末五碼等）" }, { name: "note", label: "備註" }]} action={opAction("order.confirmPayment")} />
+                  {canWrite && x.paymentStatus === "UNPAID" && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="標記待確認" variant="outline" title="顧客已回報匯款" payload={{ orderId: x.id }} fields={[{ name: "reference", label: "匯款備註" }, { name: "remittanceLast5", label: "匯款後五碼", type: "digits", maxLength: 5, hint: "須為 5 位數字，可含前導 0。例如 00123" }, { name: "remittanceDate", label: "匯款日期", type: "date", defaultValue: todayTaipei(), max: todayTaipei(), hint: "不可晚於今天" }]} action={opAction("order.markPending")} />}
+                  {canWrite && ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="登錄匯款資料" variant="outline" title="登錄匯款後五碼" description="只記錄顧客回報的匯款資訊，不會自動確認入帳，也不會寄出訊息。" payload={{ orderId: x.id }} fields={[{ name: "remittanceLast5", label: "匯款後五碼", type: "digits", maxLength: 5, defaultValue: x.remittanceLast5 ?? "", hint: "須為 5 位數字，可含前導 0。例如 00123。留空表示清除" }, { name: "remittanceDate", label: "匯款日期", type: "date", defaultValue: x.remittanceDate || todayTaipei(), max: todayTaipei(), hint: "不可晚於今天" }]} action={opAction("order.setRemittance")} />}
+                  {canWrite && ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && (
+                    <ActionDialog label="確認匯款" title={`確認收到 ${fmtMoney(x.total)}`} description="付款確認不會異動庫存；重複確認不會重複記錄。" payload={{ orderId: x.id }} fields={[{ name: "method", label: "付款方式", type: "select", defaultValue: "BANK_TRANSFER", options: Object.entries(PAYMENT_METHOD).map(([value, label]) => ({ value, label })) }, { name: "reference", label: "後五碼", type: "digits", maxLength: 5, defaultValue: x.remittanceLast5 ?? "", hint: "須為 5 位數字，可含前導 0。例如 00123" }, { name: "note", label: "備註" }]} action={opAction("order.confirmPayment")} />
                   )}
-                  {preShip && (
-                    <ActionDialog label="標記出貨" title="出貨" description={x.fulfillmentStatus !== "READY_TO_SHIP" ? "⚠ 還有商品沒備妥，出貨時只會扣已保留的部分，送出前會再提醒一次。" : x.paymentStatus !== "PAID" ? "⚠ 訂單尚未確認付款，送出前會再提醒一次。" : "將扣除已保留的成品庫存（出貨扣帳）。"} payload={{ orderId: x.id }} fields={[{ name: "method", label: "配送方式", defaultValue: x.shippingMethod ?? "" }, { name: "carrier", label: "物流商" }, { name: "trackingNo", label: "追蹤號碼" }, { name: "shippingCost", label: "實際物流成本（TWD）", type: "number" }, { name: "note", label: "出貨備註" }]} action={opAction("order.ship")} />
+                  {canWrite && preShip && (
+                    <ActionDialog
+                      label="標記出貨"
+                      title="出貨"
+                      description={x.fulfillmentStatus !== "READY_TO_SHIP" ? "⚠ 還有商品沒備妥，出貨時只會扣已保留的部分，送出前會再提醒一次。" : x.paymentStatus !== "PAID" ? "⚠ 訂單尚未確認付款，送出前會再提醒一次。" : "將扣除已保留的成品庫存（出貨扣帳）。"}
+                      payload={{ orderId: x.id }}
+                      notice={
+                        <>
+                          <p>配送方式：{DELIVERY_METHOD}</p>
+                          {pickupStoreLabel(x.pickupStoreName, x.pickupStoreNo) ? (
+                            <p>取貨門市：{pickupStoreLabel(x.pickupStoreName, x.pickupStoreNo)}</p>
+                          ) : (
+                            <Notice tone="warning">尚未填取貨門市，請先向顧客確認</Notice>
+                          )}
+                          {(String(x.shippingMethod ?? "").includes("宅配") || (legacyShipmentText({ shippingMethod: x.shippingMethod, shipment: x.shipment }) ?? "").includes("宅配")) && <Notice tone="warning">這筆訂單原本是宅配，系統現在只能以 7-11 交貨便出貨</Notice>}
+                        </>
+                      }
+                      fields={[
+                        ...(pickupStoreLabel(x.pickupStoreName, x.pickupStoreNo)
+                          ? []
+                          : [
+                              { name: "pickupStoreName", label: "取貨門市名稱" },
+                              { name: "pickupStoreNo", label: "取貨門市店號（選填）" },
+                            ]),
+                        { name: "shippedOn", label: "實際出貨日", type: "date" as const, defaultValue: todayTaipei(), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
+                        { name: "trackingNo", label: "7-11 交貨便編號", required: true, requiredMessage: "請填寫 7-11 交貨便編號", normalize: "upper" as const },
+                        { name: "shippingCost", label: "成本", type: "number" as const },
+                        { name: "note", label: "備註", type: "textarea" as const },
+                      ]}
+                      action={opAction("order.ship")}
+                    />
                   )}
-                  {x.fulfillmentStatus === "SHIPPED" && <ActionDialog label="標記完成" variant="outline" title="標記訂單完成？" payload={{ orderId: x.id }} action={opAction("order.complete")} />}
-                  {returnable.length > 0 && (
+                  {canWrite && x.fulfillmentStatus === "SHIPPED" && <ActionDialog label="標記完成" variant="outline" title="標記訂單完成？" payload={{ orderId: x.id }} action={opAction("order.complete")} />}
+                  {canWrite && returnable.length > 0 && (
                     <ActionDialog
                       label="辦理退貨"
                       variant="outline"
@@ -69,18 +107,18 @@ export default function OrderDetail() {
                       action={async (v) => callOp("order.return", { orderId: x.id, reason: v.reason, items: returnable.map((a) => ({ allocationId: a.id, quantity: String(v[`q_${a.id}`] ?? "0") })).filter((i) => Number(i.quantity) > 0) })}
                     />
                   )}
-                  {["PAID", "PARTIALLY_REFUNDED"].includes(x.paymentStatus) && <ActionDialog label="記錄退款" variant="ghost" title="記錄退款" payload={{ orderId: x.id }} fields={[{ name: "amount", label: "退款金額", type: "number", required: true }, { name: "reference", label: "參考資訊" }, { name: "note", label: "備註" }]} action={opAction("order.refund")} />}
+                  {canWrite && ["PAID", "PARTIALLY_REFUNDED"].includes(x.paymentStatus) && <ActionDialog label="記錄退款" variant="ghost" title="記錄退款" payload={{ orderId: x.id }} fields={[{ name: "amount", label: "退款金額", type: "number", required: true }, { name: "reference", label: "參考資訊" }, { name: "note", label: "備註" }]} action={opAction("order.refund")} />}
                   {x.fulfillmentStatus !== "CANCELLED" && (
                     <LinkButton href={`/print/orders/?ids=${x.id}`} variant="outline">
                       列印出貨單
                     </LinkButton>
                   )}
-                  {(preShip || x.fulfillmentStatus === "CANCELLED") && (
+                  {canWrite && (preShip || x.fulfillmentStatus === "CANCELLED") && (
                     <LinkButton href={`/orders/new/?edit=${x.id}`} variant="secondary">
                       修改訂單
                     </LinkButton>
                   )}
-                  {!(preShip || x.fulfillmentStatus === "CANCELLED") && (
+                  {canWrite && !(preShip || x.fulfillmentStatus === "CANCELLED") && (
                     <ActionDialog
                       label="修改資訊"
                       variant="secondary"
@@ -91,26 +129,33 @@ export default function OrderDetail() {
                         { name: "customerName", label: "顧客名稱", required: true, defaultValue: x.customerName ?? "" },
                         { name: "customerPhone", label: "電話", defaultValue: x.customerPhone ?? "" },
                         { name: "customerEmail", label: "Email", defaultValue: x.customerEmail ?? "" },
+                        { name: "instagram", label: "Instagram 帳號", defaultValue: instagramKey(x.instagram) ?? "", hint: "選填，例如 @ata_coffee" },
                         { name: "shippingAddress", label: "收件地址", type: "textarea", defaultValue: x.shippingAddress ?? "" },
-                        { name: "shippingMethod", label: "配送方式", defaultValue: x.shippingMethod ?? "" },
-                        ...(x.shipment ? [{ name: "carrier", label: "物流業者", defaultValue: x.shipment.carrier ?? "" }, { name: "trackingNo", label: "物流單號", defaultValue: x.shipment.trackingNo ?? "" }] : []),
+                        { name: "pickupStoreName", label: "取貨門市名稱", defaultValue: x.pickupStoreName ?? "" },
+                        { name: "pickupStoreNo", label: "取貨門市店號（選填）", defaultValue: x.pickupStoreNo ?? "" },
+                        ...(x.shipment
+                          ? [
+                              { name: "trackingNo", label: "7-11 交貨便編號", normalize: "upper" as const, defaultValue: x.shipment.trackingNo ?? "" },
+                              { name: "shippedOn", label: "實際出貨日", type: "date" as const, defaultValue: x.shipment.shippedOn ?? fmtDate(x.shipment.shippedAt).replace("—", ""), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
+                            ]
+                          : []),
                         { name: "note", label: "備註", type: "textarea", defaultValue: x.note ?? "" },
                       ]}
                       action={opAction("order.updateInfo")}
                     />
                   )}
-                  {x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="取消訂單" variant="danger" title="取消訂單？" description={preShip ? "將釋放所有保留量、取消未完成的接單後分裝單；歷史紀錄保留。" : "這筆訂單已出貨，取消不會把商品退回庫存（要退回請用「辦理退貨」）。"} payload={{ orderId: x.id }} fields={[{ name: "reason", label: "取消原因" }, ...(x.paymentStatus === "PAID" ? [{ name: "refundAmount", label: "同時記錄退款金額", type: "number" as const, defaultValue: x.total }] : [])]} action={opAction("order.cancel")} />}
-                  <DeleteButton inline={false} what="訂單" name={x.orderNo} id={x.id} op="order.delete" redirectTo="/orders/" description="保留的成品會釋放回庫存，未完成的接單後分裝單會一起刪除。已出貨、已收款或有退貨時，會先提醒你確認。" />
+                  {canWrite && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="取消訂單" variant="danger" title="取消訂單？" description={preShip ? "將釋放所有保留量、取消未完成的接單後分裝單；歷史紀錄保留。" : "這筆訂單已出貨，取消不會把商品退回庫存（要退回請用「辦理退貨」）。"} payload={{ orderId: x.id }} fields={[{ name: "reason", label: "取消原因" }, ...(x.paymentStatus === "PAID" ? [{ name: "refundAmount", label: "同時記錄退款金額", type: "number" as const, defaultValue: x.total }] : [])]} action={opAction("order.cancel")} />}
+                  {canWrite && <DeleteButton inline={false} what="訂單" name={x.orderNo} id={x.id} op="order.delete" redirectTo="/orders/" description="保留的成品會釋放回庫存，未完成的接單後分裝單會一起刪除。已出貨、已收款或有退貨時，會先提醒你確認。" />}
                 </>
               }
             />
-            <div className="grid gap-6">
+            <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
               {x.fulfillmentStatus === "AWAITING_PACKAGING" && (
                 <Notice tone="warning">
                   此訂單有接單後分裝的品項：{pos.data.filter((p) => p.status === "PLANNED").map((p) => <A key={p.id} href={`/production/view/?id=${p.id}`}>{` ${p.orderNo}`}</A>)}，完成分裝後會自動分配並轉為「可出貨」。
                 </Notice>
               )}
-              <div className="grid gap-6 lg:grid-cols-3">
+              <div className="grid min-w-0 gap-6 [&>*]:min-w-0 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
                   <CardHeader title="訂單明細" description="單價、商品名稱與成本均為快照，不隨日後價格變動" />
                   <SimpleTable head={["品項編號", "商品", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "履約方式"]} rows={items.data.map((it) => [it.skuSnapshot, it.nameSnapshot, it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} />
@@ -121,15 +166,17 @@ export default function OrderDetail() {
                 <Card>
                   <CardHeader title="顧客與配送" />
                   <CardBody>
-                    <KV cols={2} items={[["顧客", x.customerId ? <A key="c" href={`/customers/view/?id=${x.customerId}`}>{x.customerName}</A> : x.customerName], ["電話", x.customerPhone], ["Email", x.customerEmail], ["地址", x.shippingAddress], ["配送方式", x.shipment?.method ?? x.shippingMethod], ["物流商", x.shipment?.carrier], ["追蹤號碼", x.shipment?.trackingNo], ["出貨時間", fmtDateTime(x.shipment?.shippedAt)], ["備註", <span key="n" className="whitespace-pre-line">{[x.note, x.cancelReason && `取消原因：${x.cancelReason}`].filter(Boolean).join("\n") || "—"}</span>]]} />
+                    <KV cols={2} items={[["顧客", x.customerId ? <A key="c" href={`/customers/view/?id=${x.customerId}`}>{x.customerName}</A> : x.customerName], ["電話", x.customerPhone], ["Email", x.customerEmail], ["Instagram", instagramDisplay(x.instagram) || "—"], ["地址", x.shippingAddress], ["通路", ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"], ["匯款後五碼", x.remittanceLast5], ["匯款日期", x.remittanceDate], ["備註", <span key="n" className="whitespace-pre-line">{[x.note, x.cancelReason && `取消原因：${x.cancelReason}`].filter(Boolean).join("\n") || "—"}</span>]]} />
                   </CardBody>
                 </Card>
               </div>
+              <ShipInfo order={x} canWrite={canWrite} />
               <Card>
                 <CardHeader title="庫存批次分配" description="出貨時依此明確分配的批次扣帳" />
                 <SimpleTable head={["品項編號", "成品批次", "數量", "每件成本", "狀態"]} rows={allocs.data.map((a) => [a.sku, <A key="l" href={`/inventory/lot/?id=${a.lotId}`}>{a.lotCode}</A>, fmtNum(a.quantity, 0), fmtMoney2(a.unitCost), a.status === "RESERVED" ? <Badge key="s" tone="warning">已保留</Badge> : a.status === "SHIPPED" ? <Badge key="s" tone="sage">已出貨</Badge> : <Badge key="s">已釋放</Badge>])} empty="尚未分配批次" />
               </Card>
-              <div className="grid gap-6 lg:grid-cols-2">
+              <ReplyBox order={x} />
+              <div className="grid min-w-0 gap-6 [&>*]:min-w-0 lg:grid-cols-2">
                 <Card>
                   <CardHeader title="付款紀錄" />
                   <SimpleTable head={["時間", "類型", "方式", "金額", "參考"]} rows={pays.data.map((p) => [fmtDateTime(p.occurredAt), p.type === "PAYMENT" ? "付款" : "退款", PAYMENT_METHOD[p.method], fmtMoney(p.amount), p.reference ?? "—"])} empty="尚無付款紀錄" />
@@ -138,7 +185,7 @@ export default function OrderDetail() {
                   <CardHeader
                     title="訂單損益（管理用）"
                     description="銷貨毛利 = 商品淨額 − COGS；訂單貢獻 = 毛利 + 運費收入 − 訂單直接成本 − 退款"
-                    action={<ActionDialog label="＋ 直接成本" size="sm" variant="ghost" title="新增訂單直接成本" payload={{ orderId: x.id }} fields={[{ name: "category", label: "類別", type: "select", options: ["SHIPPING", "PLATFORM_FEE", "PAYMENT_FEE", "ORDER_OTHER"].map((c) => ({ value: c, label: COST_CATEGORY[c] })) }, { name: "amount", label: "金額", type: "number", required: true }, { name: "isEstimate", label: "成本性質", type: "select", options: [{ value: "false", label: "實際" }, { value: "true", label: "估計" }] }, { name: "calcNote", label: "計算方式" }]} action={opAction("order.addCost")} />}
+                    action={canWrite ? <ActionDialog label="＋ 直接成本" size="sm" variant="ghost" title="新增訂單直接成本" payload={{ orderId: x.id }} fields={[{ name: "category", label: "類別", type: "select", options: ["SHIPPING", "PLATFORM_FEE", "PAYMENT_FEE", "ORDER_OTHER"].map((c) => ({ value: c, label: COST_CATEGORY[c] })) }, { name: "amount", label: "金額", type: "number", required: true }, { name: "isEstimate", label: "成本性質", type: "select", options: [{ value: "false", label: "實際" }, { value: "true", label: "估計" }] }, { name: "calcNote", label: "計算方式" }]} action={opAction("order.addCost")} /> : undefined}
                   />
                   <SimpleTable
                     head={["項目", "金額"]}
@@ -166,7 +213,7 @@ export default function OrderDetail() {
                         fmtNum(ri.quantity, 0),
                         r.reason ?? "—",
                         ri.disposition === "RESTOCK" ? <Badge key="s" tone="sage">已重新入庫</Badge> : ri.disposition === "SCRAP" ? <Badge key="s">已報廢</Badge> : <Badge key="s" tone="danger">待檢</Badge>,
-                        !ri.disposition ? (
+                        canWrite && !ri.disposition ? (
                           <span key="a" className="flex gap-1">
                             <ActionDialog label="合格入庫" size="sm" variant="outline" title="檢查合格，重新入庫？" payload={{ returnId: r.id, itemId: ri.id, disposition: "RESTOCK" }} fields={[{ name: "note", label: "檢查備註" }]} action={opAction("order.inspectReturn")} />
                             <ActionDialog label="報廢" size="sm" variant="ghost" title="檢查不合格，報廢？" payload={{ returnId: r.id, itemId: ri.id, disposition: "SCRAP" }} fields={[{ name: "note", label: "原因" }]} action={opAction("order.inspectReturn")} />
@@ -211,5 +258,73 @@ export default function OrderDetail() {
         );
       }}
     </Guard>
+  );
+}
+
+function ShipInfo({ order, canWrite }: { order: Row; canWrite: boolean }) {
+  const shipped = ["SHIPPED", "COMPLETED"].includes(String(order.fulfillmentStatus));
+  const pickup = pickupStoreLabel(order.pickupStoreName, order.pickupStoreNo);
+  const actual = order.shipment?.shippedOn ?? (order.shipment?.shippedAt ? fmtDate(order.shipment.shippedAt) : "");
+  const shift = shipDateShift(order.expectedShipOn, order.shipment?.shippedOn);
+  const legacy = legacyShipmentText({ shippingMethod: order.shippingMethod, shipment: order.shipment });
+  const [pending, setPending] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <Card>
+      <CardHeader title="出貨資訊" description="新出貨一律使用 7-11 交貨便（店到店）。舊訂單上的其他物流文字會留著。" />
+      <CardBody className="grid min-w-0 gap-3 text-sm [&>*]:min-w-0">
+        <p>配送方式：{DELIVERY_METHOD}</p>
+        {legacy && <p className="text-xs text-muted">原紀錄：{legacy}</p>}
+        <p>取貨門市：{pickup ?? "未設定"}</p>
+        <p>
+          預計出貨日：{order.expectedShipOn || "未設定"}
+          {shipped && <Badge className="ml-2">已出貨</Badge>}
+        </p>
+        <p>實際出貨日：{actual || "—"}</p>
+        {order.shipment?.trackingNo && <p>7-11 交貨便編號：{order.shipment.trackingNo}</p>}
+        {shift && <p className="text-xs text-muted">{shift}</p>}
+        {canWrite && !shipped && order.fulfillmentStatus !== "CANCELLED" && (
+          <form
+            className="mt-2 grid min-w-0 gap-3 [&>*]:min-w-0 sm:grid-cols-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              setPending(true);
+              setErr(null);
+              const r = await callOp("order.setPlan", {
+                orderId: order.id,
+                expectedShipOn: String(fd.get("expectedShipOn") ?? ""),
+                pickupStoreName: String(fd.get("pickupStoreName") ?? ""),
+                pickupStoreNo: String(fd.get("pickupStoreNo") ?? ""),
+              });
+              setPending(false);
+              if (!r.ok) {
+                setErr(r.error);
+                return;
+              }
+              toast("已更新出貨資訊");
+            }}
+          >
+            <label className="text-xs text-muted sm:col-span-2">
+              預計出貨日（選填）
+              <input name="expectedShipOn" type="date" defaultValue={order.expectedShipOn ?? ""} className="mt-1 h-10 w-full min-w-0 max-w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
+              <span className="mt-1 block">預購商品請填大約出貨日</span>
+            </label>
+            <label className="text-xs text-muted">
+              取貨門市名稱
+              <input name="pickupStoreName" defaultValue={order.pickupStoreName ?? ""} className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
+            </label>
+            <label className="text-xs text-muted">
+              取貨門市店號（選填）
+              <input name="pickupStoreNo" defaultValue={order.pickupStoreNo ?? ""} className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
+            </label>
+            {err && <p className="text-sm text-danger sm:col-span-2">{err}</p>}
+            <Button type="submit" disabled={pending} className="w-fit">
+              {pending ? "儲存中…" : "儲存出貨資訊"}
+            </Button>
+          </form>
+        )}
+      </CardBody>
+    </Card>
   );
 }

@@ -7,7 +7,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function adminDoc() { return /databases/$(database)/documents/admins/$(request.auth.uid); }
+    function isAdmin() { return signedIn() && exists(adminDoc()); }
+    function isStaffOrAdmin() { return isAdmin() && (get(adminDoc()).data.role == "ADMIN" || get(adminDoc()).data.role == "STAFF"); }
 
     match /publicTraces/{code} {
       allow get: if resource.data.published == true;
@@ -26,8 +28,18 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // 收款資訊、客服回覆範本：只有 ADMIN／STAFF 可讀（VIEWER 不可），任何用戶端都不可寫。寫入走 Cloud Functions。
+    match /paymentInfo/{id} {
+      allow read: if isStaffOrAdmin();
+      allow write: if false;
+    }
+    match /replyTemplates/{id} {
+      allow read: if isStaffOrAdmin();
+      allow write: if false;
+    }
+
     match /{col}/{document=**} {
-      allow read: if isAdmin() && col != "secrets";
+      allow read: if isAdmin() && col != "secrets" && col != "paymentInfo" && col != "replyTemplates";
       allow write: if false;
     }
   }

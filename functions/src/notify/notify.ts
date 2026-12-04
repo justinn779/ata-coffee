@@ -4,6 +4,7 @@
  */
 import type { Firestore } from "firebase-admin/firestore";
 import { D, toDb } from "../../../src/lib/decimal";
+import { ORDER_CHANNEL } from "../../../src/lib/labels";
 import { addDaysYmd, todayTaipei } from "../../../src/lib/time";
 import { C, type Actor } from "../types";
 import { DEFAULT_SETTINGS } from "../domain/core";
@@ -123,7 +124,7 @@ async function orderMsgs(db: Firestore, orderId: string, isNew: boolean): Promis
   const out: Array<[NotifyEvent, Msg]> = [];
   const itemLines = items.map((i) => `・${i.nameSnapshot} ×${i.quantity}`);
   if (isNew) {
-    out.push(["newOrder", { title: `🛒 新訂單 ${o.orderNo}`, lines: [`顧客：${o.customerName}`, `金額：${money(o.total)}`, `通路：${o.channel === "WEB" ? "官網" : o.channel === "MANUAL" ? "手動建立" : "其他"}`, ...itemLines, o.note ? `備註：${o.note}` : ""].filter(Boolean), path: `/orders/view/?id=${orderId}` }]);
+    out.push(["newOrder", { title: `🛒 新訂單 ${o.orderNo}`, lines: [`顧客：${o.customerName}`, `金額：${money(o.total)}`, `通路：${ORDER_CHANNEL[o.channel as string] ?? o.channel ?? "其他"}`, ...itemLines, o.note ? `備註：${o.note}` : ""].filter(Boolean), path: `/orders/view/?id=${orderId}` }]);
   }
   if (o.fulfillmentStatus === "AWAITING_PACKAGING") {
     const pos = (await db.collection(C.productionOrders).where("orderId", "==", orderId).get()).docs.map((d) => d.data()).filter((p) => p.status === "PLANNED");
@@ -169,7 +170,10 @@ export async function notifyAfterOp(ctx: NotifyCtx, op: string, input: Record<st
     if (op === "order.update" && r.id) msgs.push(...(await orderMsgs(ctx.db, r.id as string, false)));
     if (op === "order.markPending" && input.orderId) {
       const o = (await ctx.db.collection(C.orders).doc(input.orderId as string).get()).data();
-      if (o && o.paymentStatus === "PENDING_CONFIRMATION") msgs.push(["payment", { title: `💰 顧客回報匯款 ${o.orderNo}`, lines: [`顧客：${o.customerName}`, `金額：${money(o.total)}`, `匯款資訊：${o.paymentReference ?? "（未填）"}`, "請核對入帳後到訂單頁按「確認匯款」。"], path: `/orders/view/?id=${input.orderId}` }]);
+      if (o && o.paymentStatus === "PENDING_CONFIRMATION") {
+        const remit = [o.remittanceLast5 ? `後五碼 ${o.remittanceLast5}` : null, o.remittanceDate ? `日期 ${o.remittanceDate}` : null, o.paymentReference ? String(o.paymentReference) : null].filter(Boolean).join("，");
+        msgs.push(["payment", { title: `💰 顧客回報匯款 ${o.orderNo}`, lines: [`顧客：${o.customerName}`, `金額：${money(o.total)}`, `匯款資訊：${remit || "（未填）"}`, "請核對入帳後到訂單頁按「確認匯款」。"], path: `/orders/view/?id=${input.orderId}` }]);
+      }
     }
     if (STOCK_OPS.has(op)) {
       const m = await lowStockMsg(ctx.db);

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { D, fmtMoney } from "@/lib/decimal";
+import { pickupStoreLabel } from "@/lib/shipping";
 import { fmtDate, fmtDateTime } from "@/lib/time";
 import { useCol, useWhereIn, type Row } from "@/lib/data";
 import { Guard, useQS, useQSList } from "@/lib/page";
@@ -105,11 +106,14 @@ function PackingSlip({ order: o, items, allocs, showPrice, vname }: { order: Row
         <Field k="下單日期" v={fmtDate(o.orderedAt)} />
         <Field k="收件人" v={<b>{o.customerName}</b>} />
         <Field k="電話" v={o.customerPhone ?? "—"} />
+        <Field k="Instagram" v={o.instagram ?? "—"} />
         <div className="col-span-2">
           <Field k="地址" v={o.shippingAddress ?? "—"} />
         </div>
         <Field k="配送方式" v={o.shipment?.method ?? o.shippingMethod ?? "—"} />
-        <Field k="追蹤號碼" v={o.shipment?.trackingNo ?? "＿＿＿＿＿＿＿＿"} />
+        <Field k="取貨門市" v={pickupStoreLabel(o.pickupStoreName, o.pickupStoreNo) ?? "—"} />
+        <Field k="出貨日期" v={o.shipment?.shippedOn ?? (o.shippedAt ? fmtDate(o.shippedAt) : "—")} />
+        <Field k="7-11 交貨便編號" v={o.shipment?.trackingNo ?? "＿＿＿＿＿＿＿＿"} />
       </div>
       <table className="w-full border-collapse">
         <thead>
@@ -169,7 +173,7 @@ function PackingSlip({ order: o, items, allocs, showPrice, vname }: { order: Row
 function Field({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="flex gap-2">
-      <span className="w-16 shrink-0 text-neutral-600">{k}</span>
+      <span className="shrink-0 text-neutral-600">{k}</span>
       <span>{v}</span>
     </div>
   );

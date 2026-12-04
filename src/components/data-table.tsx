@@ -11,6 +11,8 @@ export interface Column {
   sortable?: boolean;
   /** 手機卡片模式下隱藏 */
   hideOnMobile?: boolean;
+  /** 手機卡片不要截斷，讓 Email、預計出貨日可以換行 */
+  wrap?: boolean;
 }
 export interface Row {
   id: string;
@@ -150,7 +152,7 @@ export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPl
                     {rest.map((c) => (
                       <div key={c.key} className="min-w-0">
                         <dt className="text-muted">{c.label}</dt>
-                        <dd className="num truncate text-fg">{r.cells[c.key]}</dd>
+                        <dd className={cn("num text-fg", c.wrap ? "whitespace-normal break-words" : "truncate")}>{r.cells[c.key]}</dd>
                       </div>
                     ))}
                   </dl>

@@ -44,6 +44,8 @@ export const C = {
   traces: "traces",
   publicTraces: "publicTraces",
   brandAssets: "brandAssets",
+  paymentInfo: "paymentInfo",
+  replyTemplates: "replyTemplates",
   apiKeys: "apiKeys",
   stockCounts: "stockCounts",
   notifyLog: "notifyLog",
