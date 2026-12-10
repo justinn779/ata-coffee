@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { CARRIERS, carrierLabel, adminRoleLabel } from "../../src/lib/labels";
 import { SAMPLE_REPLY_TEMPLATES } from "../../scripts/reply-templates";
-import { EXPECTED_SHIP_PLACEHOLDER, EXPECTED_SHIP_REQUIRED, PAYMENT_PLACEHOLDER, PICKUP_PLACEHOLDER, PICKUP_REQUIRED_PREVIEW, TRACKING_PLACEHOLDER, TRACKING_REQUIRED_PREVIEW, composeReplyPreview, fillReplyTemplate, paymentInfoText, QR_PASTE_HINT } from "../../src/lib/reply";
+import { EXPECTED_SHIP_PLACEHOLDER, EXPECTED_SHIP_REQUIRED, PAYMENT_PLACEHOLDER, PICKUP_PLACEHOLDER, PICKUP_REQUIRED_PREVIEW, TRACKING_PLACEHOLDER, TRACKING_REQUIRED_PREVIEW, composeReplyPreview, fillReplyTemplate, paymentInfoText, QR_PASTE_HINT, renderReplyWithoutOrder } from "../../src/lib/reply";
 import { LAST5_ERROR, digitsFieldValue, normalizeLast5 } from "../../src/lib/remittance";
 import { IG_CHAR_ERROR, IG_POST_ERROR, IG_URL_ERROR, instagramDisplay, instagramKey, instagramStored, instagramWrite } from "../../src/lib/instagram";
 import { DELIVERY_METHOD, normalizeTracking, shipDateShift } from "../../src/lib/shipping";
@@ -19,6 +19,8 @@ describe("回覆範本", () => {
     });
     expect(text).toBe("示範顧客／SO-1／NT$ 420\n銀行：示範銀行\n帳號：請在設定頁填寫\n戶名：（範例戶名）");
     expect(fillReplyTemplate("{{顧客名稱}}", {})).toBe("");
+    expect(fillReplyTemplate("運費{{運費}} 折抵{{折抵}} 總額{{總額}}", { shippingFee: "NT$ 60", orderDiscount: "NT$ 0", amount: "NT$ 480" })).toBe("運費NT$ 60 折抵NT$ 0 總額NT$ 480");
+    expect(fillReplyTemplate("{{運費}}{{折抵}}{{總額}}{{顧客名稱}}", {})).not.toContain("undefined");
     expect(paymentInfoText(null)).toMatch(/尚未設定/);
     expect(paymentInfoText({})).toMatch(/尚未設定/);
   });
@@ -32,9 +34,14 @@ describe("回覆範本", () => {
     expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "出貨通知")?.content).toContain("{{7-11 交貨便編號}}");
     expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "出貨通知")?.content).toContain("{{取貨門市}}");
     expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "已收到款項")?.content).toContain("{{預計出貨日}}");
+    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "已收到款項（出貨日未定）")?.content).toContain("確定出貨日會再通知");
     expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "已收到款項（出貨日未定）")?.content).not.toContain("{{預計出貨日}}");
+    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "出貨通知")?.content).not.toContain("期限");
     expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "售完／候補")?.content).not.toContain("{{預計出貨日}}");
-    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "售完／候補")?.content).toContain("不需要先付款");
+    expect(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "售完／候補")?.content).not.toContain("不需要先付款");
+    const pending = renderReplyWithoutOrder(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "售完／候補")?.content ?? "");
+    expect(pending).toBe("您詢問的這款豆子這陣子售完了。若您願意候補，我們在下一批烘焙後會再跟您聯絡。");
+    expect(pending).not.toContain("undefined");
   });
 
   it("收款資訊未填或載入中時，預覽與複製都不含提示句；QR 說明留在框外", () => {

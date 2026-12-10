@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { D, money, toDb, type Num, Decimal } from "../../../src/lib/decimal";
 import { DomainError, InsufficientStockError, InvalidStateError } from "../../../src/lib/errors";
+import { settleOrderAmounts, type AmountMode } from "../../../src/lib/order-amounts";
 import { CARRIER_LABEL } from "../../../src/lib/labels";
 import { instagramWrite } from "../../../src/lib/instagram";
 import { LAST5_ERROR, normalizeLast5 } from "../../../src/lib/remittance";
@@ -27,6 +28,10 @@ export interface CreateOrderInput {
   shippingAddress?: string | null;
   shippingMethod?: string | null;
   shippingFee?: Num | null;
+  /** 訂單折抵（與各品項的單品折扣分開）。沒送視為 0。 */
+  orderDiscount?: Num | null;
+  /** auto 依小計重算；manual 採用送來的運費與折抵；沒有則視為上線前訂單，不套規則。 */
+  amountMode?: AmountMode | null;
   note?: string | null;
   /** Instagram 帳號（可含 @）。舊訂單沒有這個欄位。 */
   instagram?: string | null;
@@ -51,9 +56,7 @@ export async function createOrder(tx: Tx, input: CreateOrderInput, actor: Actor)
   if (!input.items.length) throw new DomainError("訂單至少需要一項商品");
   if (!input.customerName?.trim()) throw new DomainError("請填寫顧客名稱");
   const { lines, subtotal, discountTotal, taxTotal, taxMode, taxRate } = await priceLines(tx, input.items);
-  const shippingFee = money(input.shippingFee ?? 0);
-  if (shippingFee.isNegative()) throw new DomainError("運費不可為負");
-  const total = subtotal.add(taxMode === "EXCLUSIVE" ? taxTotal : 0).add(shippingFee);
+  const settled = settleAmounts(subtotal, taxMode, taxTotal, input);
   if (input.externalRef) await tx.claimUnique("externalRef", input.externalRef, `外部訂單編號 ${input.externalRef} 已存在`);
 
   const orderNo = await nextNumber(tx, "SO");
@@ -80,8 +83,10 @@ export async function createOrder(tx: Tx, input: CreateOrderInput, actor: Actor)
     subtotal: toDb(subtotal, 2),
     discountTotal: toDb(discountTotal, 2),
     taxTotal: toDb(taxTotal, 2),
-    shippingFee: toDb(shippingFee, 2),
-    total: toDb(total, 2),
+    shippingFee: toDb(settled.shippingFee, 2),
+    orderDiscount: toDb(settled.orderDiscount, 2),
+    ...(settled.amountMode ? { amountMode: settled.amountMode } : {}),
+    total: toDb(settled.total, 2),
     refundedTotal: "0.00",
     note: input.note ?? null,
     paidAt: null,
@@ -95,10 +100,33 @@ export async function createOrder(tx: Tx, input: CreateOrderInput, actor: Actor)
 
   await createItems(tx, { id: order.id, orderNo, orderedAt: order.orderedAt }, lines, actor);
   await refreshFulfillment(tx, order.id);
-  audit(tx, actor, "order.create", "SalesOrder", order.id, `建立訂單 ${orderNo}，金額 ${total}`);
+  audit(tx, actor, "order.create", "SalesOrder", order.id, `建立訂單 ${orderNo}，金額 ${settled.total}`);
   return { order: await tx.must(C.orders, order.id, "訂單"), duplicate: false };
 }
 
+
+function settleAmounts(subtotal: Decimal, taxMode: string, taxTotal: Decimal, input: { amountMode?: AmountMode | null; shippingFee?: Num | null; orderDiscount?: Num | null }, stored?: Record<string, unknown> | null) {
+  const explicit = input.amountMode === "auto" || input.amountMode === "manual" ? input.amountMode : null;
+  const storedMode = stored?.amountMode === "auto" || stored?.amountMode === "manual" ? stored.amountMode : null;
+  const amountMode = explicit ?? storedMode;
+  const settled = settleOrderAmounts({
+    subtotal,
+    taxExtra: taxMode === "EXCLUSIVE" ? taxTotal : 0,
+    amountMode,
+    shippingFee: input.shippingFee,
+    orderDiscount: input.orderDiscount,
+    legacyStored: amountMode ? null : stored ?? null,
+  });
+  if (settled.fieldErrors?.shippingFee || settled.fieldErrors?.orderDiscount || settled.fieldErrors?.total) {
+    const fieldErrors: Record<string, string> = {};
+    if (settled.fieldErrors.shippingFee) fieldErrors.shippingFee = settled.fieldErrors.shippingFee;
+    if (settled.fieldErrors.orderDiscount) fieldErrors.orderDiscount = settled.fieldErrors.orderDiscount;
+    if (settled.fieldErrors.total) fieldErrors.total = settled.fieldErrors.total;
+    const message = fieldErrors.orderDiscount ?? fieldErrors.shippingFee ?? fieldErrors.total ?? "金額不正確";
+    throw new DomainError(message, "DOMAIN_ERROR", 422, fieldErrors);
+  }
+  return settled;
+}
 
 type PricedLine = { v: Record<string, unknown> & { id: string }; quantity: number; discount: Decimal; unitPrice: Decimal; lineTotal: Decimal; tax: Decimal };
 
@@ -241,9 +269,7 @@ export async function updateOrder(tx: Tx, orderId: string, input: UpdateOrderInp
   // 2) 重新計價、建立明細並保留庫存
   const keep = new Map(oldItems.map((it) => [it.variantId, it.unitPriceSnapshot as string]));
   const { lines, subtotal, discountTotal, taxTotal, taxMode, taxRate } = await priceLines(tx, input.items, keep);
-  const shippingFee = money(input.shippingFee ?? 0);
-  if (shippingFee.isNegative()) throw new DomainError("運費不可為負");
-  const total = subtotal.add(taxMode === "EXCLUSIVE" ? taxTotal : 0).add(shippingFee);
+  const settled = settleAmounts(subtotal, taxMode, taxTotal, input, o);
   await tx.update(C.orders, orderId, {
     customerId: input.customerId ?? null,
     customerName: input.customerName.trim(),
@@ -262,18 +288,20 @@ export async function updateOrder(tx: Tx, orderId: string, input: UpdateOrderInp
     subtotal: toDb(subtotal, 2),
     discountTotal: toDb(discountTotal, 2),
     taxTotal: toDb(taxTotal, 2),
-    shippingFee: toDb(shippingFee, 2),
-    total: toDb(total, 2),
+    shippingFee: toDb(settled.shippingFee, 2),
+    orderDiscount: toDb(settled.orderDiscount, 2),
+    ...(settled.amountMode ? { amountMode: settled.amountMode } : {}),
+    total: toDb(settled.total, 2),
     fulfillmentStatus: "PENDING",
     cancelledAt: null,
     updatedAt: nowIso(),
   });
-  if (["PAID", "PARTIALLY_REFUNDED"].includes(o.paymentStatus as string) && !D(o.total as string).eq(total)) warn(`訂單金額 ${o.total} → ${toDb(total, 2)}，跟已收款不同，請自行補收或退款`);
+  if (["PAID", "PARTIALLY_REFUNDED"].includes(o.paymentStatus as string) && !D(o.total as string).eq(settled.total)) warn(`訂單金額 ${o.total} → ${toDb(settled.total, 2)}，跟已收款不同，請自行補收或退款`);
   await createItems(tx, { id: orderId, orderNo: o.orderNo as string, orderedAt: o.orderedAt }, lines, actor);
   await refreshFulfillment(tx, orderId);
   const before = oldItems.map((it) => `${it.skuSnapshot}×${it.quantity}`).join("、");
   const after = lines.map((l) => `${l.v.sku}×${l.quantity}`).join("、");
-  audit(tx, actor, "order.update", "SalesOrder", orderId, `修改訂單 ${o.orderNo}：${before} → ${after}；金額 ${o.total} → ${toDb(total, 2)}`);
+  audit(tx, actor, "order.update", "SalesOrder", orderId, `修改訂單 ${o.orderNo}：${before} → ${after}；金額 ${o.total} → ${toDb(settled.total, 2)}`);
   return tx.must(C.orders, orderId, "訂單");
 }
 
@@ -291,8 +319,7 @@ async function updateShippedOrderInfo(tx: Tx, o: Record<string, unknown> & { id:
   const before = new Map(oldItems.map((it) => [it.variantId, it.quantity]));
   const sameItems = input.items.length === before.size && input.items.every((it) => before.get(it.variantId) === it.quantity);
   confirmOr(sameItems ? "這筆訂單已出貨，修改顧客、收件、運費等資料不會影響庫存。仍要修改嗎？" : "這筆訂單已出貨，品項與數量不會變更（請改用退貨），只會更新顧客、收件、運費與備註。仍要修改嗎？");
-  const shippingFee = money(input.shippingFee ?? 0);
-  const total = D(o.total as string).sub(o.shippingFee as string).add(shippingFee);
+  const settled = settleAmounts(D(o.subtotal as string), o.taxMode as string, D(o.taxTotal as string), input, o);
   await tx.update(C.orders, o.id, {
     customerId: input.customerId ?? null,
     customerName: input.customerName.trim(),
@@ -303,8 +330,10 @@ async function updateShippedOrderInfo(tx: Tx, o: Record<string, unknown> & { id:
     shippingAddress: input.shippingAddress ?? null,
     shippingMethod: input.shippingMethod?.trim() || ((o.shippingMethod as string | null) ?? null),
     note: input.note ?? null,
-    shippingFee: toDb(shippingFee, 2),
-    total: toDb(total, 2),
+    shippingFee: toDb(settled.shippingFee, 2),
+    orderDiscount: toDb(settled.orderDiscount, 2),
+    ...(settled.amountMode ? { amountMode: settled.amountMode } : {}),
+    total: toDb(settled.total, 2),
     updatedAt: nowIso(),
   });
   audit(tx, actor, "order.update", "SalesOrder", o.id, `修改已出貨訂單 ${o.orderNo} 的顧客／收件資料`);

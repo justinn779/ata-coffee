@@ -34,20 +34,57 @@ export const TRACKING_PLACEHOLDER = "【請先填 7-11 交貨便編號】";
 export const PICKUP_REQUIRED_PREVIEW = "這筆訂單還沒有取貨門市。請先到出貨資訊填寫，再複製這則通知。";
 export const PICKUP_PLACEHOLDER = "【請先填取貨門市】";
 
-/** 把範本變數換成這一筆訂單的文字。未提供的變數變成空字串，不留著大括號。預計出貨日用 12/20。 */
+const blank = (v?: string | null) => (v == null || v === "undefined" ? "" : v);
+
+/** 把範本變數換成這一筆訂單的文字。未提供的變數變成空字串，不留著大括號，也不會出現 undefined。預計出貨日用 12/20。運費、折抵、總額用訂單上存的值。 */
 export function fillReplyTemplate(
   content: string,
-  vars: { customerName?: string | null; orderNo?: string | null; amount?: string | null; paymentInfo?: string | null; expectedShipOn?: string | null; trackingNo?: string | null; pickupStore?: string | null },
+  vars: {
+    customerName?: string | null;
+    orderNo?: string | null;
+    amount?: string | null;
+    shippingFee?: string | null;
+    orderDiscount?: string | null;
+    paymentInfo?: string | null;
+    expectedShipOn?: string | null;
+    trackingNo?: string | null;
+    pickupStore?: string | null;
+  },
 ) {
   const expected = vars.expectedShipOn?.trim() ? (shortMd(vars.expectedShipOn) ?? vars.expectedShipOn) : "";
-  return content
-    .replaceAll("{{顧客名稱}}", vars.customerName ?? "")
-    .replaceAll("{{訂單編號}}", vars.orderNo ?? "")
-    .replaceAll("{{應付金額}}", vars.amount ?? "")
-    .replaceAll("{{收款資訊}}", vars.paymentInfo ?? "")
+  const amount = blank(vars.amount);
+  const text = content
+    .replaceAll("{{顧客名稱}}", blank(vars.customerName))
+    .replaceAll("{{訂單編號}}", blank(vars.orderNo))
+    .replaceAll("{{應付金額}}", amount)
+    .replaceAll("{{總額}}", amount)
+    .replaceAll("{{運費}}", blank(vars.shippingFee))
+    .replaceAll("{{折抵}}", blank(vars.orderDiscount))
+    .replaceAll("{{收款資訊}}", blank(vars.paymentInfo))
     .replaceAll("{{預計出貨日}}", expected ?? "")
-    .replaceAll("{{7-11 交貨便編號}}", vars.trackingNo ?? "")
-    .replaceAll("{{取貨門市}}", vars.pickupStore ?? "");
+    .replaceAll("{{7-11 交貨便編號}}", blank(vars.trackingNo))
+    .replaceAll("{{取貨門市}}", blank(vars.pickupStore))
+    .replaceAll("undefined", "");
+  return text
+    .split("\n")
+    .map((line) => line.replace(/[ \t]{2,}/g, " ").replace(/^[ \t]+|[ \t]+$/g, ""))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * 沒有訂單時的複製。含 {{變數}} 或 undefined 的句子整句拿掉，不留空白。
+ * 句子以句號、驚嘆號、問號或換行切開。
+ */
+export function renderReplyWithoutOrder(content: string): string {
+  return content
+    .split(/(?<=[。！？\n])/)
+    .map((part) => part.trim())
+    .filter((part) => part && !part.includes("{{") && !/\bundefined\b/.test(part))
+    .join("")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export interface ReplyPreview {
@@ -71,6 +108,8 @@ export function composeReplyPreview(args: {
   customerName?: string | null;
   orderNo?: string | null;
   amount?: string | null;
+  shippingFee?: string | null;
+  orderDiscount?: string | null;
   expectedShipOn?: string | null;
   trackingNo?: string | null;
   pickupStore?: string | null;
@@ -90,6 +129,8 @@ export function composeReplyPreview(args: {
     customerName: args.customerName,
     orderNo: args.orderNo,
     amount: args.amount,
+    shippingFee: args.shippingFee,
+    orderDiscount: args.orderDiscount,
     paymentInfo: paymentBlocked ? (args.paymentLoading ? "" : PAYMENT_PLACEHOLDER) : (body ?? ""),
     expectedShipOn: expectedBlocked ? EXPECTED_SHIP_PLACEHOLDER : args.expectedShipOn,
     trackingNo: trackingBlocked ? TRACKING_PLACEHOLDER : args.trackingNo,

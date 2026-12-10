@@ -160,7 +160,7 @@ export default function OrderDetail() {
                   <CardHeader title="訂單明細" description="單價、商品名稱與成本均為快照，不隨日後價格變動" />
                   <SimpleTable head={["品項編號", "商品", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "履約方式"]} rows={items.data.map((it) => [it.skuSnapshot, it.nameSnapshot, it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} />
                   <CardBody className="border-t border-border">
-                    <KV cols={4} items={[["商品小計", fmtMoney(x.subtotal)], ["折扣合計", fmtMoney(x.discountTotal)], [`稅額（${x.taxMode === "INCLUSIVE" ? "內含" : x.taxMode === "EXCLUSIVE" ? "外加" : "不計"} ${fmtNum(D(x.taxRate).mul(100), 1)}%）`, fmtMoney2(x.taxTotal)], ["運費收入", fmtMoney(x.shippingFee)], ["訂單總額", <b key="t">{fmtMoney(x.total)}</b>], ["已退款", fmtMoney(x.refundedTotal)]]} />
+                    <KV cols={4} items={[["商品小計", fmtMoney(x.subtotal)], ["單品折扣合計", fmtMoney(x.discountTotal)], ["折抵", fmtMoney(x.orderDiscount ?? 0)], [`稅額（${x.taxMode === "INCLUSIVE" ? "內含" : x.taxMode === "EXCLUSIVE" ? "外加" : "不計"} ${fmtNum(D(x.taxRate).mul(100), 1)}%）`, fmtMoney2(x.taxTotal)], ["運費", fmtMoney(x.shippingFee)], ["應付總額", <b key="t">{fmtMoney(x.total)}</b>], ["已退款", fmtMoney(x.refundedTotal)]]} />
                   </CardBody>
                 </Card>
                 <Card>
@@ -184,7 +184,7 @@ export default function OrderDetail() {
                 <Card>
                   <CardHeader
                     title="訂單損益（管理用）"
-                    description="銷貨毛利 = 商品淨額 − COGS；訂單貢獻 = 毛利 + 運費收入 − 訂單直接成本 − 退款"
+                    description="銷貨毛利 = 商品淨額 − COGS；訂單貢獻 = 毛利 + 運費收入 − 折抵 − 訂單直接成本 − 退款"
                     action={canWrite ? <ActionDialog label="＋ 直接成本" size="sm" variant="ghost" title="新增訂單直接成本" payload={{ orderId: x.id }} fields={[{ name: "category", label: "類別", type: "select", options: ["SHIPPING", "PLATFORM_FEE", "PAYMENT_FEE", "ORDER_OTHER"].map((c) => ({ value: c, label: COST_CATEGORY[c] })) }, { name: "amount", label: "金額", type: "number", required: true }, { name: "isEstimate", label: "成本性質", type: "select", options: [{ value: "false", label: "實際" }, { value: "true", label: "估計" }] }, { name: "calcNote", label: "計算方式" }]} action={opAction("order.addCost")} /> : undefined}
                   />
                   <SimpleTable
@@ -194,9 +194,10 @@ export default function OrderDetail() {
                       ["銷貨成本 COGS（批次快照）", fmtMoney2(cogs)],
                       [<b key="g">銷貨毛利</b>, <b key="v">{fmtMoney2(netSales.sub(cogs))}</b>],
                       ["運費收入", fmtMoney2(x.shippingFee)],
+                      ["折抵", `− ${fmtMoney2(x.orderDiscount ?? 0)}`],
                       ...costs.data.map((c) => [`${COST_CATEGORY[c.category]}${c.isEstimate ? "（估計）" : ""}`, `− ${fmtMoney2(c.amount)}`]),
                       ["退款", `− ${fmtMoney2(x.refundedTotal)}`],
-                      [<b key="c">訂單貢獻利益</b>, <b key="v">{fmtMoney2(netSales.sub(cogs).add(x.shippingFee).sub(direct).sub(x.refundedTotal))}</b>],
+                      [<b key="c">訂單貢獻利益</b>, <b key="v">{fmtMoney2(netSales.sub(cogs).add(x.shippingFee).sub(x.orderDiscount ?? 0).sub(direct).sub(x.refundedTotal))}</b>],
                     ]}
                   />
                 </Card>

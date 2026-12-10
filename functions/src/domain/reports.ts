@@ -33,7 +33,7 @@ export async function monthlyReport(db: Firestore, month: string) {
   const ids = orders.map((o) => o.id);
   const [items, allocs] = ids.length ? await Promise.all([byIn(db, C.orderItems, "orderId", ids), byIn(db, C.allocations, "orderId", ids)]) : [[], []];
   const taxMode = new Map(orders.map((o) => [o.id, o.taxMode as string]));
-  let netSales = D(0), tax = D(0), discounts = D(0), shippingIncome = D(0), cogs = D(0);
+  let netSales = D(0), tax = D(0), discounts = D(0), shippingIncome = D(0), orderLevelDiscounts = D(0), cogs = D(0);
   for (const it of items) {
     const line = D(it.lineTotal as string);
     netSales = netSales.add(taxMode.get(it.orderId as string) === "INCLUSIVE" ? line.sub(it.taxAmount as string) : line);
@@ -41,7 +41,11 @@ export async function monthlyReport(db: Firestore, month: string) {
     discounts = discounts.add(it.discount as string);
   }
   for (const a of allocs) if (a.status === "SHIPPED") cogs = cogs.add(D(a.quantity as string).mul(a.unitCost as string));
-  for (const o of orders) shippingIncome = shippingIncome.add(o.shippingFee as string);
+  for (const o of orders) {
+    shippingIncome = shippingIncome.add(o.shippingFee as string);
+    orderLevelDiscounts = orderLevelDiscounts.add(D(o.orderDiscount as string | undefined));
+  }
+  discounts = discounts.add(orderLevelDiscounts);
   const payments = await q(db, C.payments, "occurredAt", start.toISOString(), end.toISOString());
   const refunds = payments.filter((p) => p.type === "REFUND").reduce((t, p) => t.add(p.amount as string), D(0));
   const rets = await db.collection(C.returns).get();
@@ -55,7 +59,7 @@ export async function monthlyReport(db: Firestore, month: string) {
   const estimatedCostShare = costs.filter((c) => c.isEstimate).reduce((t, c) => t.add(c.amount as string), D(0));
   const netCogs = cogs.sub(returnedCost);
   const grossProfit = netSales.sub(refunds).sub(netCogs);
-  const contribution = grossProfit.add(shippingIncome).sub(orderDirectCosts);
+  const contribution = grossProfit.add(shippingIncome).sub(orderLevelDiscounts).sub(orderDirectCosts);
   const base = netSales.sub(refunds);
   return {
     month,

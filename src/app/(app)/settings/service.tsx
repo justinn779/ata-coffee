@@ -6,12 +6,12 @@ import { ActionDialog, type DialogField } from "@/components/action-dialog";
 import { useAuth } from "@/components/auth";
 import { DeleteButton } from "@/components/delete-button";
 import { toast } from "@/components/toast";
-import { Button, Card, CardBody, CardHeader, Notice, SimpleTable } from "@/components/ui";
+import { Button, Card, CardBody, CardHeader, Notice } from "@/components/ui";
 import { callOp, opAction } from "@/lib/api";
 import { useCol, useDocument, type Row } from "@/lib/data";
 import { fb } from "@/lib/firebase";
 import { REPLY_CATEGORY, REPLY_VARS, opts } from "@/lib/labels";
-import { paymentInfoBody, paymentInfoText, QR_PASTE_HINT } from "@/lib/reply";
+import { paymentInfoBody, paymentInfoText, QR_PASTE_HINT, renderReplyWithoutOrder } from "@/lib/reply";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 
@@ -178,6 +178,53 @@ export function PaymentInfoCard() {
   );
 }
 
+function useCopyStatus() {
+  const [msg, setMsg] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const flash = (text: string) => {
+    setMsg(text);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setMsg(""), 2000);
+  };
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      flash("已複製");
+    } catch {
+      flash("複製失敗，請手動選取文字");
+    }
+  };
+  return { msg, copy };
+}
+
+function TemplateActions({ x, canEdit }: { x: Row; canEdit: boolean }) {
+  const { msg, copy } = useCopyStatus();
+  const content = String(x.content ?? "");
+  const direct = x.category === "STOCK_DELAY" || x.title === "售完／候補";
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
+        {direct && (
+          <Button type="button" variant="outline" className="h-11 min-h-11" onClick={() => void copy(renderReplyWithoutOrder(content))}>
+            複製（可直接貼 IG）
+          </Button>
+        )}
+        <Button type="button" variant="ghost" className={direct ? "h-11 min-h-11 max-md:hidden" : "h-11 min-h-11"} onClick={() => void copy(content)}>
+          複製原文（含變數）
+        </Button>
+        {canEdit && <ActionDialog label="編輯" size="sm" variant="ghost" title="編輯回覆範本" payload={{ id: x.id }} fields={templateFields(x)} action={opAction("replyTemplate.save")} />}
+        {canEdit && <DeleteButton what="回覆範本" name={String(x.title ?? "")} id={x.id} op="replyTemplate.delete" />}
+      </div>
+      <p role="status" aria-live="polite" className="mt-1 min-h-5 text-xs text-primary">
+        {msg}
+      </p>
+    </div>
+  );
+}
+
 function templateFields(x?: Row): DialogField[] {
   return [
     { name: "title", label: "標題", required: true, defaultValue: s(x?.title) },
@@ -198,24 +245,55 @@ export function ReplyTemplatesCard() {
     <Card>
       <CardHeader
         title="客服回覆範本"
-        description={canEdit ? "「複製原文」會連 {{變數}} 一起複製，還不能貼到 Instagram。請到該筆訂單頁選擇範本，複製已代入顧客、金額與收款資訊的內容。系統不會自動寄送。正式環境預設空白。開發用範例只會出現在本機模擬器。" : "範本由管理員建立。「複製原文」仍含 {{變數}}，請到該筆訂單頁選擇範本，複製已代入的內容後再貼到 Instagram。系統不會自動寄送。"}
+        description="「複製」可直接貼到 IG；含顧客或金額的範本，請到訂單頁選範本。"
         action={canEdit ? <ActionDialog label="＋ 新增範本" size="sm" title="新增回覆範本" fields={templateFields()} action={opAction("replyTemplate.save")} /> : undefined}
       />
-      <SimpleTable
-        head={["排序", "分類", "標題", "內容", ""]}
-        rows={rows.map((x) => [
-          x.sort ?? 0,
-          REPLY_CATEGORY[x.category] ?? x.category,
-          x.title,
-          <span key="c" className="line-clamp-2 max-w-md whitespace-pre-line text-xs">{x.content}</span>,
-          <span key="e" className="flex gap-1">
-            <Button size="sm" variant="ghost" onClick={() => copyText(String(x.content ?? ""), "已複製原文（仍含 {{變數}}）。請到訂單頁複製已代入的內容，再貼到 Instagram。")}>複製原文</Button>
-            {canEdit && <ActionDialog label="編輯" size="sm" variant="ghost" title="編輯回覆範本" payload={{ id: x.id }} fields={templateFields(x)} action={opAction("replyTemplate.save")} />}
-            {canEdit && <DeleteButton what="回覆範本" name={String(x.title ?? "")} id={x.id} op="replyTemplate.delete" />}
-          </span>,
-        ])}
-        empty={t.loading ? "載入中…" : canEdit ? "尚無範本" : "尚無範本。請管理員建立。"}
-      />
+      {rows.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-muted">{t.loading ? "載入中…" : canEdit ? "尚無範本" : "尚無範本。請管理員建立。"}</p>
+      ) : (
+        <>
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted">
+                  {["排序", "分類", "標題", "內容", ""].map((h) => (
+                    <th key={h || "actions"} className="px-4 py-2.5 font-medium whitespace-nowrap">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((x) => (
+                  <tr key={x.id} className="border-b border-border last:border-0">
+                    <td className="px-4 py-2.5 align-top">{x.sort ?? 0}</td>
+                    <td className="px-4 py-2.5 align-top whitespace-nowrap">{REPLY_CATEGORY[x.category] ?? x.category}</td>
+                    <td className="px-4 py-2.5 align-top whitespace-nowrap">{x.title}</td>
+                    <td className="px-4 py-2.5 align-top">
+                      <span className="line-clamp-2 max-w-md whitespace-pre-line text-xs">{x.content}</span>
+                    </td>
+                    <td className="px-4 py-2.5 align-top whitespace-nowrap">
+                      <TemplateActions x={x} canEdit={canEdit} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="divide-y divide-border md:hidden">
+            {rows.map((x) => (
+              <li key={x.id} className="px-4 py-3">
+                <p className="text-xs text-muted">{REPLY_CATEGORY[x.category] ?? x.category}</p>
+                <p className="font-medium text-fg">{x.title}</p>
+                <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-muted">{x.content}</p>
+                <div className="mt-2">
+                  <TemplateActions x={x} canEdit={canEdit} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </Card>
   );
 }

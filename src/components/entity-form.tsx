@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { useFieldArray, useForm, type Control, type UseFormRegister, type FieldErrors } from "react-hook-form";
+import { useFieldArray, useForm, type Control, type FieldErrors, type UseFormGetValues, type UseFormRegister, type UseFormSetValue, type UseFormWatch } from "react-hook-form";
 import type { ActionResult } from "@/lib/action-result";
 import { duplicateCustomerMessage, instagramDisplay, instagramIssue, instagramKey, parseInstagram } from "@/lib/instagram";
 import { toast } from "./toast";
@@ -45,6 +45,15 @@ export interface SectionDef {
 
 type Values = Record<string, unknown>;
 
+export type FormApi = {
+  register: UseFormRegister<Values>;
+  control: Control<Values>;
+  watch: UseFormWatch<Values>;
+  setValue: UseFormSetValue<Values>;
+  getValues: UseFormGetValues<Values>;
+  errors: FieldErrors<Values>;
+};
+
 const inputCls =
   "h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg placeholder:text-muted/70 aria-[invalid=true]:border-danger";
 
@@ -69,6 +78,8 @@ export function EntityForm({
   igCustomers,
   igSelfId,
   readOnly,
+  extras,
+  validate,
 }: {
   fields: FieldDef[];
   sections?: SectionDef[];
@@ -86,6 +97,10 @@ export function EntityForm({
   igCustomers?: IgCustomer[];
   igSelfId?: string;
   readOnly?: boolean;
+  /** 某個段落標題底下額外的內容，例如訂單金額。 */
+  extras?: Partial<Record<string, (api: FormApi) => ReactNode>>;
+  /** 送出前的額外檢查。有錯誤時停在該段，不呼叫 action。 */
+  validate?: (values: Values) => { fieldErrors: Record<string, string>; sectionKey?: string } | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -197,6 +212,18 @@ export function EntityForm({
       setServerError(igErr);
       return;
     }
+    if (validate) {
+      const bad = validate(values);
+      if (bad) {
+        for (const [k, msg] of Object.entries(bad.fieldErrors)) setError(k, { message: msg });
+        setServerError(Object.values(bad.fieldErrors)[0] ?? "請修正欄位");
+        if (bad.sectionKey) {
+          const idx = secs.findIndex((s) => s.key === bad.sectionKey);
+          if (idx >= 0) setStep(idx);
+        }
+        return;
+      }
+    }
     if (igMode === "customer" && !igUnchanged(values.instagram)) {
       const hit = matchIg(values.instagram);
       if (hit) {
@@ -301,6 +328,7 @@ export function EntityForm({
               return <FieldInput key={f.name} f={f} register={register} errors={formState.errors} control={control} hidden={!shown} disabled={readOnly} setError={setError} clearErrors={clearErrors} />;
             })}
           </div>
+          {extras?.[s.key]?.({ register, control, watch, setValue, getValues, errors: formState.errors })}
         </fieldset>
       ))}
 
