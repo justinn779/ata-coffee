@@ -46,7 +46,7 @@ const moneyInt = z.preprocess((v) => {
   if (typeof v === "number") return String(v);
   if (typeof v === "string") return v.trim().replaceAll(",", "");
   return v;
-}, z.string().regex(/^(?:0|[1-9]\d*)(?:\.0+)?$/, INT_AMOUNT_ERROR).optional());
+}, z.string().regex(/^(?:0|[1-9]\d*)(?:\.\d+)?$/, INT_AMOUNT_ERROR).optional());
 const amountModeSchema = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(["auto", "manual"], { error: "金額模式不正確" }).optional());
 /** 匯款後五碼：空白為未填；有值必須剛好 5 位數字 */
 const last5Schema = z.preprocess((v) => normalizeLast5(v), z.string().regex(/^\d{5}$/, LAST5_ERROR).nullable());

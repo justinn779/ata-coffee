@@ -105,8 +105,18 @@ export async function createOrder(tx: Tx, input: CreateOrderInput, actor: Actor)
 }
 
 
-function settleAmounts(subtotal: Decimal, taxMode: string, taxTotal: Decimal, input: { amountMode?: AmountMode | null; shippingFee?: Num | null; orderDiscount?: Num | null }) {
-  const settled = settleOrderAmounts({ subtotal, taxExtra: taxMode === "EXCLUSIVE" ? taxTotal : 0, amountMode: input.amountMode ?? null, shippingFee: input.shippingFee, orderDiscount: input.orderDiscount });
+function settleAmounts(subtotal: Decimal, taxMode: string, taxTotal: Decimal, input: { amountMode?: AmountMode | null; shippingFee?: Num | null; orderDiscount?: Num | null }, stored?: Record<string, unknown> | null) {
+  const explicit = input.amountMode === "auto" || input.amountMode === "manual" ? input.amountMode : null;
+  const storedMode = stored?.amountMode === "auto" || stored?.amountMode === "manual" ? stored.amountMode : null;
+  const amountMode = explicit ?? storedMode;
+  const settled = settleOrderAmounts({
+    subtotal,
+    taxExtra: taxMode === "EXCLUSIVE" ? taxTotal : 0,
+    amountMode,
+    shippingFee: input.shippingFee,
+    orderDiscount: input.orderDiscount,
+    legacyStored: amountMode ? null : stored ?? null,
+  });
   if (settled.fieldErrors?.shippingFee || settled.fieldErrors?.orderDiscount || settled.fieldErrors?.total) {
     const fieldErrors: Record<string, string> = {};
     if (settled.fieldErrors.shippingFee) fieldErrors.shippingFee = settled.fieldErrors.shippingFee;
@@ -259,7 +269,7 @@ export async function updateOrder(tx: Tx, orderId: string, input: UpdateOrderInp
   // 2) 重新計價、建立明細並保留庫存
   const keep = new Map(oldItems.map((it) => [it.variantId, it.unitPriceSnapshot as string]));
   const { lines, subtotal, discountTotal, taxTotal, taxMode, taxRate } = await priceLines(tx, input.items, keep);
-  const settled = settleAmounts(subtotal, taxMode, taxTotal, input);
+  const settled = settleAmounts(subtotal, taxMode, taxTotal, input, o);
   await tx.update(C.orders, orderId, {
     customerId: input.customerId ?? null,
     customerName: input.customerName.trim(),
@@ -309,11 +319,7 @@ async function updateShippedOrderInfo(tx: Tx, o: Record<string, unknown> & { id:
   const before = new Map(oldItems.map((it) => [it.variantId, it.quantity]));
   const sameItems = input.items.length === before.size && input.items.every((it) => before.get(it.variantId) === it.quantity);
   confirmOr(sameItems ? "這筆訂單已出貨，修改顧客、收件、運費等資料不會影響庫存。仍要修改嗎？" : "這筆訂單已出貨，品項與數量不會變更（請改用退貨），只會更新顧客、收件、運費與備註。仍要修改嗎？");
-  const settled = settleAmounts(D(o.subtotal as string), o.taxMode as string, D(o.taxTotal as string), {
-    amountMode: input.amountMode ?? (o.amountMode === "auto" || o.amountMode === "manual" ? (o.amountMode as AmountMode) : null),
-    shippingFee: input.shippingFee ?? (o.shippingFee as string),
-    orderDiscount: input.orderDiscount ?? (o.orderDiscount as string | undefined),
-  });
+  const settled = settleAmounts(D(o.subtotal as string), o.taxMode as string, D(o.taxTotal as string), input, o);
   await tx.update(C.orders, o.id, {
     customerId: input.customerId ?? null,
     customerName: input.customerName.trim(),

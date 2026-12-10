@@ -77,6 +77,32 @@ describe("運費與折抵規則", () => {
     expect(legacy.total.toNumber()).toBe(1560);
   });
 
+  it("上線前的小數運費，沒改運費和折抵就原值保留", () => {
+    const stored = { shippingFee: "60.50", orderDiscount: "0.00" };
+    const kept = settleOrderAmounts({ subtotal: 1500, shippingFee: "60.5", orderDiscount: "0", legacyStored: stored });
+    expect(kept.fieldErrors).toBeUndefined();
+    expect(kept.amountMode).toBeNull();
+    expect(kept.shippingFee.toFixed(2)).toBe("60.50");
+    expect(kept.orderDiscount.toFixed(2)).toBe("0.00");
+    expect(kept.total.toFixed(2)).toBe("1560.50");
+    expect(openAmountState({ shippingFee: "60.50" }, 380).shippingFee).toBe(60.5);
+
+    const changedFee = settleOrderAmounts({ subtotal: 1500, shippingFee: "70.50", orderDiscount: 0, legacyStored: stored });
+    expect(changedFee.fieldErrors?.shippingFee).toBe(INT_AMOUNT_ERROR);
+
+    const changedDiscount = settleOrderAmounts({ subtotal: 1500, shippingFee: "60.50", orderDiscount: 10, legacyStored: stored });
+    expect(changedDiscount.fieldErrors?.shippingFee).toBe(INT_AMOUNT_ERROR);
+
+    const manual = settleOrderAmounts({ subtotal: 1500, amountMode: "manual", shippingFee: "60.50", orderDiscount: 0, legacyStored: stored });
+    expect(manual.fieldErrors?.shippingFee).toBe(INT_AMOUNT_ERROR);
+
+    const restored = settleOrderAmounts({ subtotal: 1500, amountMode: "auto", shippingFee: "60.50", orderDiscount: 0, legacyStored: stored });
+    expect(restored.amountMode).toBe("auto");
+    expect(restored.shippingFee.toNumber()).toBe(0);
+    expect(restored.orderDiscount.toNumber()).toBe(50);
+    expect(restored.fieldErrors).toBeUndefined();
+  });
+
   it("運費和折抵只能是 0 以上的整數，折抵不可使應付總額為負", () => {
     expect(checkAmountInputs(999, "60.5", "0").issues.shippingFee).toBe(INT_AMOUNT_ERROR);
     expect(checkAmountInputs(999, "-1", "0").issues.shippingFee).toBe(INT_AMOUNT_ERROR);

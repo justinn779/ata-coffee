@@ -35,6 +35,34 @@ export function amountLockOf(mode: unknown): AmountLock {
   return mode === "auto" || mode === "manual" ? mode : "legacy";
 }
 
+/** 0 以上的金額，可以有小數。空白、負數、不是數字則不行。 */
+export function nonNegAmount(v: unknown): Decimal | null {
+  if (typeof v === "number") {
+    if (!Number.isFinite(v) || v < 0) return null;
+    return D(v);
+  }
+  if (v == null) return null;
+  const s = String(v).trim().replaceAll(",", "");
+  if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(s)) return null;
+  return D(s);
+}
+
+/** 兩個金額四捨五入到分之後相同，視為沒有改過。 */
+export function amountsMatch(a: unknown, b: unknown): boolean {
+  const x = nonNegAmount(a);
+  const y = nonNegAmount(b ?? 0);
+  if (x == null || y == null) return false;
+  return money(x).eq(money(y));
+}
+
+/**
+ * 上線前訂單：運費和折抵都跟資料庫裡的值相同（含小數）才算沒改過。
+ * 缺折抵的舊資料當成 0。
+ */
+export function legacyFeesUntouched(stored: { shippingFee?: unknown; orderDiscount?: unknown }, shippingRaw: unknown, discountRaw: unknown): boolean {
+  return amountsMatch(shippingRaw ?? stored.shippingFee ?? 0, stored.shippingFee ?? 0) && amountsMatch(discountRaw ?? stored.orderDiscount ?? 0, stored.orderDiscount ?? 0);
+}
+
 /** 0 以上的整數。60、60.00、"1,000" 可以；空白、小數、負數不行。 */
 export function wholeNumber(v: unknown): number | null {
   if (typeof v === "number") {
@@ -101,12 +129,36 @@ export function checkAmountInputs(subtotal: Num, shippingRaw: unknown, discountR
   return { issues, shippingFee, orderDiscount, payable };
 }
 
+/** 上線前、還沒改運費／折抵：允許小數，仍檢查折抵上限與負的應付。 */
+export function checkDecimalAmounts(subtotal: Num, shippingRaw: unknown, discountRaw: unknown, taxExtra: Num = 0): {
+  issues: AmountIssues;
+  payable: Decimal | null;
+} {
+  const issues: AmountIssues = {};
+  const shipping = nonNegAmount(shippingRaw);
+  const discount = nonNegAmount(discountRaw);
+  if (shipping == null) issues.shippingFee = INT_AMOUNT_ERROR;
+  if (discount == null) issues.orderDiscount = INT_AMOUNT_ERROR;
+  if (shipping == null || discount == null) return { issues, payable: null };
+  const shippingFee = money(shipping);
+  const orderDiscount = money(discount);
+  if (orderDiscount.gt(D(subtotal).add(shippingFee))) issues.orderDiscount = DISCOUNT_TOO_BIG;
+  const payable = money(D(subtotal).add(taxExtra).add(shippingFee).sub(orderDiscount));
+  if (payable.isNegative()) issues.total = NEGATIVE_PAYABLE;
+  return { issues, payable };
+}
+
 export interface SettleInput {
   subtotal: Num;
   taxExtra?: Num;
   amountMode?: AmountMode | null;
   shippingFee?: unknown;
   orderDiscount?: unknown;
+  /**
+   * 上線前訂單目前存的運費與折抵。沒有 amountMode，而且這次送來的兩個數跟這裡相同時，
+   * 即使是小數也原值保留。使用者改過任一欄就不使用這組值。
+   */
+  legacyStored?: { shippingFee?: unknown; orderDiscount?: unknown } | null;
 }
 
 export interface SettleResult {
@@ -131,6 +183,9 @@ export function settleOrderAmounts(input: SettleInput): SettleResult {
     const orderDiscount = money(q.orderDiscount);
     return { amountMode: "auto", shippingFee, orderDiscount, total: money(subtotal.add(taxExtra).add(shippingFee).sub(orderDiscount)) };
   }
+  if (input.amountMode !== "manual" && input.legacyStored && legacyFeesUntouched(input.legacyStored, input.shippingFee, input.orderDiscount)) {
+    return settlePreservedLegacy(subtotal, taxExtra, input.legacyStored.shippingFee ?? 0, input.legacyStored.orderDiscount ?? 0);
+  }
   const checked = checkAmountInputs(subtotal, input.shippingFee ?? 0, input.orderDiscount ?? 0, taxExtra);
   const amountMode = input.amountMode === "manual" ? "manual" : null;
   if (checked.shippingFee == null || checked.orderDiscount == null || checked.payable == null || checked.issues.shippingFee || checked.issues.orderDiscount || checked.issues.total) {
@@ -139,12 +194,29 @@ export function settleOrderAmounts(input: SettleInput): SettleResult {
   return { amountMode, shippingFee: money(checked.shippingFee), orderDiscount: money(checked.orderDiscount), total: checked.payable };
 }
 
-/** 新訂單從自動開始。已有訂單：有標記就照標記，沒有就當上線前訂單，金額不動。 */
+/** 沿用上線前的運費與折抵（可以是小數），總額仍依新的小計重算。整數規則不套用。 */
+export function settlePreservedLegacy(subtotal: Num, taxExtra: Num, shippingRaw: unknown, discountRaw: unknown): SettleResult {
+  const shipping = nonNegAmount(shippingRaw);
+  const discount = nonNegAmount(discountRaw);
+  const issues: AmountIssues = {};
+  if (shipping == null) issues.shippingFee = INT_AMOUNT_ERROR;
+  if (discount == null) issues.orderDiscount = INT_AMOUNT_ERROR;
+  if (shipping == null || discount == null) return { amountMode: null, shippingFee: money(0), orderDiscount: money(0), total: money(0), fieldErrors: issues };
+  const shippingFee = money(shipping);
+  const orderDiscount = money(discount);
+  if (orderDiscount.gt(D(subtotal).add(shippingFee))) issues.orderDiscount = DISCOUNT_TOO_BIG;
+  const total = money(D(subtotal).add(taxExtra).add(shippingFee).sub(orderDiscount));
+  if (total.isNegative()) issues.total = NEGATIVE_PAYABLE;
+  if (issues.orderDiscount || issues.total) return { amountMode: null, shippingFee, orderDiscount, total: money(0), fieldErrors: issues };
+  return { amountMode: null, shippingFee, orderDiscount, total };
+}
+
+/** 新訂單從自動開始。已有訂單：有標記就照標記，沒有就當上線前訂單，金額不動（小數也留著）。 */
 export function openAmountState(order: { amountMode?: unknown; shippingFee?: unknown; orderDiscount?: unknown } | null, subtotal: Num): AmountFormState {
   if (!order) return { lock: "auto", ...quoteOrderAmounts(subtotal) };
   const lock = amountLockOf(order.amountMode);
   if (lock === "auto") return { lock: "auto", ...quoteOrderAmounts(subtotal) };
-  return { lock, shippingFee: wholeNumber(order.shippingFee) ?? 0, orderDiscount: wholeNumber(order.orderDiscount) ?? 0 };
+  return { lock, shippingFee: nonNegAmount(order.shippingFee)?.toNumber() ?? 0, orderDiscount: nonNegAmount(order.orderDiscount)?.toNumber() ?? 0 };
 }
 
 /** 手動與上線前訂單改數量時，不覆蓋運費和折抵。 */
