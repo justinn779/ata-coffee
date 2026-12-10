@@ -6,6 +6,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import type { Auth } from "firebase-admin/auth";
 import { z } from "zod";
 import { D } from "../../src/lib/decimal";
+import { INT_AMOUNT_ERROR } from "../../src/lib/order-amounts";
 import { DomainError } from "../../src/lib/errors";
 import { duplicateCustomerMessage, instagramKey, instagramWrite } from "../../src/lib/instagram";
 import { LAST5_ERROR, normalizeLast5 } from "../../src/lib/remittance";
@@ -38,6 +39,15 @@ const ORDER_CHANNELS = ["MANUAL", "WEB", "INSTAGRAM", "OTHER"] as const;
 const CARRIER_VALUES = CARRIERS.map((c) => c.value) as [(typeof CARRIERS)[number]["value"], ...Array<(typeof CARRIERS)[number]["value"]>];
 const carrierCodeSchema = z.preprocess((v) => (v === "" || v == null ? null : v), z.enum(CARRIER_VALUES).nullable());
 const channelSchema = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(ORDER_CHANNELS).optional());
+/** 沒送這個欄位代表 0（舊的建立訂單 API）。有送就必須是 0 以上的整數。 */
+const moneyInt = z.preprocess((v) => {
+  if (v === undefined) return undefined;
+  if (v === null) return "";
+  if (typeof v === "number") return String(v);
+  if (typeof v === "string") return v.trim().replaceAll(",", "");
+  return v;
+}, z.string().regex(/^(?:0|[1-9]\d*)(?:\.0+)?$/, INT_AMOUNT_ERROR).optional());
+const amountModeSchema = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(["auto", "manual"], { error: "金額模式不正確" }).optional());
 /** 匯款後五碼：空白為未填；有值必須剛好 5 位數字 */
 const last5Schema = z.preprocess((v) => normalizeLast5(v), z.string().regex(/^\d{5}$/, LAST5_ERROR).nullable());
 /** 沒送這個欄位時維持 undefined，避免修改訂單時把舊值清掉。空字串則是真的要清。 */
@@ -609,7 +619,9 @@ export const OPS = {
       instagram: optStr(100),
       shippingAddress: optStr(500),
       shippingMethod: optStr(100),
-      shippingFee: optDec("運費", { min: 0 }),
+      shippingFee: moneyInt,
+      orderDiscount: moneyInt,
+      amountMode: amountModeSchema,
       note: optStr(),
       expectedShipOn: optIsoDate(),
       pickupStoreName: optStr(80),
@@ -660,7 +672,9 @@ export const OPS = {
       instagram: keepStr(100),
       shippingAddress: optStr(500),
       shippingMethod: keepStr(100),
-      shippingFee: optDec("運費", { min: 0 }),
+      shippingFee: moneyInt,
+      orderDiscount: moneyInt,
+      amountMode: amountModeSchema,
       note: optStr(),
       channel: channelSchema,
       expectedShipOn: keepDate(),

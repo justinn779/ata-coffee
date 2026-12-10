@@ -1,12 +1,15 @@
 /** 業務規則錯誤：訊息可直接顯示給使用者（繁體中文）。 */
 export class DomainError extends Error {
+  fieldErrors?: Record<string, string>;
   constructor(
     message: string,
     public code: string = "DOMAIN_ERROR",
     public status = 422,
+    fieldErrors?: Record<string, string>,
   ) {
     super(message);
     this.name = "DomainError";
+    if (fieldErrors) this.fieldErrors = fieldErrors;
   }
 }
 

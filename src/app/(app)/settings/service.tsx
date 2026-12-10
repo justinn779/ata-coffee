@@ -11,7 +11,7 @@ import { callOp, opAction } from "@/lib/api";
 import { useCol, useDocument, type Row } from "@/lib/data";
 import { fb } from "@/lib/firebase";
 import { REPLY_CATEGORY, REPLY_VARS, opts } from "@/lib/labels";
-import { paymentInfoBody, paymentInfoText, QR_PASTE_HINT } from "@/lib/reply";
+import { paymentInfoBody, paymentInfoText, QR_PASTE_HINT, renderReplyWithoutOrder } from "@/lib/reply";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 
@@ -178,6 +178,34 @@ export function PaymentInfoCard() {
   );
 }
 
+function CopyResolvedButton({ content }: { content: string }) {
+  const [msg, setMsg] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(renderReplyWithoutOrder(content));
+      setMsg("已複製");
+    } catch {
+      setMsg("複製失敗，請手動選取文字");
+    }
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setMsg(""), 2000);
+  };
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Button type="button" size="sm" variant="ghost" onClick={() => void copy()}>
+        複製
+      </Button>
+      <span role="status" aria-live="polite" className="text-xs text-primary">
+        {msg}
+      </span>
+    </span>
+  );
+}
+
 function templateFields(x?: Row): DialogField[] {
   return [
     { name: "title", label: "標題", required: true, defaultValue: s(x?.title) },
@@ -198,7 +226,7 @@ export function ReplyTemplatesCard() {
     <Card>
       <CardHeader
         title="客服回覆範本"
-        description={canEdit ? "「複製原文」會連 {{變數}} 一起複製，還不能貼到 Instagram。請到該筆訂單頁選擇範本，複製已代入顧客、金額與收款資訊的內容。系統不會自動寄送。正式環境預設空白。開發用範例只會出現在本機模擬器。" : "範本由管理員建立。「複製原文」仍含 {{變數}}，請到該筆訂單頁選擇範本，複製已代入的內容後再貼到 Instagram。系統不會自動寄送。"}
+        description={canEdit ? "「複製原文」會連 {{變數}} 一起複製，還不能貼到 Instagram。請到該筆訂單頁選擇範本，複製已代入顧客、金額與收款資訊的內容。「售完／候補」可以在這裡直接複製，沒有訂單時會略過含變數的句子。系統不會自動寄送。正式環境預設空白。開發用範例只會出現在本機模擬器。" : "範本由管理員建立。「複製原文」仍含 {{變數}}，請到該筆訂單頁選擇範本，複製已代入的內容後再貼到 Instagram。「售完／候補」可以在這裡直接複製。系統不會自動寄送。"}
         action={canEdit ? <ActionDialog label="＋ 新增範本" size="sm" title="新增回覆範本" fields={templateFields()} action={opAction("replyTemplate.save")} /> : undefined}
       />
       <SimpleTable
@@ -209,6 +237,7 @@ export function ReplyTemplatesCard() {
           x.title,
           <span key="c" className="line-clamp-2 max-w-md whitespace-pre-line text-xs">{x.content}</span>,
           <span key="e" className="flex gap-1">
+            {(x.category === "STOCK_DELAY" || x.title === "售完／候補") && <CopyResolvedButton content={String(x.content ?? "")} />}
             <Button size="sm" variant="ghost" onClick={() => copyText(String(x.content ?? ""), "已複製原文（仍含 {{變數}}）。請到訂單頁複製已代入的內容，再貼到 Instagram。")}>複製原文</Button>
             {canEdit && <ActionDialog label="編輯" size="sm" variant="ghost" title="編輯回覆範本" payload={{ id: x.id }} fields={templateFields(x)} action={opAction("replyTemplate.save")} />}
             {canEdit && <DeleteButton what="回覆範本" name={String(x.title ?? "")} id={x.id} op="replyTemplate.delete" />}

@@ -38,6 +38,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // 訂單可含 amountMode（auto／manual；上線前訂單沒有）與 orderDiscount（折抵）。客戶端仍不可直接寫入。
     match /{col}/{document=**} {
       allow read: if isAdmin() && col != "secrets" && col != "paymentInfo" && col != "replyTemplates";
       allow write: if false;

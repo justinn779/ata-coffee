@@ -29,6 +29,8 @@ export function ReplyBox({ order }: { order: Row }) {
     customerName: order.customerName,
     orderNo: order.orderNo,
     amount: fmtMoney(order.total),
+    shippingFee: fmtMoney(order.shippingFee ?? 0),
+    orderDiscount: fmtMoney(order.orderDiscount ?? 0),
     expectedShipOn: order.expectedShipOn,
     trackingNo: order.shipment?.trackingNo,
     pickupStore: pickupStoreLabel(order.pickupStoreName, order.pickupStoreNo),

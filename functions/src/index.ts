@@ -35,7 +35,7 @@ const CODE: Record<number, ConstructorParameters<typeof HttpsError>[0]> = { 400:
 function toHttpsError(e: unknown): HttpsError {
   if (e instanceof HttpsError) return e;
   if (e instanceof CurveParseError) return new HttpsError("invalid-argument", ["檔案驗證失敗：", ...e.errors].join("\n"), { code: "CURVE_PARSE", errors: e.errors });
-  if (e instanceof DomainError) return new HttpsError(CODE[e.status] ?? "failed-precondition", e.message, { code: e.code, fieldErrors: (e as DomainError & { fieldErrors?: unknown }).fieldErrors ?? null });
+  if (e instanceof DomainError) return new HttpsError(CODE[e.status] ?? "failed-precondition", e.message, { code: e.code, fieldErrors: e.fieldErrors ?? null });
   return new HttpsError("internal", errorMessage(e));
 }
 

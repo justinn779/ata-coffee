@@ -151,7 +151,8 @@ function PackingSlip({ order: o, items, allocs, showPrice, vname }: { order: Row
         <span>合計 {items.reduce((s, i) => s + Number(i.quantity), 0)} 件</span>
         {showPrice && (
           <span>
-            運費 {fmtMoney(o.shippingFee)}　<b>訂單總額 {fmtMoney(o.total)}</b>
+            {Number(o.orderDiscount) > 0 && <>折抵 {fmtMoney(o.orderDiscount)}　</>}
+            運費 {fmtMoney(o.shippingFee)}　<b>應付總額 {fmtMoney(o.total)}</b>
           </span>
         )}
       </div>

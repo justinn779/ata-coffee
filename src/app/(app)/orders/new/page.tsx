@@ -6,9 +6,11 @@ import { useCol, useDocument } from "@/lib/data";
 import { Guard, useQS, useVariantOptions } from "@/lib/page";
 import { useAuth } from "@/components/auth";
 import { EntityForm } from "@/components/entity-form";
+import { OrderAmountFields, orderAmountIssues } from "@/components/order-amounts";
 import { Notice, PageHeader } from "@/components/ui";
 import { instagramKey } from "@/lib/instagram";
 import { ORDER_CHANNEL, opts } from "@/lib/labels";
+import { moneyFieldValue, quoteOrderAmounts } from "@/lib/order-amounts";
 import { DELIVERY_METHOD } from "@/lib/shipping";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -20,6 +22,7 @@ export default function NewOrderPage() {
   const customer = useQS("customer");
   const editId = useQS("edit");
   const variants = useVariantOptions({ activeOnly: !editId });
+  const variantRows = useCol("variants");
   const customers = useCol("customers", [], "name", false);
   const tax = useDocument("settings", "tax");
   const cur = useDocument("orders", editId);
@@ -28,6 +31,14 @@ export default function NewOrderPage() {
   const mode = tax.data?.mode ?? "INCLUSIVE";
   const customerLookup = useMemo(() => Object.fromEntries(customers.data.map((c) => [c.id, { instagram: s(c.instagram) }])), [customers.data]);
   const igCustomers = useMemo(() => customers.data.map((c) => ({ id: c.id, name: s(c.name), instagram: s(c.instagram), phone: s(c.phone), email: s(c.email), address: s(c.address) })), [customers.data]);
+  const prices = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const v of variantRows.data) map[v.id] = s(v.salePrice);
+    for (const it of curItems.data) if (it.unitPriceSnapshot != null) map[String(it.variantId)] = s(it.unitPriceSnapshot);
+    return map;
+  }, [variantRows.data, curItems.data]);
+  const taxInfo = useMemo(() => ({ mode: s(tax.data?.mode ?? "INCLUSIVE"), rate: s(tax.data?.rate ?? "0.05") }), [tax.data]);
+  const opened = quoteOrderAmounts(0);
   return (
     <Guard loading={!!editId && (cur.loading || curItems.loading)} error={cur.error ?? curItems.error} missing={!!editId && !cur.data}>
       {() => {
@@ -48,11 +59,13 @@ export default function NewOrderPage() {
               expectedShipOn: s(x.expectedShipOn),
               pickupStoreName: s(x.pickupStoreName),
               pickupStoreNo: s(x.pickupStoreNo),
-              shippingFee: s(x.shippingFee),
+              shippingFee: moneyFieldValue(x.shippingFee),
+              orderDiscount: moneyFieldValue(x.orderDiscount ?? 0),
+              amountMode: x.amountMode === "auto" || x.amountMode === "manual" ? s(x.amountMode) : "",
               note: s(x.note),
               items: curItems.data.map((it) => ({ variantId: it.variantId, quantity: s(it.quantity), discount: Number(it.discount) ? s(it.discount) : "" })),
             }
-          : { customerId: customer ?? "", items: [{ variantId: "", quantity: "1", discount: "" }], shippingFee: "0", channel: "INSTAGRAM", idempotencyKey: idem };
+          : { customerId: customer ?? "", items: [{ variantId: "", quantity: "1", discount: "" }], shippingFee: String(opened.shippingFee), orderDiscount: String(opened.orderDiscount), amountMode: "auto", channel: "INSTAGRAM", idempotencyKey: idem };
         return (
           <>
             <PageHeader
@@ -87,16 +100,20 @@ export default function NewOrderPage() {
                 { name: "channel", label: "通路", type: "select", required: true, options: opts(ORDER_CHANNEL), section: "a", wide: true },
                 { name: "instagram", label: "Instagram 帳號", type: "ig", section: "a", wide: true, showWhen: { field: "channel", equals: "INSTAGRAM" }, hint: "選填，例如 @ata_coffee。選了顧客會自動帶入。" },
                 { name: "shippingAddress", label: "收件地址", section: "a", wide: true },
-                { name: "items", label: "訂購品項", type: "array", section: "b", addLabel: "新增品項", newItem: { quantity: "1" }, itemFields: [{ name: "variantId", label: "商品品項", type: "select", required: true, options: variants }, { name: "quantity", label: "數量", type: "number", required: true }, { name: "discount", label: "折扣金額", type: "number", unit: "TWD" }] },
+                { name: "items", label: "訂購品項", type: "array", section: "b", addLabel: "新增品項", newItem: { quantity: "1" }, itemFields: [{ name: "variantId", label: "商品品項", type: "select", required: true, options: variants }, { name: "quantity", label: "數量", type: "number", required: true }, { name: "discount", label: "單品折扣", type: "number", unit: "TWD" }] },
                 { name: "pickupStoreName", label: "取貨門市名稱", section: "c", hint: "選填。出貨前沒填只會提醒，不會擋住出貨。" },
                 { name: "pickupStoreNo", label: "取貨門市店號（選填）", section: "c", hint: "選填。私訊通常只問店名。" },
                 { name: "expectedShipOn", label: "預計出貨日（選填）", type: "date", section: "c", wide: true, hint: "預購商品請填大約出貨日" },
-                { name: "shippingFee", label: "向顧客收取運費", type: "number", unit: "TWD", section: "c" },
                 { name: "note", label: "訂單備註", type: "textarea", wide: true, section: "c" },
               ]}
               igMode="order"
               igCustomers={igCustomers}
               customerLookup={customerLookup}
+              extras={{ b: (api) => <OrderAmountFields api={api} prices={prices} tax={taxInfo} /> }}
+              validate={(values) => {
+                const fieldErrors = orderAmountIssues(values, prices, taxInfo);
+                return Object.keys(fieldErrors).length ? { fieldErrors, sectionKey: "b" } : null;
+              }}
               action={x ? opAction("order.update", { orderId: x.id }, (d) => `/orders/view/?id=${d.id}`) : opAction("order.create", undefined, (d) => `/orders/view/?id=${d.id}`)}
             />
           </>

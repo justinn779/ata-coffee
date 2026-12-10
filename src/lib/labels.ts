@@ -119,7 +119,7 @@ export const REPLY_CATEGORY: Record<string, string> = {
   GENERAL: "一般詢問",
 };
 /** 範本內可替換的變數（原樣出現在內容裡，複製前才帶入該訂單）。 */
-export const REPLY_VARS = ["{{顧客名稱}}", "{{訂單編號}}", "{{應付金額}}", "{{收款資訊}}", "{{預計出貨日}}", "{{7-11 交貨便編號}}", "{{取貨門市}}"] as const;
+export const REPLY_VARS = ["{{顧客名稱}}", "{{訂單編號}}", "{{應付金額}}", "{{總額}}", "{{運費}}", "{{折抵}}", "{{收款資訊}}", "{{預計出貨日}}", "{{7-11 交貨便編號}}", "{{取貨門市}}"] as const;
 
 /** 管理員角色的店員用語。下拉與名單都用中文，存檔仍是 ADMIN／STAFF／VIEWER。 */
 export const ADMIN_ROLE: Record<string, string> = {
