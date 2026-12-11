@@ -11,7 +11,7 @@ import { callOp, opAction } from "@/lib/api";
 import { useCol, useDocument, type Row } from "@/lib/data";
 import { fb } from "@/lib/firebase";
 import { REPLY_CATEGORY, REPLY_VARS, opts } from "@/lib/labels";
-import { paymentInfoBody, paymentInfoText, QR_PASTE_HINT, renderReplyWithoutOrder } from "@/lib/reply";
+import { paymentInfoBody, paymentInfoText, QR_PASTE_HINT, REPLY_COPY_IG_LABEL, REPLY_TEMPLATES_CARD_DESCRIPTION, REPLY_TEMPLATES_EMPTY_ADMIN, REPLY_TEMPLATES_EMPTY_STAFF, replyDirectIgText, replyTemplateCopyButtons } from "@/lib/reply";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 
@@ -203,18 +203,25 @@ function useCopyStatus() {
 function TemplateActions({ x, canEdit }: { x: Row; canEdit: boolean }) {
   const { msg, copy } = useCopyStatus();
   const content = String(x.content ?? "");
-  const direct = x.category === "STOCK_DELAY" || x.title === "售完／候補";
+  const buttons = replyTemplateCopyButtons({
+    content,
+    category: typeof x.category === "string" ? x.category : null,
+    title: typeof x.title === "string" ? x.title : null,
+  });
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
-        {direct && (
-          <Button type="button" variant="outline" className="h-11 min-h-11" onClick={() => void copy(renderReplyWithoutOrder(content))}>
-            複製（可直接貼 IG）
+        {buttons.map((b) => (
+          <Button
+            key={b.label}
+            type="button"
+            variant={b.variant}
+            className={b.visibleOnMobile ? "h-11 min-h-11" : "h-11 min-h-11 max-md:hidden"}
+            onClick={() => void copy(b.label === REPLY_COPY_IG_LABEL ? replyDirectIgText(content) : content)}
+          >
+            {b.label}
           </Button>
-        )}
-        <Button type="button" variant="ghost" className={direct ? "h-11 min-h-11 max-md:hidden" : "h-11 min-h-11"} onClick={() => void copy(content)}>
-          複製原文（含變數）
-        </Button>
+        ))}
         {canEdit && <ActionDialog label="編輯" size="sm" variant="ghost" title="編輯回覆範本" payload={{ id: x.id }} fields={templateFields(x)} action={opAction("replyTemplate.save")} />}
         {canEdit && <DeleteButton what="回覆範本" name={String(x.title ?? "")} id={x.id} op="replyTemplate.delete" />}
       </div>
@@ -245,11 +252,11 @@ export function ReplyTemplatesCard() {
     <Card>
       <CardHeader
         title="客服回覆範本"
-        description="「複製」可直接貼到 IG；含顧客或金額的範本，請到訂單頁選範本。"
+        description={REPLY_TEMPLATES_CARD_DESCRIPTION}
         action={canEdit ? <ActionDialog label="＋ 新增範本" size="sm" title="新增回覆範本" fields={templateFields()} action={opAction("replyTemplate.save")} /> : undefined}
       />
       {rows.length === 0 ? (
-        <p className="px-5 py-6 text-sm text-muted">{t.loading ? "載入中…" : canEdit ? "尚無範本" : "尚無範本。請管理員建立。"}</p>
+        <p className="px-5 py-6 text-sm text-muted">{t.loading ? "載入中…" : canEdit ? REPLY_TEMPLATES_EMPTY_ADMIN : REPLY_TEMPLATES_EMPTY_STAFF}</p>
       ) : (
         <>
           <div className="hidden overflow-x-auto md:block">

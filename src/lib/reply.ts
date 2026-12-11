@@ -75,7 +75,8 @@ export function fillReplyTemplate(
 
 /**
  * 沒有訂單時的複製。含 {{變數}} 或 undefined 的句子整句拿掉，不留空白。
- * 句子以句號、驚嘆號、問號或換行切開。
+ * 句子以句號、驚嘆號、問號或換行切開。每一段都會 trim，所以換行不會留下。
+ * 沒有 {{ }} 的純文字範本不要用這個函式。
  */
 export function renderReplyWithoutOrder(content: string): string {
   return content
@@ -85,6 +86,50 @@ export function renderReplyWithoutOrder(content: string): string {
     .join("")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+export const REPLY_COPY_IG_LABEL = "複製（可直接貼 IG）";
+export const REPLY_COPY_SOURCE_LABEL = "複製原文（含變數）";
+
+export const REPLY_TEMPLATES_CARD_DESCRIPTION =
+  "內容沒有 {{ }} 的範本，按『複製（可直接貼 IG）』就能直接貼給顧客；含顧客、金額或出貨資料的範本，請到訂單頁選範本。";
+export const REPLY_TEMPLATES_EMPTY_ADMIN = "還沒有範本。按「＋ 新增範本」建立第一則常見回覆。";
+/** 員工不能新增。意思與「請管理員建立」相同，用詞對齊管理員的空狀態。 */
+export const REPLY_TEMPLATES_EMPTY_STAFF = "還沒有範本。請管理員建立第一則常見回覆。";
+
+/** 純文字範本：整段只去頭尾空白，中間換行與行內空白原樣保留。 */
+export function copyPlainReply(content: string): string {
+  return content.trim();
+}
+
+export interface ReplyCopyButton {
+  label: typeof REPLY_COPY_IG_LABEL | typeof REPLY_COPY_SOURCE_LABEL;
+  variant: "outline" | "ghost";
+  /** false 時加上 max-md:hidden（缺貨／候補的「複製原文」在手機不顯示）。 */
+  visibleOnMobile: boolean;
+}
+
+/**
+ * 設定頁每一則範本要顯示的複製鈕。
+ * 內容沒有 {{ ：只有一顆「複製（可直接貼 IG）」，桌機與手機都看得到。
+ * 內容有 {{ 且是缺貨／候補（分類 STOCK_DELAY 或標題「售完／候補」）：可直接貼 IG，再加上手機隱藏的原文鈕。
+ * 其他含 {{ 的範本：只有「複製原文（含變數）」。
+ */
+export function replyTemplateCopyButtons(input: { content: string; category?: string | null; title?: string | null }): ReplyCopyButton[] {
+  if (!input.content.includes("{{")) {
+    return [{ label: REPLY_COPY_IG_LABEL, variant: "outline", visibleOnMobile: true }];
+  }
+  const direct = input.category === "STOCK_DELAY" || input.title === "售完／候補";
+  const buttons: ReplyCopyButton[] = [];
+  if (direct) buttons.push({ label: REPLY_COPY_IG_LABEL, variant: "outline", visibleOnMobile: true });
+  buttons.push({ label: REPLY_COPY_SOURCE_LABEL, variant: "ghost", visibleOnMobile: !direct });
+  return buttons;
+}
+
+/** 「複製（可直接貼 IG）」寫入剪貼簿的文字。純文字走 copyPlainReply；含變數仍走沒有訂單的句子過濾。 */
+export function replyDirectIgText(content: string): string {
+  if (!content.includes("{{")) return copyPlainReply(content);
+  return renderReplyWithoutOrder(content);
 }
 
 export interface ReplyPreview {
