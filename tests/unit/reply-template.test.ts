@@ -4,7 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { CARRIERS, carrierLabel, adminRoleLabel } from "../../src/lib/labels";
 import { SAMPLE_REPLY_TEMPLATES } from "../../scripts/reply-templates";
-import { EXPECTED_SHIP_PLACEHOLDER, EXPECTED_SHIP_REQUIRED, PAYMENT_PLACEHOLDER, PICKUP_PLACEHOLDER, PICKUP_REQUIRED_PREVIEW, TRACKING_PLACEHOLDER, TRACKING_REQUIRED_PREVIEW, composeReplyPreview, fillReplyTemplate, paymentInfoText, QR_PASTE_HINT, renderReplyWithoutOrder } from "../../src/lib/reply";
+import { EXPECTED_SHIP_PLACEHOLDER, EXPECTED_SHIP_REQUIRED, PAYMENT_PLACEHOLDER, PICKUP_PLACEHOLDER, PICKUP_REQUIRED_PREVIEW, TRACKING_PLACEHOLDER, TRACKING_REQUIRED_PREVIEW, REPLY_COPY_IG_LABEL, REPLY_COPY_SOURCE_LABEL, REPLY_TEMPLATES_CARD_DESCRIPTION, REPLY_TEMPLATES_EMPTY_ADMIN, REPLY_TEMPLATES_EMPTY_STAFF, composeReplyPreview, copyPlainReply, fillReplyTemplate, paymentInfoText, QR_PASTE_HINT, renderReplyWithoutOrder, replyDirectIgText, replyTemplateCopyButtons } from "../../src/lib/reply";
+import { PLAIN_REPLY_DEMO, PLAIN_REPLY_DEMO_COPY } from "../fixtures/plain-reply-demo";
 import { LAST5_ERROR, digitsFieldValue, normalizeLast5 } from "../../src/lib/remittance";
 import { IG_CHAR_ERROR, IG_POST_ERROR, IG_URL_ERROR, instagramDisplay, instagramKey, instagramStored, instagramWrite } from "../../src/lib/instagram";
 import { DELIVERY_METHOD, normalizeTracking, shipDateShift } from "../../src/lib/shipping";
@@ -27,6 +28,7 @@ describe("回覆範本", () => {
 
   it("模擬器種子有五則草稿，沒有看起來像真實帳號的長數字", () => {
     expect(SAMPLE_REPLY_TEMPLATES.map((t) => t.title)).toEqual(["匯款說明", "已收到款項", "已收到款項（出貨日未定）", "出貨通知", "售完／候補"]);
+    expect(SAMPLE_REPLY_TEMPLATES.some((t) => t.title === PLAIN_REPLY_DEMO.title)).toBe(false);
     for (const t of SAMPLE_REPLY_TEMPLATES) {
       expect(t.content).not.toMatch(/\d{6,}/);
       expect(t.content).toContain("您");
@@ -42,6 +44,44 @@ describe("回覆範本", () => {
     const pending = renderReplyWithoutOrder(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "售完／候補")?.content ?? "");
     expect(pending).toBe("您詢問的這款豆子這陣子售完了。若您願意候補，我們在下一批烘焙後會再跟您聯絡。");
     expect(pending).not.toContain("undefined");
+  });
+
+  it("純文字範本只去掉頭尾空白，中間換行保留", () => {
+    const raw = " \n您好。\n\n第二行還在。  \n";
+    expect(copyPlainReply(raw)).toBe("您好。\n\n第二行還在。");
+    expect(copyPlainReply("  第一行\n  第二行有縮排  \n")).toBe("第一行\n  第二行有縮排");
+    expect(copyPlainReply(raw).startsWith(" ") || copyPlainReply(raw).endsWith(" ") || copyPlainReply(raw).startsWith("\n") || copyPlainReply(raw).endsWith("\n")).toBe(false);
+    expect(renderReplyWithoutOrder(raw)).toBe("您好。第二行還在。");
+    expect(renderReplyWithoutOrder(raw)).not.toContain("\n");
+
+    expect(PLAIN_REPLY_DEMO.content).not.toContain("{{");
+    expect(copyPlainReply(PLAIN_REPLY_DEMO.content)).toBe(PLAIN_REPLY_DEMO_COPY);
+    expect(replyDirectIgText(PLAIN_REPLY_DEMO.content)).toBe(PLAIN_REPLY_DEMO_COPY);
+    expect(PLAIN_REPLY_DEMO_COPY.split("\n")).toEqual(["您好，謝謝您留言。", "烘焙日我們會再跟您說一聲。", "有其他問題直接回這則訊息就好。"]);
+    expect(PLAIN_REPLY_DEMO.content).not.toBe(PLAIN_REPLY_DEMO_COPY);
+  });
+
+  it("複製按鈕依範本內容決定，含變數的維持原樣", () => {
+    const labels = (content: string, category: string, title: string) => replyTemplateCopyButtons({ content, category, title }).map((b) => `${b.label}/${b.variant}/${b.visibleOnMobile ? "手機可見" : "手機隱藏"}`);
+
+    expect(labels(PLAIN_REPLY_DEMO.content, "GENERAL", PLAIN_REPLY_DEMO.title)).toEqual([`${REPLY_COPY_IG_LABEL}/outline/手機可見`]);
+    expect(labels("只有一句問候。", "STOCK_DELAY", "售完／候補")).toEqual([`${REPLY_COPY_IG_LABEL}/outline/手機可見`]);
+    expect(replyTemplateCopyButtons({ content: "只有一句問候。", category: "STOCK_DELAY", title: "售完／候補" }).some((b) => b.label === REPLY_COPY_SOURCE_LABEL)).toBe(false);
+
+    const stock = "{{顧客名稱}} 您好。\n您詢問的這款豆子這陣子售完了。";
+    expect(labels(stock, "STOCK_DELAY", "缺貨說明")).toEqual([`${REPLY_COPY_IG_LABEL}/outline/手機可見`, `${REPLY_COPY_SOURCE_LABEL}/ghost/手機隱藏`]);
+    expect(labels(stock, "GENERAL", "售完／候補")).toEqual([`${REPLY_COPY_IG_LABEL}/outline/手機可見`, `${REPLY_COPY_SOURCE_LABEL}/ghost/手機隱藏`]);
+    expect(replyDirectIgText(SAMPLE_REPLY_TEMPLATES.find((t) => t.title === "售完／候補")?.content ?? "")).toBe("您詢問的這款豆子這陣子售完了。若您願意候補，我們在下一批烘焙後會再跟您聯絡。");
+
+    expect(labels("{{顧客名稱}} 您好。\n請匯款。", "PAYMENT_REMINDER", "匯款說明")).toEqual([`${REPLY_COPY_SOURCE_LABEL}/ghost/手機可見`]);
+    expect(labels("{{顧客名稱}} 您好。", "GENERAL", "已收到款項")).toEqual([`${REPLY_COPY_SOURCE_LABEL}/ghost/手機可見`]);
+    expect(labels("編號 {{7-11 交貨便編號}}", "SHIPPING_NOTICE", "出貨通知")).toEqual([`${REPLY_COPY_SOURCE_LABEL}/ghost/手機可見`]);
+
+    expect(REPLY_TEMPLATES_CARD_DESCRIPTION).toBe("內容沒有 {{ }} 的範本，按『複製（可直接貼 IG）』就能直接貼給顧客；含顧客、金額或出貨資料的範本，請到訂單頁選範本。");
+    expect(REPLY_TEMPLATES_EMPTY_ADMIN).toBe("還沒有範本。按「＋ 新增範本」建立第一則常見回覆。");
+    expect(REPLY_TEMPLATES_EMPTY_STAFF).toBe("還沒有範本。請管理員建立第一則常見回覆。");
+    expect(REPLY_TEMPLATES_EMPTY_ADMIN).not.toBe("尚無範本");
+    expect(REPLY_TEMPLATES_CARD_DESCRIPTION).not.toContain("「複製」可直接貼到 IG");
   });
 
   it("收款資訊未填或載入中時，預覽與複製都不含提示句；QR 說明留在框外", () => {
