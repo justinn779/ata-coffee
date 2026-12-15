@@ -14,6 +14,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineBoolean, defineString } from "firebase-functions/params";
 import { z } from "zod";
 import { DomainError, errorMessage } from "../../src/lib/errors";
+import { ConfirmError } from "./soft";
 import { runOp, type OpCtx } from "./ops";
 import { CurveParseError } from "./curves/parse";
 import { runTx, nowIso } from "./tx";
@@ -35,7 +36,7 @@ const CODE: Record<number, ConstructorParameters<typeof HttpsError>[0]> = { 400:
 function toHttpsError(e: unknown): HttpsError {
   if (e instanceof HttpsError) return e;
   if (e instanceof CurveParseError) return new HttpsError("invalid-argument", ["檔案驗證失敗：", ...e.errors].join("\n"), { code: "CURVE_PARSE", errors: e.errors });
-  if (e instanceof DomainError) return new HttpsError(CODE[e.status] ?? "failed-precondition", e.message, { code: e.code, fieldErrors: e.fieldErrors ?? null });
+  if (e instanceof DomainError) return new HttpsError(CODE[e.status] ?? "failed-precondition", e.message, { code: e.code, fieldErrors: e.fieldErrors ?? null, ...(e instanceof ConfirmError && e.confirmLabel ? { confirmLabel: e.confirmLabel } : {}) });
   return new HttpsError("internal", errorMessage(e));
 }
 

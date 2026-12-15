@@ -514,10 +514,10 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
       break;
     case "checkbox":
       return (
-        <label className={cn("flex items-center gap-2 text-sm", f.wide && "sm:col-span-2 lg:col-span-3")}>
+        <label className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-sm", f.wide && "sm:col-span-2 lg:col-span-3")}>
           <input type="checkbox" className="h-4 w-4 accent-[var(--primary)]" {...register(f.name)} />
-          {f.label}
-          {f.hint && <span className="text-xs text-muted">（{f.hint}）</span>}
+          <span className="whitespace-nowrap">{f.label}</span>
+          {f.hint && <span className="basis-full text-xs text-muted">（{f.hint}）</span>}
         </label>
       );
     default:

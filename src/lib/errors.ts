@@ -31,6 +31,14 @@ export class InvalidStateError extends DomainError {
   }
 }
 
+/**
+ * Firebase callable SDK 會把 HTTP 狀態碼接在錯誤訊息後面（`訊息 [400]`）。
+ * 模擬器的 callable 常整包回 400，正式環境則是實際狀態碼（例如 409）。使用者不該看到。
+ */
+export function stripStatusCode(message: string): string {
+  return message.replace(/\s*\[\d{3}\]\s*$/u, "").replace(/^\s*\[\d{3}\]\s*/u, "");
+}
+
 export function errorMessage(e: unknown): string {
   if (e instanceof DomainError) return e.message;
   if (e && typeof e === "object" && "code" in e) {

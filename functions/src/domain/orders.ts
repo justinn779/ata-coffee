@@ -21,6 +21,11 @@ import { allocateLotToItem, refreshFulfillment, refreshItemCostSnapshot, require
 import { availableLots, availableOf, consumeReservation, createLot, ensureCoffeeItem, ensureVariantItem, planFifo, post, releaseReservation } from "./inventory";
 import { cancelProductionOrder, createProductionOrder } from "./production";
 
+/** 二次確認用的整數金額，不加空白、不帶小數：NT$1、NT$840、NT$1,030。 */
+function fmtNt(v: Num): string {
+  return "NT$" + D(v).toDecimalPlaces(0).toNumber().toLocaleString("zh-TW");
+}
+
 export interface CreateOrderInput {
   customerId?: string | null;
   customerName: string;
@@ -446,7 +451,7 @@ export async function confirmPayment(tx: Tx, orderId: string, input: { method?: 
   if (o.fulfillmentStatus === "CANCELLED") confirmOr("這筆訂單已取消，仍要確認付款嗎？");
   if (["PAID", "REFUNDED", "PARTIALLY_REFUNDED"].includes(o.paymentStatus as string)) return { order: o, alreadyPaid: true };
   const amount = D(input.amount ?? (o.total as string));
-  if (!amount.eq(o.total as string)) confirmOr(`實收金額 ${amount} 與應付 ${o.total} 不同，仍要記為已付款嗎？`);
+  if (!amount.eq(o.total as string)) confirmOr(`實收 ${fmtNt(amount)} 與應付 ${fmtNt(o.total as string)} 不同，仍要確認入帳嗎？`, "仍要確認入帳");
   const paidAt = input.paidAt ?? nowIso();
   tx.set(C.payments, `pay-${orderId}`, { orderId, orderNo: o.orderNo, type: "PAYMENT", method: input.method ?? "BANK_TRANSFER", amount: toDb(amount, 2), reference: input.reference ?? null, note: input.note ?? null, occurredAt: paidAt });
   const updated = await tx.update(C.orders, orderId, { paymentStatus: "PAID", paidAt, updatedAt: nowIso() });

@@ -146,11 +146,11 @@ export function Notice({ tone = "info", children }: { tone?: Tone; children: Rea
   return <div className={cn("break-words rounded-lg px-4 py-3 text-sm", tones[tone])}>{children}</div>;
 }
 
-export function SimpleTable({ head, rows, empty = "尚無資料", wrap = [] }: { head: ReactNode[]; rows: ReactNode[][]; empty?: string; wrap?: number[] }) {
+export function SimpleTable({ head, rows, empty = "尚無資料", wrap = [], wide = false }: { head: ReactNode[]; rows: ReactNode[][]; empty?: string; wrap?: number[]; wide?: boolean }) {
   if (!rows.length) return <p className="px-5 py-6 text-sm text-muted">{empty}</p>;
   return (
     <div className="max-w-full min-w-0 overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className={cn("w-full text-sm", wide && "min-w-max")}>
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted">
             {head.map((h, i) => (

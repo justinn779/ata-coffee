@@ -53,7 +53,7 @@ describe("已傳收款資訊", () => {
     await op("order.markPending", { orderId: created.id, remittanceLast5: "00999" });
     expect(String((await orderDoc(created.id)).paymentReportedAt)).toBe(reported);
     expect((await orderDoc(created.id)).remittanceLast5).toBe("00999");
-    await expect(op("order.confirmPayment", { orderId: created.id, amount: "1" })).rejects.toThrow(/實收金額 1 與應付/);
+    await expect(op("order.confirmPayment", { orderId: created.id, amount: "1" })).rejects.toThrow(/實收 NT\$1 與應付 NT\$\d[\d,]* 不同，仍要確認入帳嗎？/);
   });
 });
 
