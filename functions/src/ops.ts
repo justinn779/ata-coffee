@@ -704,7 +704,7 @@ export const OPS = {
   "order.setRemittance": op(z.object({ orderId: docId("訂單"), remittanceLast5: last5Schema, remittanceDate: optIsoDate() }), (i, ctx) => tx(ctx, (t) => setRemittance(t, i.orderId, i, ctx.actor)).then(() => ({ message: "已登錄匯款資料" }))),
   "order.confirmPayment": op(z.object({ orderId: docId("訂單"), method: z.enum(["BANK_TRANSFER", "CASH", "CARD", "OTHER"]).default("BANK_TRANSFER"), amount: optDec("實收金額", { min: 0 }), reference: optStr(100), note: optStr(500) }), async ({ orderId, ...i }, ctx) => {
     const r = await tx(ctx, (t) => confirmPayment(t, orderId, i, ctx.actor));
-    return { message: r.alreadyPaid ? "此訂單先前已確認付款，未重複記錄" : "已確認付款", alreadyPaid: r.alreadyPaid };
+    return { message: r.alreadyPaid ? "此訂單先前已確認入帳，未重複記錄" : "已確認入帳", alreadyPaid: r.alreadyPaid };
   }),
   "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("實際物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500), pickupStoreName: keepStr(80), pickupStoreNo: keepStr(40) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
   "order.setPlan": op(z.object({ orderId: docId("訂單"), expectedShipOn: optIsoDate(), pickupStoreName: optStr(80), pickupStoreNo: optStr(40) }), (i, ctx) => tx(ctx, (t) => setOrderPlan(t, i.orderId, i, ctx.actor)).then(() => ({ message: "已更新出貨資訊" }))),
