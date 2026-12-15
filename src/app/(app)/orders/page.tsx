@@ -123,7 +123,14 @@ function PayCell({ order: x, now }: { order: Row; now: number }) {
   if (open && x.paymentStatus === "UNPAID" && !x.paymentInfoSentAt) extra = <span className="text-xs text-muted">尚未傳收款資訊</span>;
   else if (open && x.paymentStatus === "UNPAID" && x.paymentInfoSentAt) {
     const view = deadlineView(String(x.paymentInfoSentAt), now);
-    extra = <span className={view.tone === "danger" ? "text-xs text-danger" : view.tone === "warning" ? "text-xs text-warning" : "text-xs text-muted"}>{view.text}</span>;
+    extra = view.overdue ? (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <Badge tone="danger">已逾期</Badge>
+        <span className="text-xs text-danger">{view.text.replace(/^已逾期 /, "")}</span>
+      </span>
+    ) : (
+      <span className={view.tone === "warning" ? "text-xs text-warning" : "text-xs text-muted"}>{view.text}</span>
+    );
   } else if (open && x.paymentStatus === "PENDING_CONFIRMATION") extra = <span className="text-xs text-muted">已回報{x.paymentReportedAt ? ` ${fmtTaipeiMd(String(x.paymentReportedAt))}` : ""}</span>;
   else if (x.remittanceLast5) extra = <Badge tone="info">已回報後五碼</Badge>;
   return (

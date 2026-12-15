@@ -173,7 +173,7 @@ export async function notifyAfterOp(ctx: NotifyCtx, op: string, input: Record<st
       const o = (await ctx.db.collection(C.orders).doc(input.orderId as string).get()).data();
       if (o && o.paymentStatus === "PENDING_CONFIRMATION") {
         const remit = [o.remittanceLast5 ? `後五碼 ${o.remittanceLast5}` : null, o.remittanceDate ? `日期 ${o.remittanceDate}` : null, o.paymentReference ? String(o.paymentReference) : null].filter(Boolean).join("，");
-        msgs.push(["payment", { title: `💰 顧客回報匯款 ${o.orderNo}`, lines: [`顧客：${o.customerName}`, `金額：${money(o.total)}`, `匯款資訊：${remit || "（未填）"}`, "請核對入帳後到訂單頁按「確認匯款」。"], path: `/orders/view/?id=${input.orderId}` }]);
+        msgs.push(["payment", { title: `💰 顧客回報匯款 ${o.orderNo}`, lines: [`顧客：${o.customerName}`, `金額：${money(o.total)}`, `匯款資訊：${remit || "（未填）"}`, "請核對入帳後到訂單頁按「確認入帳」。"], path: `/orders/view/?id=${input.orderId}` }]);
       }
     }
     if (STOCK_OPS.has(op)) {
@@ -216,13 +216,13 @@ export async function buildDailySummary(db: Firestore, now = new Date()): Promis
   const lines = [
     `昨日新訂單：${yOrders.length} 筆，${money(yOrders.reduce((s, o) => s.add(o.total), D(0)).toString())}`,
     "",
-    `💰 待確認匯款：${pending.length} 筆`,
+    `💰 待對帳：${pending.length} 筆`,
     ...list(pending, (o) => `${o.orderNo} ${o.customerName} ${money(o.total)}`),
     `🧾 未付款：${unpaid.length} 筆`,
     ...list(unpaid, (o) => `${o.orderNo} ${o.customerName} ${money(o.total)}`),
     ...(overdue.length
       ? [
-          `逾期未匯款：${overdue.length} 筆`,
+          `⏰ 逾期未匯款：${overdue.length} 筆`,
           ...list(
             [...overdue].sort((a, b) => String(a.paymentInfoSentAt).localeCompare(String(b.paymentInfoSentAt))),
             (o) => `${o.orderNo} ${o.customerName}（${deadlineView(String(o.paymentInfoSentAt), now.getTime()).text}）`,
@@ -230,7 +230,7 @@ export async function buildDailySummary(db: Firestore, now = new Date()): Promis
         ]
       : []),
     ...(sentMissing.length
-      ? [`建單超過 24 小時尚未記錄已傳收款資訊：${sentMissing.length} 筆`, ...list(sentMissing, (o) => `${o.orderNo} ${o.customerName}（建單 ${fmtTaipeiMd(String(o.orderedAt))}）`)]
+      ? [`📝 建單超過 24 小時尚未記錄已傳收款資訊：${sentMissing.length} 筆`, ...list(sentMissing, (o) => `${o.orderNo} ${o.customerName}（建單 ${fmtTaipeiMd(String(o.orderedAt))}）`)]
       : []),
     `🚚 可出貨：${ready.length} 筆`,
     ...list(ready, (o) => `${o.orderNo} ${o.customerName}`),

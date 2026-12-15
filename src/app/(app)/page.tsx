@@ -84,7 +84,7 @@ export default function Dashboard() {
         <StatCard label="熟豆" value={fmtGrams(sum("ROASTED", "onHand"))} tip={`熟豆總庫存；已預留分裝 ${fmtGrams(sum("ROASTED", "reserved"))}`} href="/inventory/?kind=ROASTED" />
         <StatCard label="成品" value={`${fmtNum(sum("FINISHED", "onHand"), 0)} 件`} tip={`成品庫存；可售 ${fmtNum(sum("FINISHED", "available"), 0)} 件`} href="/inventory/?kind=FINISHED" />
         <StatCard label="低庫存" value={`${low.length} 項`} tone={low.length ? "warning" : "sage"} tip={low.map((l) => String(l.name).split("｜").pop()).join("、") || "庫存充足"} href="/inventory/?low=1" />
-        <StatCard label="未付款" value={`${unpaid.length} 筆`} tone={unpaid.length ? "danger" : "sage"} tip="未付款或待確認匯款的訂單" href="/orders/?pay=open" />
+        <StatCard label="未付款" value={`${unpaid.length} 筆`} tone={unpaid.length ? "danger" : "sage"} tip="未付款或待對帳的訂單" href="/orders/?pay=open" />
         <StatCard label="待出貨" value={`${ready.length} 筆`} tone={ready.length ? "info" : "sage"} tip="已備貨、等待出貨的訂單" href="/orders/?ful=READY_TO_SHIP" />
         <StatCard label="本月營收" value={r ? fmtMoney(r.netSales) : "…"} tip={r ? `${month} 商品淨額；${r.orderCount} 筆出貨訂單` : (report.error ?? "計算中")} href={`/reports/?month=${month}`} />
         <StatCard label="本月毛利" value={r ? fmtMoney(r.grossProfit) : "…"} tip={r ? `${month} 銷貨毛利；毛利率 ${fmtPct(r.grossMarginPct)}` : undefined} href={`/reports/?month=${month}`} />
@@ -105,7 +105,7 @@ export default function Dashboard() {
           )}
           {unpaid.length > 0 && (
             <Card>
-              <CardHeader title={<Titled label="未付款" tip="未付款或待確認匯款" n={unpaid.length} />} action={<A href="/orders/?pay=open">全部</A>} />
+              <CardHeader title={<Titled label="未付款" tip="未付款或待對帳" n={unpaid.length} />} action={<A href="/orders/?pay=open">全部</A>} />
               <SimpleTable head={["訂單", "顧客", "金額", "付款"]} rows={unpaid.slice(0, 6).map((o) => [<A key="a" href={`/orders/view/?id=${o.id}`}>{o.orderNo}</A>, o.customerName, fmtMoney(o.total), <StatusBadge key="s" map={PAYMENT} value={o.paymentStatus} />])} />
             </Card>
           )}

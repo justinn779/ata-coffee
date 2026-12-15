@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
 import { fmtDate, fmtDateTime, fmtDbDate, nowTaipeiLocal, toTaipeiLocalInput, todayTaipei } from "@/lib/time";
-import { deadlineView, fmtTaipeiClock, fmtTaipeiMd, paymentDueAt } from "@/lib/payment-deadline";
+import { deadlineView, fmtTaipeiClock, fmtTaipeiMd, fmtTaipeiYmd, paymentDueAt } from "@/lib/payment-deadline";
 import { useNow } from "@/lib/use-now";
 import { ConfirmPaymentButton } from "../confirm-payment";
 import { COST_CATEGORY, FULFILL, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
@@ -63,7 +63,7 @@ export default function OrderDetail() {
               back={{ href: "/orders/", label: "訂單管理" }}
               actions={
                 <>
-                  {canWrite && x.paymentStatus === "UNPAID" && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="標記待確認" variant="outline" title="顧客已回報匯款" payload={{ orderId: x.id }} fields={[{ name: "reference", label: "匯款備註" }, { name: "remittanceLast5", label: "匯款後五碼", type: "digits", maxLength: 5, hint: "須為 5 位數字，可含前導 0。例如 00123" }, { name: "remittanceDate", label: "匯款日期", type: "date", defaultValue: todayTaipei(), max: todayTaipei(), hint: "不可晚於今天" }]} action={opAction("order.markPending")} />}
+                  {canWrite && x.paymentStatus === "UNPAID" && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="標記待對帳" variant="outline" title="顧客已回報匯款" payload={{ orderId: x.id }} fields={[{ name: "reference", label: "匯款備註" }, { name: "remittanceLast5", label: "匯款後五碼", type: "digits", maxLength: 5, hint: "須為 5 位數字，可含前導 0。例如 00123" }, { name: "remittanceDate", label: "匯款日期", type: "date", defaultValue: todayTaipei(), max: todayTaipei(), hint: "不可晚於今天" }]} action={opAction("order.markPending")} />}
                   {canWrite && ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="登錄匯款資料" variant="outline" title="登錄匯款後五碼" description="只記錄顧客回報的匯款資訊，不會自動確認入帳，也不會寄出訊息。" payload={{ orderId: x.id }} fields={[{ name: "remittanceLast5", label: "匯款後五碼", type: "digits", maxLength: 5, defaultValue: x.remittanceLast5 ?? "", hint: "須為 5 位數字，可含前導 0。例如 00123。留空表示清除" }, { name: "remittanceDate", label: "匯款日期", type: "date", defaultValue: x.remittanceDate || todayTaipei(), max: todayTaipei(), hint: "不可晚於今天" }]} action={opAction("order.setRemittance")} />}
                   {canWrite && ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && <ConfirmPaymentButton order={x} label="確認入帳" />}
                   {canWrite && preShip && (
@@ -188,7 +188,7 @@ export default function OrderDetail() {
                 <Card>
                   <CardHeader title="顧客與配送" />
                   <CardBody>
-                    <KV cols={2} items={[["顧客", x.customerId ? <A key="c" href={`/customers/view/?id=${x.customerId}`}>{x.customerName}</A> : x.customerName], ["電話", x.customerPhone], ["Email", x.customerEmail], ["Instagram", instagramDisplay(x.instagram) || "—"], ["地址", x.shippingAddress], ["通路", ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"], ["匯款後五碼", x.remittanceLast5], ["匯款日期", x.remittanceDate], ...(x.paymentInfoSentAt ? [["已傳收款資訊", `${fmtTaipeiClock(String(x.paymentInfoSentAt))} · ${x.paymentInfoSentBy || "—"}`] as [string, string]] : []), ["備註", <span key="n" className="whitespace-pre-line">{[x.note, x.cancelReason && `取消原因：${x.cancelReason}`].filter(Boolean).join("\n") || "—"}</span>]]} />
+                    <KV cols={2} items={[["顧客", x.customerId ? <A key="c" href={`/customers/view/?id=${x.customerId}`}>{x.customerName}</A> : x.customerName], ["電話", x.customerPhone], ["Email", x.customerEmail], ["Instagram", instagramDisplay(x.instagram) || "—"], ["地址", x.shippingAddress], ["通路", ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"], ["匯款後五碼", x.remittanceLast5], ["匯款日期", fmtTaipeiYmd(x.remittanceDate)], ...(x.paymentInfoSentAt ? [["已傳收款資訊", `${fmtTaipeiClock(String(x.paymentInfoSentAt))} · ${x.paymentInfoSentBy || "—"}`] as [string, string]] : []), ["備註", <span key="n" className="whitespace-pre-line">{[x.note, x.cancelReason && `取消原因：${x.cancelReason}`].filter(Boolean).join("\n") || "—"}</span>]]} />
                   </CardBody>
                 </Card>
               </div>

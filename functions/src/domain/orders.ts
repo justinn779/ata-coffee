@@ -433,7 +433,7 @@ export async function correctPaymentInfoSentAt(tx: Tx, orderId: string, sentAt: 
 export async function setRemittance(tx: Tx, orderId: string, input: { remittanceLast5?: string | null; remittanceDate?: string | null }, actor: Actor) {
   const o = await tx.must(C.orders, orderId, "訂單");
   if (o.fulfillmentStatus === "CANCELLED") throw new DomainError("已取消的訂單不能登錄匯款資料");
-  if (!["UNPAID", "PENDING_CONFIRMATION"].includes(o.paymentStatus as string)) throw new DomainError("只有未付款或待確認的訂單可以登錄匯款資料");
+  if (!["UNPAID", "PENDING_CONFIRMATION"].includes(o.paymentStatus as string)) throw new DomainError("只有未付款或待對帳的訂單可以登錄匯款資料");
   assertNotFutureYmd(input.remittanceDate, "匯款日期");
   const last5 = parseLast5(input.remittanceLast5);
   const date = input.remittanceDate ?? null;

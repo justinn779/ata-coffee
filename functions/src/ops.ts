@@ -695,7 +695,7 @@ export const OPS = {
       return { id: o.id, message: `已修改訂單，金額 ${o.total}` };
     },
   ),
-  "order.markPending": op(z.object({ orderId: docId("訂單"), reference: optStr(100), remittanceLast5: last5Schema.optional(), remittanceDate: optIsoDate() }), (i, ctx) => tx(ctx, (t) => markPaymentPending(t, i.orderId, ctx.actor, i.reference, { remittanceLast5: i.remittanceLast5, remittanceDate: i.remittanceDate })).then(() => ({ message: "已標記為待確認" }))),
+  "order.markPending": op(z.object({ orderId: docId("訂單"), reference: optStr(100), remittanceLast5: last5Schema.optional(), remittanceDate: optIsoDate() }), (i, ctx) => tx(ctx, (t) => markPaymentPending(t, i.orderId, ctx.actor, i.reference, { remittanceLast5: i.remittanceLast5, remittanceDate: i.remittanceDate })).then(() => ({ message: "已標記為待對帳" }))),
   "order.markPaymentInfoSent": op(z.object({ orderId: docId("訂單") }), async (i, ctx) => {
     const r = await tx(ctx, (t) => markPaymentInfoSent(t, i.orderId, ctx.actor));
     return { already: r.already, paymentInfoSentAt: r.order.paymentInfoSentAt, message: r.already ? "先前已記錄已傳收款資訊，沒有覆寫" : "已記錄已傳收款資訊" };

@@ -2,7 +2,7 @@
 
 import { fmtMoney } from "@/lib/decimal";
 import { instagramDisplay } from "@/lib/instagram";
-import { fmtTaipeiMd } from "@/lib/payment-deadline";
+import { fmtTaipeiClock, fmtTaipeiYmd } from "@/lib/payment-deadline";
 import { todayTaipei } from "@/lib/time";
 import { opAction } from "@/lib/api";
 import type { Row } from "@/lib/data";
@@ -32,8 +32,8 @@ export function ReconcileList({ rows, canWrite }: { rows: Row[]; canWrite: boole
                 <td className="px-4 py-3">{instagramDisplay(x.instagram) || "—"}</td>
                 <td className="num px-4 py-3 font-medium">{fmtMoney(x.total)}</td>
                 <td className="px-4 py-3"><Last5 order={x} canWrite={canWrite} /></td>
-                <td className="px-4 py-3">{x.remittanceDate || "—"}</td>
-                <td className="px-4 py-3">{x.paymentReportedAt ? fmtTaipeiMd(x.paymentReportedAt) : "—"}</td>
+                <td className="px-4 py-3">{fmtTaipeiYmd(x.remittanceDate)}</td>
+                <td className="px-4 py-3">{x.paymentReportedAt ? fmtTaipeiClock(String(x.paymentReportedAt)) : "—"}</td>
                 <td className="px-4 py-3">{canWrite && <ConfirmPaymentButton order={x} label="確認入帳" size="sm" className="h-11" />}</td>
               </tr>
             ))}
@@ -50,8 +50,8 @@ export function ReconcileList({ rows, canWrite }: { rows: Row[]; canWrite: boole
             <p className="mt-1 text-sm text-muted">{x.customerName}{instagramDisplay(x.instagram) ? ` · ${instagramDisplay(x.instagram)}` : ""}</p>
             <p className="mt-3 font-mono text-2xl tracking-widest text-fg">{x.remittanceLast5 || "—"}</p>
             <Last5 order={x} canWrite={canWrite} compact />
-            <p className="mt-2 text-sm">匯款日期：{x.remittanceDate || "—"}</p>
-            <p className="text-sm text-muted">回報時間：{x.paymentReportedAt ? fmtTaipeiMd(x.paymentReportedAt) : "—"}</p>
+            <p className="mt-2 text-sm">匯款日期：{fmtTaipeiYmd(x.remittanceDate)}</p>
+            <p className="text-sm text-muted">回報時間：{x.paymentReportedAt ? fmtTaipeiClock(String(x.paymentReportedAt)) : "—"}</p>
             {canWrite && <div className="mt-3"><ConfirmPaymentButton order={x} label="確認入帳" className="h-11 w-full" /></div>}
           </li>
         ))}
