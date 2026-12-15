@@ -23,21 +23,22 @@ export function paymentDueAt(sentAt: string): number {
 }
 
 /**
- * 剩餘時間最多顯示 24 小時。滿 1 小時進位成小時（5 小時 20 分 → 6 小時）；
- * 不到 1 小時改寫分鐘。電腦時鐘比伺服器慢時也不會出現「剩 25 小時」。
+ * 剩餘時間無條件捨去，而且最多顯示 24 小時。
+ * 5 小時 20 分 → 剩 5 小時；23 小時 59 分 → 剩 23 小時；不到 1 小時 → 剩 n 分鐘。
+ * 逾期同樣捨去。時鐘比伺服器慢時也不會出現「剩 25 小時」。
  */
 export function deadlineView(sentAt: string, now: number): DeadlineView {
   const dueAt = paymentDueAt(sentAt);
   const diff = dueAt - now;
   if (diff > 0) {
     const capped = Math.min(diff, DAY);
-    const text = capped < HOUR ? `剩 ${Math.max(1, Math.floor(capped / MIN))} 分鐘` : `剩 ${Math.min(24, Math.ceil(capped / HOUR))} 小時`;
+    const text = capped >= HOUR ? `剩 ${Math.floor(capped / HOUR)} 小時` : `剩 ${Math.floor(capped / MIN)} 分鐘`;
     return { text, tone: diff <= 6 * HOUR ? "warning" : "neutral", overdue: false, dueAt };
   }
   const late = -diff;
   if (late >= DAY) return { text: `已逾期 ${Math.floor(late / DAY)} 天`, tone: "danger", overdue: true, dueAt };
-  if (late < HOUR) return { text: `已逾期 ${Math.max(1, Math.ceil(late / MIN))} 分鐘`, tone: "danger", overdue: true, dueAt };
-  return { text: `已逾期 ${Math.floor(late / HOUR)} 小時`, tone: "danger", overdue: true, dueAt };
+  if (late >= HOUR) return { text: `已逾期 ${Math.floor(late / HOUR)} 小時`, tone: "danger", overdue: true, dueAt };
+  return { text: `已逾期 ${Math.floor(late / MIN)} 分鐘`, tone: "danger", overdue: true, dueAt };
 }
 
 /** 匯款日期 12/14（一）。只吃 YYYY-MM-DD，用台北中午算星期，避免 UTC 午夜把日期往前推。 */
