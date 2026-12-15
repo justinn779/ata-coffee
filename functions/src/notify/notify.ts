@@ -5,6 +5,7 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { D, toDb } from "../../../src/lib/decimal";
 import { ORDER_CHANNEL } from "../../../src/lib/labels";
+import { deadlineView, fmtTaipeiMd } from "../../../src/lib/payment-deadline";
 import { addDaysYmd, todayTaipei } from "../../../src/lib/time";
 import { C, type Actor } from "../types";
 import { DEFAULT_SETTINGS } from "../domain/core";
@@ -199,6 +200,8 @@ export async function buildDailySummary(db: Firestore, now = new Date()): Promis
   ]);
   const open = orders.docs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, any>); // eslint-disable-line @typescript-eslint/no-explicit-any
   const unpaid = open.filter((o) => o.paymentStatus === "UNPAID");
+  const overdue = unpaid.filter((o) => o.paymentInfoSentAt && Date.parse(o.paymentInfoSentAt) + 24 * 60 * 60 * 1000 <= now.getTime());
+  const sentMissing = unpaid.filter((o) => !o.paymentInfoSentAt && o.orderedAt && Date.parse(o.orderedAt) + 24 * 60 * 60 * 1000 <= now.getTime());
   const pending = open.filter((o) => o.paymentStatus === "PENDING_CONFIRMATION");
   const ready = open.filter((o) => o.fulfillmentStatus === "READY_TO_SHIP");
   const low = await lowStockItems(db);
@@ -217,6 +220,13 @@ export async function buildDailySummary(db: Firestore, now = new Date()): Promis
     ...list(pending, (o) => `${o.orderNo} ${o.customerName} ${money(o.total)}`),
     `🧾 未付款：${unpaid.length} 筆`,
     ...list(unpaid, (o) => `${o.orderNo} ${o.customerName} ${money(o.total)}`),
+    `逾期未匯款：${overdue.length} 筆`,
+    ...list(
+      [...overdue].sort((a, b) => String(a.paymentInfoSentAt).localeCompare(String(b.paymentInfoSentAt))),
+      (o) => `${o.orderNo} ${o.customerName}（${deadlineView(String(o.paymentInfoSentAt), now.getTime()).text}）`,
+    ),
+    `建單超過 24 小時尚未記錄已傳收款資訊：${sentMissing.length} 筆`,
+    ...list(sentMissing, (o) => `${o.orderNo} ${o.customerName}（建單 ${fmtTaipeiMd(String(o.orderedAt))}）`),
     `🚚 可出貨：${ready.length} 筆`,
     ...list(ready, (o) => `${o.orderNo} ${o.customerName}`),
     `📦 待分裝：${pos.size} 張`,

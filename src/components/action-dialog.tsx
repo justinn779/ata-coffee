@@ -48,6 +48,7 @@ export function ActionDialog({
   successMessage = "完成",
   redirectTo,
   validate,
+  className,
 }: {
   label: ReactNode;
   title: string;
@@ -64,6 +65,7 @@ export function ActionDialog({
   redirectTo?: string;
   /** 送出前檢查。鍵是欄位名稱，值是欄位下方的錯誤。 */
   validate?: (values: Record<string, string>) => Record<string, string> | null;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
@@ -133,7 +135,7 @@ export function ActionDialog({
 
   return (
     <>
-      <button type="button" className={buttonClass(variant, size)} onClick={open}>
+      <button type="button" className={cn(buttonClass(variant, size), className)} onClick={open}>
         {label}
       </button>
       <dialog ref={ref} className="m-auto w-[calc(100%-2rem)] max-w-md max-h-[min(90dvh,40rem)] overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface p-0 text-fg backdrop:bg-black/40">
