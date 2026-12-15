@@ -83,8 +83,9 @@ export default function PrintOrders() {
   );
 }
 
-const th = "border-b-2 border-black px-2 py-1.5 text-left text-xs font-semibold";
+const th = "border-b-2 border-black px-2 py-1.5 text-left text-xs font-semibold whitespace-nowrap";
 const td = "border-b border-neutral-300 px-2 py-1.5 align-top";
+const tdNowrap = td + " whitespace-nowrap";
 const Box = () => <span className="inline-block h-4 w-4 border border-black" aria-hidden />;
 
 function Header({ title, sub }: { title: string; sub: string }) {
@@ -137,10 +138,10 @@ function PackingSlip({ order: o, items, allocs, showPrice, vname, grindable }: {
                 <td className={td}>
                   <Box />
                 </td>
-                <td className={td + " font-mono text-xs"}>{it.skuSnapshot}</td>
+                <td className={tdNowrap + " font-mono text-xs"}>{it.skuSnapshot}</td>
                 <td className={td}>
                   {it.nameSnapshot}
-                  {mark(String(it.variantId)) && <b className="text-sm">{mark(String(it.variantId))}</b>}
+                  {!it.isBundle && mark(String(it.variantId)) && <b className="text-sm">{mark(String(it.variantId))}</b>}
                   {it.isBundle && (
                     <div className="text-xs text-neutral-600">
                       套組內容：
@@ -150,8 +151,8 @@ function PackingSlip({ order: o, items, allocs, showPrice, vname, grindable }: {
                     </div>
                   )}
                 </td>
-                <td className={td + " font-mono text-xs"}>{lots.length ? lots.map((a) => <div key={a.id}>{a.lotCode}{lots.length > 1 || it.isBundle ? ` ×${D(a.quantity).toString()}` : ""}</div>) : "—"}</td>
-                <td className={td + " text-right text-base font-semibold"}>{it.quantity}</td>
+                <td className={tdNowrap + " font-mono text-xs"}>{lots.length ? lots.map((a) => <div key={a.id} className="whitespace-nowrap">{a.lotCode}{lots.length > 1 || it.isBundle ? ` ×${D(a.quantity).toString()}` : ""}</div>) : "—"}</td>
+                <td className={tdNowrap + " text-right text-base font-semibold"}>{it.quantity}</td>
                 {showPrice && <td className={td + " text-right"}>{fmtMoney(it.lineTotal)}</td>}
               </tr>
             );
@@ -240,18 +241,18 @@ function PickingList({ orders, items, allocs, vname, grindable }: { orders: Row[
               <td className={td}>
                 <Box />
               </td>
-              <td className={td + " font-mono text-xs"}>{r.sku}</td>
+              <td className={tdNowrap + " font-mono text-xs"}>{r.sku}</td>
               <td className={td}>
                 {r.name}
                 {(r.none > 0 || r.ground > 0) && (
                   <div className="mt-0.5">
-                    <div>不磨 {r.none} 包</div>
-                    <div>代磨 {r.ground} 包</div>
+                    {r.none > 0 && <div>不磨 {r.none} 包</div>}
+                    {r.ground > 0 && <div className="font-bold">代磨 {r.ground} 包</div>}
                   </div>
                 )}
               </td>
-              <td className={td + " font-mono text-xs"}>{r.lot}</td>
-              <td className={td + " text-right text-base font-semibold"}>{r.qty}</td>
+              <td className={tdNowrap + " font-mono text-xs"}>{r.lot}</td>
+              <td className={tdNowrap + " text-right text-base font-semibold"}>{r.qty}</td>
               <td className={td + " text-xs"}>{[...r.orders].map(([n, q]) => `${n}×${q}`).join("、")}</td>
             </tr>
           ))}

@@ -4,6 +4,7 @@ import { D, Decimal } from "@/lib/decimal";
 import { opAction } from "@/lib/api";
 import { useCol, type Row } from "@/lib/data";
 import { opts, PRODUCT_CATEGORY, PRODUCT_STATUS, STOCK_POLICY } from "@/lib/labels";
+import { GRINDABLE_HINT } from "@/lib/grind";
 import { formDefaults, useCoffeeOptions, useVariantOptions } from "@/lib/page";
 import { EntityForm } from "@/components/entity-form";
 
@@ -33,7 +34,7 @@ export function QuickProductForm() {
         { name: "name", label: "商品名稱", required: true, placeholder: "例：耶加雪菲 水洗", section: "a" },
         { name: "coffeeId", label: "用哪支咖啡豆", type: "select", options: [{ value: "", label: "（不是咖啡豆商品）" }, ...coffees], section: "a" },
         { name: "category", label: "分類", type: "select", required: true, options: opts(PRODUCT_CATEGORY), section: "a" },
-        { name: "grindable", label: "可代磨", type: "checkbox", section: "a", wide: true, hint: "咖啡豆、品飲組請勾選。濾掛與周邊不要勾。代磨使用固定研磨度，整列只選一次。" },
+        { name: "grindable", label: "可代磨", type: "checkbox", section: "a", wide: true, hint: GRINDABLE_HINT },
         {
           name: "sizes",
           label: "規格",
@@ -77,7 +78,7 @@ export function ProductForm({ initial }: { initial?: Row }) {
         { name: "description", label: "商品介紹", type: "textarea", section: "a", wide: true },
         { name: "status", label: "上架狀態", type: "select", required: true, options: opts(PRODUCT_STATUS), section: "b" },
         { name: "isLimited", label: "期間限定商品", type: "checkbox", section: "b" },
-        { name: "grindable", label: "可代磨", type: "checkbox", section: "b", wide: true, hint: "咖啡豆、品飲組請勾選。濾掛與周邊不要勾。代磨使用固定研磨度，整列只選一次。" },
+        { name: "grindable", label: "可代磨", type: "checkbox", section: "b", wide: true, hint: GRINDABLE_HINT },
         { name: "saleStartDate", label: "販售開始日期", type: "date", section: "b" },
         { name: "saleEndDate", label: "販售結束日期", type: "date", section: "b" },
       ]}

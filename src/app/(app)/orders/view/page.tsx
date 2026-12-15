@@ -36,7 +36,7 @@ export default function OrderDetail() {
   const costs = useCol("costEntries", [["orderId", id]]);
   const trace = useOp<Trace>(o.data ? "order.trace" : null, { orderId: id, v: `${o.data?.fulfillmentStatus}-${allocs.data.length}` });
   return (
-    <Guard loading={o.loading} error={o.error} missing={!o.data}>
+    <Guard loading={o.loading || items.loading} error={o.error ?? items.error} missing={!o.data}>
       {() => {
         const x = o.data!;
         const preShip = ["PENDING", "AWAITING_PACKAGING", "READY_TO_SHIP"].includes(x.fulfillmentStatus);
@@ -88,13 +88,12 @@ export default function OrderDetail() {
                       validate={(v) => {
                         const msg: Record<string, string> = {};
                         if (!v.pickupStoreName?.trim() && !v.pickupStoreNo?.trim()) msg.pickupStoreName = PICKUP_STORE_REQUIRED;
-                        if (v.shippingCost?.trim() && Number(v.shippingCost) < 0) msg.shippingCost = "實際物流成本不可小於 0";
+                        const cost = v.shippingCost?.trim() ?? "";
+                        if (!cost || Number.isNaN(Number(cost))) msg.shippingCost = "請填實際物流成本；沒有費用請填 0。";
+                        else if (Number(cost) < 0) msg.shippingCost = "實際物流成本不可小於 0";
                         return Object.keys(msg).length ? msg : null;
                       }}
-                      action={async (v) => {
-                        const typed = String(v.shippingCost ?? "").trim();
-                        return opAction("order.ship")({ ...v, shippingCost: typed || String(DEFAULT_ACTUAL_SHIPPING_COST) });
-                      }}
+                      action={opAction("order.ship")}
                     />
                   )}
                   {canWrite && x.fulfillmentStatus === "SHIPPED" && <ActionDialog label="標記完成" variant="outline" title="標記訂單完成？" payload={{ orderId: x.id }} action={opAction("order.complete")} />}
@@ -160,7 +159,25 @@ export default function OrderDetail() {
               <div className="grid min-w-0 gap-6 [&>*]:min-w-0 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
                   <CardHeader title="訂單明細" description="單價、商品名稱與成本均為快照，不隨日後價格變動" />
-                  <SimpleTable head={["品項編號", "商品", "研磨", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "履約方式"]} rows={items.data.map((it) => [it.skuSnapshot, <span key="n">{it.nameSnapshot}{grindMark(it.grind) && <b>{grindMark(it.grind)}</b>}</span>, it.grind === "GROUND" ? <Badge key="g" tone="info">代磨</Badge> : "—", it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} />
+                  <ul className="divide-y divide-border md:hidden">
+                    {items.data.map((it) => (
+                      <li key={it.id} className="px-5 py-3 text-sm">
+                        <p className="break-words">
+                          {it.nameSnapshot}
+                          {grindMark(it.grind) && <b>{grindMark(it.grind)}</b>}
+                        </p>
+                        <p className="mt-1 flex flex-wrap items-center gap-2 text-muted">
+                          <span>數量 {it.quantity}</span>
+                          {it.grind === "GROUND" ? <Badge tone="info">代磨</Badge> : <span>研磨 —</span>}
+                          <span>{fmtMoney(it.lineTotal)}</span>
+                        </p>
+                      </li>
+                    ))}
+                    {!items.data.length && <li className="px-5 py-6 text-sm text-muted">尚無資料</li>}
+                  </ul>
+                  <div className="hidden md:block">
+                    <SimpleTable head={["品項編號", "商品", "研磨", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "履約方式"]} rows={items.data.map((it) => [it.skuSnapshot, <span key="n" className="whitespace-normal">{it.nameSnapshot}{grindMark(it.grind) && <b>{grindMark(it.grind)}</b>}</span>, it.grind === "GROUND" ? <Badge key="g" tone="info">代磨</Badge> : "—", it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} wrap={[1]} />
+                  </div>
                   <CardBody className="border-t border-border">
                     <KV cols={4} items={[["商品小計", fmtMoney(x.subtotal)], ["單品折扣合計", fmtMoney(x.discountTotal)], ["折抵", fmtMoney(x.orderDiscount ?? 0)], [`稅額（${x.taxMode === "INCLUSIVE" ? "內含" : x.taxMode === "EXCLUSIVE" ? "外加" : "不計"} ${fmtNum(D(x.taxRate).mul(100), 1)}%）`, fmtMoney2(x.taxTotal)], ["運費", fmtMoney(x.shippingFee)], ["應付總額", <b key="t">{fmtMoney(x.total)}</b>], ["已退款", fmtMoney(x.refundedTotal)]]} />
                   </CardBody>

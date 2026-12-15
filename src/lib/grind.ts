@@ -6,6 +6,7 @@ export type Grind = "NONE" | "GROUND";
 export const GRIND_NOT_ALLOWED = "這個商品不能代磨";
 export const GRIND_INVALID = "研磨只能選擇不磨或代磨";
 export const GRIND_HINT = "代磨使用固定研磨度，適合一般手沖。";
+export const GRINDABLE_HINT = "咖啡豆、品飲組請勾選。濾掛與周邊不要勾。代磨使用固定研磨度，整列只選一次。套組裡的濾掛等不可研磨的組件不會被磨。";
 
 /**
  * 可代磨由商品的 grindable 決定（會抄到規格上），不看分類、也不看套組組件。

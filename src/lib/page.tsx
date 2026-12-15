@@ -81,11 +81,11 @@ export function useEquipmentOptions(type: string): Opt[] {
   return data.map((e) => ({ value: e.id, label: e.name }));
 }
 
-export function useVariantOptions(opts?: { includeBundles?: boolean; activeOnly?: boolean }): Opt[] {
+export function useVariantOptions(opts?: { includeBundles?: boolean; activeOnly?: boolean; nameFirst?: boolean }): Opt[] {
   const { data } = useCol("variants", [], "sku", false);
   return data
     .filter((v) => v.status !== "ARCHIVED" && v.productStatus !== "ARCHIVED" && (opts?.includeBundles !== false || !v.isBundle) && (!opts?.activeOnly || (v.status === "ACTIVE" && v.productStatus === "ACTIVE")))
-    .map((v) => ({ value: v.id, label: `${v.sku}｜${v.productName} ${v.name}（NT$${D(v.salePrice).toFixed(0)}）` }));
+    .map((v) => ({ value: v.id, label: opts?.nameFirst ? `${v.productName} ${v.name}（${v.sku}）` : `${v.sku}｜${v.productName} ${v.name}（NT$${D(v.salePrice).toFixed(0)}）` }));
 }
 
 export const toOpts = (rows: Row[], label: (r: Row) => string): Opt[] => rows.map((r) => ({ value: r.id, label: label(r) }));

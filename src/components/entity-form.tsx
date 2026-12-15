@@ -30,6 +30,8 @@ export interface FieldDef {
   unit?: string;
   section?: string;
   wide?: boolean;
+  /** 在兩欄版面佔滿一整列，手機上商品下拉才不會被切掉。 */
+  full?: boolean;
   /** type=array 時的子欄位 */
   itemFields?: FieldDef[];
   addLabel?: string;
@@ -502,7 +504,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
           {(f.options ?? []).map((o) => (
             <label key={o.value} className="relative min-h-11 flex-1 cursor-pointer border-r border-border last:border-r-0">
               <input type="radio" value={o.value} className="peer sr-only" disabled={disabled} {...register(f.name)} />
-              <span className="flex h-11 items-center justify-center px-3 text-sm peer-checked:bg-primary peer-checked:font-bold peer-checked:text-primary-fg peer-checked:before:mr-1 peer-checked:before:content-['✓'] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-2px]">
+              <span className="flex h-11 items-center justify-center px-3 text-sm peer-checked:bg-primary peer-checked:font-bold peer-checked:text-primary-fg peer-checked:before:mr-1 peer-checked:before:content-['✓'] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#34271f]">
                 {o.label}
               </span>
             </label>
@@ -534,7 +536,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
       );
   }
   return (
-    <div className={cn("min-w-0", f.wide && "sm:col-span-2 lg:col-span-3", hidden && "hidden")} hidden={hidden}>
+    <div className={cn("min-w-0", (f.full || f.wide) && "col-span-2", f.wide && "lg:col-span-3", hidden && "hidden")} hidden={hidden}>
       <label htmlFor={id} className="mb-1 block text-xs font-medium text-muted">
         {f.label}
         {f.required && <span className="text-danger"> *</span>}
