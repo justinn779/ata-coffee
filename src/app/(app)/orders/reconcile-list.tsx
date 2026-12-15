@@ -68,8 +68,8 @@ function Last5({ order, canWrite, compact }: { order: Row; canWrite: boolean; co
       {canWrite && (
         <ActionDialog
           label="補登後五碼"
-          size="sm"
           variant="outline"
+          className="h-11"
           title="補登匯款後五碼"
           description="只補登錄，不會確認入帳，也不會寄出訊息。"
           payload={{ orderId: order.id }}

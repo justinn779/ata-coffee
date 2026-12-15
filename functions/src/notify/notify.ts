@@ -220,13 +220,18 @@ export async function buildDailySummary(db: Firestore, now = new Date()): Promis
     ...list(pending, (o) => `${o.orderNo} ${o.customerName} ${money(o.total)}`),
     `🧾 未付款：${unpaid.length} 筆`,
     ...list(unpaid, (o) => `${o.orderNo} ${o.customerName} ${money(o.total)}`),
-    `逾期未匯款：${overdue.length} 筆`,
-    ...list(
-      [...overdue].sort((a, b) => String(a.paymentInfoSentAt).localeCompare(String(b.paymentInfoSentAt))),
-      (o) => `${o.orderNo} ${o.customerName}（${deadlineView(String(o.paymentInfoSentAt), now.getTime()).text}）`,
-    ),
-    `建單超過 24 小時尚未記錄已傳收款資訊：${sentMissing.length} 筆`,
-    ...list(sentMissing, (o) => `${o.orderNo} ${o.customerName}（建單 ${fmtTaipeiMd(String(o.orderedAt))}）`),
+    ...(overdue.length
+      ? [
+          `逾期未匯款：${overdue.length} 筆`,
+          ...list(
+            [...overdue].sort((a, b) => String(a.paymentInfoSentAt).localeCompare(String(b.paymentInfoSentAt))),
+            (o) => `${o.orderNo} ${o.customerName}（${deadlineView(String(o.paymentInfoSentAt), now.getTime()).text}）`,
+          ),
+        ]
+      : []),
+    ...(sentMissing.length
+      ? [`建單超過 24 小時尚未記錄已傳收款資訊：${sentMissing.length} 筆`, ...list(sentMissing, (o) => `${o.orderNo} ${o.customerName}（建單 ${fmtTaipeiMd(String(o.orderedAt))}）`)]
+      : []),
     `🚚 可出貨：${ready.length} 筆`,
     ...list(ready, (o) => `${o.orderNo} ${o.customerName}`),
     `📦 待分裝：${pos.size} 張`,

@@ -53,7 +53,7 @@ describe("已傳收款資訊", () => {
     await op("order.markPending", { orderId: created.id, remittanceLast5: "00999" });
     expect(String((await orderDoc(created.id)).paymentReportedAt)).toBe(reported);
     expect((await orderDoc(created.id)).remittanceLast5).toBe("00999");
-    await expect(op("order.confirmPayment", { orderId: created.id, amount: "1" })).rejects.toMatchObject({ code: "CONFIRM" });
+    await expect(op("order.confirmPayment", { orderId: created.id, amount: "1" })).rejects.toThrow(/實收金額 1 與應付/);
   });
 });
 
@@ -74,5 +74,14 @@ describe("每日彙整的收款兩段", () => {
     expect(text).toContain("建單超過 24 小時尚未記錄已傳收款資訊：1 筆");
     expect(text).toContain("還沒按（建單 12/10）");
     expect(text).not.toContain("逾期顧客（建單");
+  });
+
+  it("沒有逾期、也沒有超過 24 小時還沒按的單時，不列出空的段落", async () => {
+    const f = await baseFixture();
+    await op("order.create", { customerName: "剛建的", items: [{ variantId: f.v100.id, quantity: "1" }], force: true });
+    const msg = await buildDailySummary(db, new Date());
+    const text = msg.lines.join("\n");
+    expect(text).not.toContain("逾期未匯款");
+    expect(text).not.toContain("尚未記錄已傳收款資訊");
   });
 });

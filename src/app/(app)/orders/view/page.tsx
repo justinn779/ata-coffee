@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
 import { fmtDate, fmtDateTime, fmtDbDate, nowTaipeiLocal, toTaipeiLocalInput, todayTaipei } from "@/lib/time";
-import { deadlineView, fmtTaipeiClock, fmtTaipeiMd } from "@/lib/payment-deadline";
+import { deadlineView, fmtTaipeiClock, fmtTaipeiMd, paymentDueAt } from "@/lib/payment-deadline";
 import { useNow } from "@/lib/use-now";
 import { ConfirmPaymentButton } from "../confirm-payment";
 import { COST_CATEGORY, FULFILL, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
@@ -295,7 +295,22 @@ function PaymentBanner({ order, canWrite, now }: { order: Row; canWrite: boolean
         <div className="min-w-0 flex-1">
           <Notice>還沒記錄傳送收款資訊。私訊收款資訊給顧客後，請按「已傳收款資訊」，24 小時從這裡開始算。</Notice>
         </div>
-        {canWrite && <ActionDialog label="已傳收款資訊" className="h-11 w-full sm:w-auto" title="記錄已傳收款資訊？" description="只記錄時間，不會寄出任何訊息。匯款期限從現在起算 24 小時。" payload={{ orderId: order.id }} action={opAction("order.markPaymentInfoSent")} />}
+        {canWrite && (
+          <ActionDialog
+            label="已傳收款資訊"
+            className="h-11 w-full sm:w-auto"
+            title="記錄已傳收款資訊？"
+            description="只記錄時間，不會寄出任何訊息。匯款期限從現在起算 24 小時。"
+            payload={{ orderId: order.id }}
+            action={async () => {
+              const r = await callOp<{ paymentInfoSentAt?: string; already?: boolean }>("order.markPaymentInfoSent", { orderId: order.id });
+              if (!r.ok || !r.data?.paymentInfoSentAt) return r;
+              const at = fmtTaipeiClock(r.data.paymentInfoSentAt);
+              const due = fmtTaipeiClock(paymentDueAt(String(r.data.paymentInfoSentAt)));
+              return { ...r, message: `已記錄：${at} 已傳收款資訊，匯款期限 ${due}` };
+            }}
+          />
+        )}
       </div>
     );
   }
