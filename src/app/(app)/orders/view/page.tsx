@@ -5,7 +5,8 @@ import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
 import { fmtDate, fmtDateTime, fmtDbDate, todayTaipei } from "@/lib/time";
 import { COST_CATEGORY, FULFILL, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
 import { instagramDisplay, instagramKey } from "@/lib/instagram";
-import { DELIVERY_METHOD, legacyShipmentText, pickupStoreLabel, shipDateShift } from "@/lib/shipping";
+import { grindMark } from "@/lib/grind";
+import { DEFAULT_ACTUAL_SHIPPING_COST, DELIVERY_METHOD, PICKUP_STORE_REQUIRED, SHIPPING_COST_HINT, legacyShipmentText, pickupStoreLabel, shipDateShift } from "@/lib/shipping";
 import { ReplyBox } from "./reply-box";
 import { callOp, opAction } from "@/lib/api";
 import { useCol, useDocument, useOp, type Row } from "@/lib/data";
@@ -66,32 +67,25 @@ export default function OrderDetail() {
                   {canWrite && preShip && (
                     <ActionDialog
                       label="標記出貨"
-                      title="出貨"
+                      title="標記出貨"
+                      confirmLabel="確認出貨"
                       description={x.fulfillmentStatus !== "READY_TO_SHIP" ? "⚠ 還有商品沒備妥，出貨時只會扣已保留的部分，送出前會再提醒一次。" : x.paymentStatus !== "PAID" ? "⚠ 訂單尚未確認付款，送出前會再提醒一次。" : "將扣除已保留的成品庫存（出貨扣帳）。"}
                       payload={{ orderId: x.id }}
                       notice={
                         <>
-                          <p>配送方式：{DELIVERY_METHOD}</p>
-                          {pickupStoreLabel(x.pickupStoreName, x.pickupStoreNo) ? (
-                            <p>取貨門市：{pickupStoreLabel(x.pickupStoreName, x.pickupStoreNo)}</p>
-                          ) : (
-                            <Notice tone="warning">尚未填取貨門市，請先向顧客確認</Notice>
-                          )}
+                          <p>出貨方式：{DELIVERY_METHOD}</p>
                           {(String(x.shippingMethod ?? "").includes("宅配") || (legacyShipmentText({ shippingMethod: x.shippingMethod, shipment: x.shipment }) ?? "").includes("宅配")) && <Notice tone="warning">這筆訂單原本是宅配，系統現在只能以 7-11 交貨便出貨</Notice>}
                         </>
                       }
                       fields={[
-                        ...(pickupStoreLabel(x.pickupStoreName, x.pickupStoreNo)
-                          ? []
-                          : [
-                              { name: "pickupStoreName", label: "取貨門市名稱" },
-                              { name: "pickupStoreNo", label: "取貨門市店號（選填）" },
-                            ]),
-                        { name: "shippedOn", label: "實際出貨日", type: "date" as const, defaultValue: todayTaipei(), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
                         { name: "trackingNo", label: "7-11 交貨便編號", required: true, requiredMessage: "請填寫 7-11 交貨便編號", normalize: "upper" as const },
-                        { name: "shippingCost", label: "成本", type: "number" as const },
-                        { name: "note", label: "備註", type: "textarea" as const },
+                        { name: "pickupStoreName", label: "取貨門市名稱", defaultValue: x.pickupStoreName ?? "" },
+                        { name: "pickupStoreNo", label: "取貨門市店號", defaultValue: x.pickupStoreNo ?? "", hint: "門市名稱或店號擇一必填" },
+                        { name: "shippedOn", label: "實際出貨日", type: "date" as const, defaultValue: todayTaipei(), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
+                        { name: "shippingCost", label: "實際物流成本（7-11 交貨便）", type: "number" as const, defaultValue: String(DEFAULT_ACTUAL_SHIPPING_COST), hint: SHIPPING_COST_HINT },
+                        { name: "note", label: "出貨備註", type: "textarea" as const },
                       ]}
+                      validate={(v) => (!v.pickupStoreName?.trim() && !v.pickupStoreNo?.trim() ? { pickupStoreName: PICKUP_STORE_REQUIRED } : null)}
                       action={opAction("order.ship")}
                     />
                   )}
@@ -158,7 +152,7 @@ export default function OrderDetail() {
               <div className="grid min-w-0 gap-6 [&>*]:min-w-0 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
                   <CardHeader title="訂單明細" description="單價、商品名稱與成本均為快照，不隨日後價格變動" />
-                  <SimpleTable head={["品項編號", "商品", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "履約方式"]} rows={items.data.map((it) => [it.skuSnapshot, it.nameSnapshot, it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} />
+                  <SimpleTable head={["品項編號", "商品", "研磨", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "履約方式"]} rows={items.data.map((it) => [it.skuSnapshot, <span key="n">{it.nameSnapshot}{grindMark(it.grind) && <b>{grindMark(it.grind)}</b>}</span>, it.grind === "GROUND" ? <Badge key="g" tone="info">代磨</Badge> : "—", it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} />
                   <CardBody className="border-t border-border">
                     <KV cols={4} items={[["商品小計", fmtMoney(x.subtotal)], ["單品折扣合計", fmtMoney(x.discountTotal)], ["折抵", fmtMoney(x.orderDiscount ?? 0)], [`稅額（${x.taxMode === "INCLUSIVE" ? "內含" : x.taxMode === "EXCLUSIVE" ? "外加" : "不計"} ${fmtNum(D(x.taxRate).mul(100), 1)}%）`, fmtMoney2(x.taxTotal)], ["運費", fmtMoney(x.shippingFee)], ["應付總額", <b key="t">{fmtMoney(x.total)}</b>], ["已退款", fmtMoney(x.refundedTotal)]]} />
                   </CardBody>
@@ -262,6 +256,41 @@ export default function OrderDetail() {
   );
 }
 
+function CopyTrackingButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="inline-flex flex-col items-start">
+      <button
+        type="button"
+        className="h-11 rounded-lg border border-border-strong bg-surface px-3 text-sm font-medium text-fg hover:bg-surface-2"
+        onClick={async () => {
+          const text = value.trim();
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            ta.remove();
+          }
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 2000);
+        }}
+      >
+        複製編號
+      </button>
+      {copied && (
+        <span role="status" aria-live="polite" className="mt-1 text-xs text-fg">
+          已複製
+        </span>
+      )}
+    </span>
+  );
+}
+
 function ShipInfo({ order, canWrite }: { order: Row; canWrite: boolean }) {
   const shipped = ["SHIPPED", "COMPLETED"].includes(String(order.fulfillmentStatus));
   const pickup = pickupStoreLabel(order.pickupStoreName, order.pickupStoreNo);
@@ -276,13 +305,22 @@ function ShipInfo({ order, canWrite }: { order: Row; canWrite: boolean }) {
       <CardBody className="grid min-w-0 gap-3 text-sm [&>*]:min-w-0">
         <p>配送方式：{DELIVERY_METHOD}</p>
         {legacy && <p className="text-xs text-muted">原紀錄：{legacy}</p>}
-        <p>取貨門市：{pickup ?? "未設定"}</p>
+        <p>
+          取貨門市：{pickup ?? <span className="font-medium text-warning">未填</span>}
+        </p>
         <p>
           預計出貨日：{order.expectedShipOn || "未設定"}
           {shipped && <Badge className="ml-2">已出貨</Badge>}
         </p>
         <p>實際出貨日：{actual || "—"}</p>
-        {order.shipment?.trackingNo && <p>7-11 交貨便編號：{order.shipment.trackingNo}</p>}
+        {order.shipment?.trackingNo && (
+          <p className="flex flex-wrap items-center gap-2">
+            <span>
+              7-11 交貨便編號：<span className="font-mono">{order.shipment.trackingNo}</span>
+            </span>
+            <CopyTrackingButton value={String(order.shipment.trackingNo)} />
+          </p>
+        )}
         {shift && <p className="text-xs text-muted">{shift}</p>}
         {canWrite && !shipped && order.fulfillmentStatus !== "CANCELLED" && (
           <form

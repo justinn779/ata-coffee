@@ -1,0 +1,28 @@
+import { DomainError } from "./errors";
+
+/** 訂單明細的研磨。NONE＝不磨，GROUND＝代磨。研磨度固定，不另選粗細。 */
+export type Grind = "NONE" | "GROUND";
+
+export const GRIND_NOT_ALLOWED = "這個商品不能代磨";
+export const GRIND_INVALID = "研磨只能選擇不磨或代磨";
+export const GRIND_HINT = "代磨使用固定研磨度，適合一般手沖。";
+
+/**
+ * 可代磨由商品的 grindable 決定（會抄到規格上），不看分類、也不看套組組件。
+ * 不可代磨：沒帶或 NONE 存 null；其他值拒絕。可代磨：沒帶視為 NONE。
+ */
+export function resolveGrind(grindable: boolean, raw: unknown): Grind | null {
+  const v = raw == null || raw === "" ? undefined : String(raw);
+  if (!grindable) {
+    if (v == null || v === "NONE") return null;
+    throw new DomainError(GRIND_NOT_ALLOWED);
+  }
+  if (v == null || v === "NONE") return "NONE";
+  if (v === "GROUND") return "GROUND";
+  throw new DomainError(GRIND_INVALID);
+}
+
+/** 品名後面的代磨標記。不磨與舊資料（沒有欄位）都不加。 */
+export function grindMark(grind: unknown): string {
+  return grind === "GROUND" ? "（代磨）" : "";
+}

@@ -91,8 +91,10 @@ describe("出貨日期與 7-11", () => {
     expect((await orderDoc(b.id)).pickupStoreName).toBe("新門市");
     await op("order.ship", { orderId: b.id, trackingNo: "past1", shippedOn: "2020-06-01", force: true });
     expect(((await orderDoc(b.id)).shipment as { shippedOn: string }).shippedOn).toBe("2020-06-01");
+    expect((await orderDoc(b.id)).pickupStoreName).toBe("新門市");
 
     const c = await op<{ id: string }>("order.create", { customerName: "出貨丙", items: item(f.v100.id), force: true });
+    await expect(op("order.ship", { orderId: c.id, trackingNo: "nostore", force: true })).rejects.toThrow(/請填寫取貨門市/);
     await op("order.ship", { orderId: c.id, trackingNo: "keep1", pickupStoreName: "市府門市", pickupStoreNo: "948", force: true });
     expect((await orderDoc(c.id)).pickupStoreName).toBe("市府門市");
     expect((await orderDoc(c.id)).pickupStoreNo).toBe("948");

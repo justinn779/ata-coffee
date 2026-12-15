@@ -79,7 +79,7 @@ export async function saveVariant(tx: Tx, input: Data & { id?: string | null; pr
     const mm = await tx.must(C.materials, m.materialId, "包材");
     mats.push({ materialId: mm.id, materialName: mm.name, quantityPerUnit: toDb(m.quantityPerUnit, 3) });
   }
-  const v = await upsert(tx, C.variants, id, { ...data, productId, productName: product.name, productStatus: product.status, coffeeId: product.coffeeId ?? null, category: product.category, brandSeriesId: product.brandSeriesId ?? null, isLimited: !!product.isLimited, materials: mats, bundleComponents }, actor, { unique: "sku", label: "品項編號" });
+  const v = await upsert(tx, C.variants, id, { ...data, productId, productName: product.name, productStatus: product.status, coffeeId: product.coffeeId ?? null, category: product.category, brandSeriesId: product.brandSeriesId ?? null, isLimited: !!product.isLimited, grindable: !!product.grindable, materials: mats, bundleComponents }, actor, { unique: "sku", label: "品項編號" });
   if (!data.isBundle && data.stockPolicy !== "NOT_TRACKED") await ensureVariantItem(tx, v.id);
   return v;
 }
@@ -96,7 +96,7 @@ export async function saveProduct(tx: Tx, input: Data & { id?: string | null }, 
     }
   }
   const p = await upsert(tx, C.products, id, data, actor, { unique: "code", label: "商品" });
-  for (const v of variants) await tx.update(C.variants, v.id, { productName: p.name, productStatus: p.status, coffeeId: p.coffeeId ?? null, category: p.category, brandSeriesId: p.brandSeriesId ?? null, isLimited: !!p.isLimited });
+  for (const v of variants) await tx.update(C.variants, v.id, { productName: p.name, productStatus: p.status, coffeeId: p.coffeeId ?? null, category: p.category, brandSeriesId: p.brandSeriesId ?? null, isLimited: !!p.isLimited, grindable: !!p.grindable });
   return p;
 }
 

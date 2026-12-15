@@ -95,11 +95,11 @@ async function main() {
   const ser2 = await op("series.save", { code: "ATA 002", name: "午後", story: "示範故事：午後的溫暖甜感。", flavorNotes: "焦糖、可可、紅蘋果", character: "NONE", launchDate: ymd(60) });
   const ser3 = await op("series.save", { code: "ATI-SP", name: "Ati 特別版", character: "ATI", isLimited: true, story: "示範：Ati 角色限定款（角色圖像待上傳官方素材）", launchDate: ymd(20) });
 
-  const pYrg = await op("product.save", { code: "ATA001-YRG", name: "ATA 001 晨光｜耶加雪菲", category: "COFFEE_BEAN", coffeeId: coffees[0].id, brandSeriesId: ser1.id, status: "ACTIVE", flavorNotes: "茉莉花、檸檬、紅茶", description: "示範商品" });
-  const pCol = await op("product.save", { code: "ATA002-COL", name: "ATA 002 午後｜哥倫比亞", category: "COFFEE_BEAN", coffeeId: coffees[2].id, brandSeriesId: ser2.id, status: "ACTIVE", flavorNotes: "焦糖、紅蘋果、可可", description: "示範商品" });
+  const pYrg = await op("product.save", { code: "ATA001-YRG", name: "ATA 001 晨光｜耶加雪菲", category: "COFFEE_BEAN", coffeeId: coffees[0].id, brandSeriesId: ser1.id, status: "ACTIVE", grindable: true, flavorNotes: "茉莉花、檸檬、紅茶", description: "示範商品" });
+  const pCol = await op("product.save", { code: "ATA002-COL", name: "ATA 002 午後｜哥倫比亞", category: "COFFEE_BEAN", coffeeId: coffees[2].id, brandSeriesId: ser2.id, status: "ACTIVE", grindable: true, flavorNotes: "焦糖、紅蘋果、可可", description: "示範商品" });
   const pDrip = await op("product.save", { code: "DRIP-YRG", name: "晨光濾掛｜耶加雪菲", category: "DRIP_BAG", coffeeId: coffees[0].id, brandSeriesId: ser1.id, status: "ACTIVE", description: "示範商品" });
   const pSet = await op("product.save", { code: "DRIP-SET5", name: "晨光濾掛 5 入組", category: "DRIP_BAG_SET", brandSeriesId: ser1.id, status: "ACTIVE", description: "示範商品" });
-  const pGift = await op("product.save", { code: "GIFT-ATI", name: "Ati 特別版禮盒", category: "GIFT_BOX", brandSeriesId: ser3.id, status: "ACTIVE", isLimited: true, description: "示範商品" });
+  const pGift = await op("product.save", { code: "GIFT-ATI", name: "聖誕品飲組", category: "GIFT_BOX", brandSeriesId: ser3.id, status: "ACTIVE", isLimited: true, grindable: true, description: "示範：整組只選一次代磨" });
   const b100 = [{ materialId: mats["BAG-100"], quantityPerUnit: "1" }, { materialId: mats["LBL-STD"], quantityPerUnit: "1" }];
   const b200 = [{ materialId: mats["BAG-200"], quantityPerUnit: "1" }, { materialId: mats["LBL-STD"], quantityPerUnit: "1" }];
   const bDrip = [{ materialId: mats["DRIP-FLT"], quantityPerUnit: "1" }, { materialId: mats["DRIP-ENV"], quantityPerUnit: "1" }];
@@ -108,7 +108,7 @@ async function main() {
   const col100 = await op("variant.save", { productId: pCol.id, sku: "ATA002-COL-100", name: "100g 咖啡豆", listPrice: "400", salePrice: "380", standardCost: "100", fillWeightG: "100", stockPolicy: "STOCK_ONLY", status: "ACTIVE", materials: b100 });
   const drip1 = await op("variant.save", { productId: pDrip.id, sku: "DRIP-YRG-1", name: "單包濾掛 11g", listPrice: "45", salePrice: "40", standardCost: "15", fillWeightG: "11", stockPolicy: "STOCK_ONLY", status: "ACTIVE", materials: bDrip });
   const set5 = await op("variant.save", { productId: pSet.id, sku: "DRIP-SET-5", name: "濾掛 5 入", listPrice: "220", salePrice: "190", isBundle: true, stockPolicy: "STOCK_ONLY", status: "ACTIVE", components: [{ componentVariantId: drip1.id, quantity: "5" }] });
-  await op("variant.save", { productId: pGift.id, sku: "GIFT-ATI-01", name: "禮盒（100g + 濾掛 3 入）", listPrice: "680", salePrice: "640", isBundle: true, stockPolicy: "STOCK_ONLY", status: "ACTIVE", components: [{ componentVariantId: yrg100.id, quantity: "1" }, { componentVariantId: drip1.id, quantity: "3" }] });
+  const gift = await op("variant.save", { productId: pGift.id, sku: "GIFT-ATI-01", name: "禮盒（100g + 濾掛 3 入）", listPrice: "680", salePrice: "640", isBundle: true, stockPolicy: "STOCK_ONLY", status: "ACTIVE", components: [{ componentVariantId: yrg100.id, quantity: "1" }, { componentVariantId: drip1.id, quantity: "3" }] });
 
   // 烘焙＋示範曲線＋杯測＋手沖
   const plan = [
@@ -172,11 +172,11 @@ async function main() {
   const mk = (ci: number, items: Array<{ variantId: string; quantity: string }>, fee = "60") => op("order.create", { customerId: cs[ci].id, shippingMethod: "宅配", shippingFee: fee, items });
   const o1 = await mk(0, [{ variantId: yrg100.id, quantity: "2" }]);
   await op("order.confirmPayment", { orderId: o1.id, reference: "末五碼 00001（示範）" });
-  await op("order.ship", { orderId: o1.id, carrier: "示範物流", trackingNo: "DEMO0001", shippingCost: "90" });
+  await op("order.ship", { orderId: o1.id, carrier: "示範物流", trackingNo: "DEMO0001", shippingCost: "90", pickupStoreName: "信義門市", pickupStoreNo: "123456" });
   await op("order.complete", { orderId: o1.id });
   const o2 = await mk(2, [{ variantId: col100.id, quantity: "3" }, { variantId: set5.id, quantity: "1" }], "0");
   await op("order.confirmPayment", { orderId: o2.id, reference: "末五碼 00002（示範）" });
-  await op("order.ship", { orderId: o2.id, carrier: "示範物流", trackingNo: "DEMO0002", shippingCost: "120" });
+  await op("order.ship", { orderId: o2.id, carrier: "示範物流", trackingNo: "DEMO0002", shippingCost: "120", pickupStoreName: "市府門市", pickupStoreNo: "9487" });
   const a2 = (await db.collection(C.allocations).where("orderId", "==", o2.id).get()).docs.find((d) => d.data().sku === "ATA002-COL-100")!;
   await op("order.return", { orderId: o2.id, reason: "包裝受損（示範）", items: [{ allocationId: a2.id, quantity: "1" }] });
   await op("order.addCost", { orderId: o2.id, category: "PAYMENT_FEE", amount: "15", isEstimate: "false", calcNote: "示範：匯款手續費" });
@@ -184,7 +184,17 @@ async function main() {
   await op("order.confirmPayment", { orderId: o3.id, reference: "末五碼 00003（示範）" });
   const o4 = await mk(0, [{ variantId: yrg200.id, quantity: "1" }]);
   await op("order.markPending", { orderId: o4.id, reference: "顧客回報已匯款（示範）", remittanceLast5: "00000", remittanceDate: ymd(1) });
-  await op("order.create", { customerId: cs[0].id, channel: "INSTAGRAM", instagram: "@demo.customer", shippingMethod: "宅配", shippingFee: "60", items: [{ variantId: yrg100.id, quantity: "1" }] });
+  await op("order.create", { customerId: cs[0].id, channel: "INSTAGRAM", instagram: "@demo.customer", shippingMethod: "宅配", shippingFee: "60", items: [{ variantId: yrg100.id, quantity: "1", grind: "NONE" }] });
+  await op("order.create", {
+    customerName: "品飲組示範",
+    note: "生日禮物，請不要放價格單",
+    pickupStoreName: "忠孝門市",
+    items: [
+      { variantId: yrg100.id, quantity: "1", grind: "NONE" },
+      { variantId: yrg100.id, quantity: "1", grind: "GROUND" },
+      { variantId: gift.id, quantity: "1", grind: "GROUND" },
+    ],
+  });
   for (const tpl of SAMPLE_REPLY_TEMPLATES) await op("replyTemplate.save", tpl);
   await mk(1, [{ variantId: col100.id, quantity: "1" }]);
   await op("cost.addPeriod", { amount: "1200", occurredOn: ymd(5), isEstimate: "false", calcNote: "示範：網站與軟體訂閱" });

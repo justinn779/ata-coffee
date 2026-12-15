@@ -47,6 +47,7 @@ export function ActionDialog({
   action,
   successMessage = "完成",
   redirectTo,
+  validate,
 }: {
   label: ReactNode;
   title: string;
@@ -61,11 +62,14 @@ export function ActionDialog({
   action: (input: Record<string, unknown>) => Promise<ActionResult<unknown>>;
   successMessage?: string;
   redirectTo?: string;
+  /** 送出前檢查。鍵是欄位名稱，值是欄位下方的錯誤。 */
+  validate?: (values: Record<string, string>) => Record<string, string> | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [fieldMsg, setFieldMsg] = useState<Record<string, string>>({});
   const [live, setLive] = useState<Record<string, string>>({});
 
   const open = () => {
@@ -77,6 +81,7 @@ export function ActionDialog({
     }
     setLive(init);
     setError(null);
+    setFieldMsg({});
     ref.current?.showModal();
   };
 
@@ -91,6 +96,7 @@ export function ActionDialog({
 
   const submit = () => {
     setError(null);
+    const nextMsg: Record<string, string> = {};
     const values: Record<string, unknown> = { ...payload };
     for (const f of fields) {
       if (!visible(f)) {
@@ -100,20 +106,22 @@ export function ActionDialog({
       let text = live[f.name] ?? "";
       if (f.type === "digits") text = digitsFieldValue(text, f.maxLength);
       if (f.normalize === "upper") text = text.trim().toUpperCase();
-      if (f.required && !text.trim()) {
-        setError(f.requiredMessage ?? `請填寫${f.label}`);
-        return;
-      }
-      if (f.type === "date" && f.max && text && text > f.max) {
-        setError(f.maxError ?? `${f.label}不可晚於今天`);
-        return;
-      }
+      if (f.required && !text.trim()) nextMsg[f.name] = f.requiredMessage ?? `請填寫${f.label}`;
+      if (f.type === "date" && f.max && text && text > f.max) nextMsg[f.name] = f.maxError ?? `${f.label}不可晚於今天`;
       values[f.name] = text;
     }
+    const extra = validate?.(live);
+    if (extra) for (const [k, msg] of Object.entries(extra)) nextMsg[k] = msg;
+    if (Object.keys(nextMsg).length) {
+      setFieldMsg(nextMsg);
+      return;
+    }
+    setFieldMsg({});
     start(async () => {
       const res = await action(values);
       if (!res.ok) {
-        setError(res.error + (res.fieldErrors ? "\n" + Object.values(res.fieldErrors).join("\n") : ""));
+        setFieldMsg(res.fieldErrors ?? {});
+        setError(res.error);
         return;
       }
       ref.current?.close();
@@ -128,15 +136,16 @@ export function ActionDialog({
       <button type="button" className={buttonClass(variant, size)} onClick={open}>
         {label}
       </button>
-      <dialog ref={ref} className="m-auto w-[calc(100%-2rem)] max-w-md max-h-[min(90dvh,40rem)] overflow-y-auto overscroll-contain rounded-[var(--radius-card)] border border-border bg-surface p-0 text-fg backdrop:bg-black/40">
+      <dialog ref={ref} className="m-auto w-[calc(100%-2rem)] max-w-md max-h-[min(90dvh,40rem)] overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface p-0 text-fg backdrop:bg-black/40">
         <form
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
             submit();
           }}
-          className="p-5"
+          className="flex max-h-[min(90dvh,40rem)] flex-col"
         >
+          <div className="overflow-y-auto overscroll-contain p-5">
           <h2 className="text-base font-semibold">{title}</h2>
           {description && <div className="mt-1 text-sm text-muted">{description}</div>}
           {notice && <div className="mt-3 space-y-2 text-sm">{notice}</div>}
@@ -177,7 +186,7 @@ export function ActionDialog({
                       className="h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm disabled:bg-surface-2 disabled:text-muted"
                     />
                   )}
-                  {dateLate ? <span className="mt-1 block text-xs text-danger">{dateMsg}</span> : f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
+                  {fieldMsg[f.name] ? <FieldAlert>{fieldMsg[f.name]}</FieldAlert> : dateLate ? <FieldAlert>{dateMsg}</FieldAlert> : f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
                   {f.warnWhen && (live[f.warnWhen.field] ?? "") === f.warnWhen.equals && <span className="mt-2 block rounded-lg bg-caution-soft px-3 py-2 text-sm text-caution">{f.warnWhen.text}</span>}
                 </label>
               );
@@ -188,16 +197,30 @@ export function ActionDialog({
               {error}
             </p>
           )}
-          <div className="mt-5 flex justify-end gap-2">
+          </div>
+          <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
             <Button type="button" variant="ghost" onClick={() => ref.current?.close()}>
               取消
             </Button>
-            <Button type="submit" variant={variant === "danger" ? "danger" : "primary"} disabled={pending} className={cn(pending && "cursor-wait")}>
+            <Button type="submit" variant={variant === "danger" ? "danger" : "primary"} disabled={pending} className={cn("h-11", pending && "cursor-wait")}>
               {pending ? "處理中…" : confirmLabel}
             </Button>
           </div>
         </form>
       </dialog>
     </>
+  );
+}
+
+function FieldAlert({ children }: { children: ReactNode }) {
+  return (
+    <span className="mt-1 flex items-start gap-1 text-xs text-danger">
+      <svg viewBox="0 0 16 16" className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden>
+        <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M8 4.5v4.2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <circle cx="8" cy="11.4" r="0.8" fill="currentColor" />
+      </svg>
+      {children}
+    </span>
   );
 }
