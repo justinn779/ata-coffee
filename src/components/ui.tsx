@@ -164,7 +164,7 @@ export function SimpleTable({ head, rows, empty = "尚無資料", wrap = [] }: {
           {rows.map((r, i) => (
             <tr key={i} className="border-b border-border last:border-0">
               {r.map((c, j) => (
-                <td key={j} className={cn("num px-4 py-2.5 align-top", wrap.includes(j) ? "whitespace-normal break-all" : "whitespace-nowrap")}>
+                <td key={j} className={cn("num px-4 py-2.5 align-top", wrap.includes(j) ? "whitespace-normal break-words" : "whitespace-nowrap")}>
                   {c}
                 </td>
               ))}
