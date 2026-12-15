@@ -91,7 +91,10 @@ export default function OrderDetail() {
                         if (v.shippingCost?.trim() && Number(v.shippingCost) < 0) msg.shippingCost = "實際物流成本不可小於 0";
                         return Object.keys(msg).length ? msg : null;
                       }}
-                      action={opAction("order.ship")}
+                      action={async (v) => {
+                        const typed = String(v.shippingCost ?? "").trim();
+                        return opAction("order.ship")({ ...v, shippingCost: typed || String(DEFAULT_ACTUAL_SHIPPING_COST) });
+                      }}
                     />
                   )}
                   {canWrite && x.fulfillmentStatus === "SHIPPED" && <ActionDialog label="標記完成" variant="outline" title="標記訂單完成？" payload={{ orderId: x.id }} action={opAction("order.complete")} />}

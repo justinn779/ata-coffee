@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { D, fmtMoney } from "@/lib/decimal";
+import { componentGrind, grindMark } from "@/lib/grind";
 import { pickupStoreLabel } from "@/lib/shipping";
 import { fmtDate, fmtDateTime } from "@/lib/time";
 import { useCol, useWhereIn, type Row } from "@/lib/data";
@@ -44,6 +45,7 @@ export default function PrintOrders() {
       {() => {
         const activeAllocs = allocs.data.filter((a) => a.status !== "RELEASED");
         const vname = new Map(variants.data.map((v) => [v.id, `${v.productName}｜${v.name}`]));
+        const grindable = new Map(variants.data.map((v) => [v.id, !!v.grindable]));
         return (
           <>
             <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-neutral-200 bg-white px-4 py-3 text-sm print:hidden">
@@ -70,9 +72,9 @@ export default function PrintOrders() {
             {!orders.length ? (
               <p className="p-8 text-center text-neutral-500">沒有可列印的訂單</p>
             ) : type === "picking" ? (
-              <PickingList orders={orders} items={items.data} allocs={activeAllocs} vname={vname} />
+              <PickingList orders={orders} items={items.data} allocs={activeAllocs} vname={vname} grindable={grindable} />
             ) : (
-              orders.map((o) => <PackingSlip key={o.id} order={o} items={items.data.filter((i) => i.orderId === o.id)} allocs={activeAllocs.filter((a) => a.orderId === o.id)} showPrice={showPrice} vname={vname} />)
+              orders.map((o) => <PackingSlip key={o.id} order={o} items={items.data.filter((i) => i.orderId === o.id)} allocs={activeAllocs.filter((a) => a.orderId === o.id)} showPrice={showPrice} vname={vname} grindable={grindable} />)
             )}
           </>
         );
@@ -97,7 +99,7 @@ function Header({ title, sub }: { title: string; sub: string }) {
   );
 }
 
-function PackingSlip({ order: o, items, allocs, showPrice, vname }: { order: Row; items: Row[]; allocs: Row[]; showPrice: boolean; vname: Map<string, string> }) {
+function PackingSlip({ order: o, items, allocs, showPrice, vname, grindable }: { order: Row; items: Row[]; allocs: Row[]; showPrice: boolean; vname: Map<string, string>; grindable: Map<string, boolean> }) {
   return (
     <section className="print-page mx-auto max-w-[190mm] px-6 py-8 text-[13px] leading-relaxed">
       <Header title="出貨單" sub={`列印時間 ${fmtDateTime(new Date())}`} />
@@ -129,6 +131,7 @@ function PackingSlip({ order: o, items, allocs, showPrice, vname }: { order: Row
         <tbody>
           {items.map((it) => {
             const lots = allocs.filter((a) => a.orderItemId === it.id);
+            const mark = (variantId: string) => grindMark(componentGrind(it.grind, grindable.get(variantId) ?? false));
             return (
               <tr key={it.id}>
                 <td className={td}>
@@ -137,8 +140,15 @@ function PackingSlip({ order: o, items, allocs, showPrice, vname }: { order: Row
                 <td className={td + " font-mono text-xs"}>{it.skuSnapshot}</td>
                 <td className={td}>
                   {it.nameSnapshot}
-                  {it.grind === "GROUND" && <b className="text-sm">（代磨）</b>}
-                  {it.isBundle && <div className="text-xs text-neutral-600">套組內容：{((it.bundleComponents as Row[]) ?? []).map((c) => `${vname.get(c.variantId) ?? c.variantId}×${c.quantity * it.quantity}`).join("、")}</div>}
+                  {mark(String(it.variantId)) && <b className="text-sm">{mark(String(it.variantId))}</b>}
+                  {it.isBundle && (
+                    <div className="text-xs text-neutral-600">
+                      套組內容：
+                      {((it.bundleComponents as Row[]) ?? [])
+                        .map((c) => `${vname.get(c.variantId) ?? c.variantId}×${c.quantity * it.quantity}${mark(String(c.variantId))}`)
+                        .join("、")}
+                    </div>
+                  )}
                 </td>
                 <td className={td + " font-mono text-xs"}>{lots.length ? lots.map((a) => <div key={a.id}>{a.lotCode}{lots.length > 1 || it.isBundle ? ` ×${D(a.quantity).toString()}` : ""}</div>) : "—"}</td>
                 <td className={td + " text-right text-base font-semibold"}>{it.quantity}</td>
@@ -181,12 +191,12 @@ function Field({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 /** 揀貨單：所有選取訂單的品項，依 SKU＋批號彙總。可代磨的品項再拆不磨／代磨。 */
-function PickingList({ orders, items, allocs, vname }: { orders: Row[]; items: Row[]; allocs: Row[]; vname: Map<string, string> }) {
+function PickingList({ orders, items, allocs, vname, grindable }: { orders: Row[]; items: Row[]; allocs: Row[]; vname: Map<string, string>; grindable: Map<string, boolean> }) {
   const no = new Map(orders.map((o) => [o.id, o.orderNo as string]));
   const itemById = new Map(items.map((it) => [it.id, it]));
-  const grindOf = (orderItemId?: string) => {
-    const g = orderItemId ? itemById.get(orderItemId)?.grind : null;
-    return g === "GROUND" || g === "NONE" ? g : null;
+  const grindOf = (orderItemId: string | undefined, variantId: string) => {
+    const line = orderItemId ? itemById.get(orderItemId) : undefined;
+    return componentGrind(line?.grind, grindable.get(variantId) ?? false);
   };
   const rows = new Map<string, { sku: string; name: string; lot: string; qty: number; none: number; ground: number; orders: Map<string, number> }>();
   const add = (sku: string, name: string, lot: string, qty: number, orderId: string, grind: "NONE" | "GROUND" | null) => {
@@ -198,13 +208,13 @@ function PickingList({ orders, items, allocs, vname }: { orders: Row[]; items: R
     r.orders.set(no.get(orderId) ?? "", (r.orders.get(no.get(orderId) ?? "") ?? 0) + qty);
     rows.set(k, r);
   };
-  for (const a of allocs) add(a.sku, vname.get(a.variantId) ?? a.sku, a.lotCode, Number(a.quantity), a.orderId, grindOf(a.orderItemId));
+  for (const a of allocs) add(a.sku, vname.get(a.variantId) ?? a.sku, a.lotCode, Number(a.quantity), a.orderId, grindOf(a.orderItemId, String(a.variantId)));
   // 未追蹤庫存的品項沒有批號分配
-  for (const it of items.filter((i) => i.fulfillmentMode === "NOT_TRACKED")) add(it.skuSnapshot, it.nameSnapshot, "—", Number(it.quantity), it.orderId, grindOf(it.id));
+  for (const it of items.filter((i) => i.fulfillmentMode === "NOT_TRACKED")) add(it.skuSnapshot, it.nameSnapshot, "—", Number(it.quantity), it.orderId, grindOf(it.id, String(it.variantId)));
   // 尚未分配到批次的數量（例如接單後分裝尚未完成）
   for (const it of items.filter((i) => i.fulfillmentMode !== "NOT_TRACKED" && !i.isBundle)) {
     const got = allocs.filter((a) => a.orderItemId === it.id).reduce((s, a) => s + Number(a.quantity), 0);
-    if (got < it.quantity) add(it.skuSnapshot, it.nameSnapshot, "（待分裝）", it.quantity - got, it.orderId, grindOf(it.id));
+    if (got < it.quantity) add(it.skuSnapshot, it.nameSnapshot, "（待分裝）", it.quantity - got, it.orderId, grindOf(it.id, String(it.variantId)));
   }
   const list = [...rows.values()].sort((a, b) => (a.sku === b.sku ? (a.lot < b.lot ? -1 : 1) : a.sku < b.sku ? -1 : 1));
   const groundTotal = list.reduce((s, r) => s + r.ground, 0);

@@ -22,6 +22,16 @@ export function resolveGrind(grindable: boolean, raw: unknown): Grind | null {
   throw new DomainError(GRIND_INVALID);
 }
 
+/**
+ * 列印時這個組件實際磨不磨。整列沒選研磨就不標。
+ * 組件商品沒勾可代磨（例如濾掛）一律不磨，不跟著整組的代磨走，也不計入代磨合計。
+ */
+export function componentGrind(lineGrind: unknown, componentGrindable: boolean): Grind | null {
+  if (lineGrind !== "NONE" && lineGrind !== "GROUND") return null;
+  if (!componentGrindable) return "NONE";
+  return lineGrind;
+}
+
 /** 品名後面的代磨標記。不磨與舊資料（沒有欄位）都不加。 */
 export function grindMark(grind: unknown): string {
   return grind === "GROUND" ? "（代磨）" : "";

@@ -99,7 +99,7 @@ async function main() {
   const pCol = await op("product.save", { code: "ATA002-COL", name: "ATA 002 午後｜哥倫比亞", category: "COFFEE_BEAN", coffeeId: coffees[2].id, brandSeriesId: ser2.id, status: "ACTIVE", grindable: true, flavorNotes: "焦糖、紅蘋果、可可", description: "示範商品" });
   const pDrip = await op("product.save", { code: "DRIP-YRG", name: "晨光濾掛｜耶加雪菲", category: "DRIP_BAG", coffeeId: coffees[0].id, brandSeriesId: ser1.id, status: "ACTIVE", description: "示範商品" });
   const pSet = await op("product.save", { code: "DRIP-SET5", name: "晨光濾掛 5 入組", category: "DRIP_BAG_SET", brandSeriesId: ser1.id, status: "ACTIVE", description: "示範商品" });
-  const pGift = await op("product.save", { code: "GIFT-ATI", name: "聖誕品飲組", category: "GIFT_BOX", brandSeriesId: ser3.id, status: "ACTIVE", isLimited: true, grindable: true, description: "示範：整組只選一次代磨" });
+  const pGift = await op("product.save", { code: "GIFT-ATI", name: "聖誕品飲組", category: "GIFT_BOX", brandSeriesId: ser3.id, status: "ACTIVE", isLimited: true, grindable: true, description: "示範：整組只選一次代磨。濾掛沒勾可代磨，不會被磨。" });
   const b100 = [{ materialId: mats["BAG-100"], quantityPerUnit: "1" }, { materialId: mats["LBL-STD"], quantityPerUnit: "1" }];
   const b200 = [{ materialId: mats["BAG-200"], quantityPerUnit: "1" }, { materialId: mats["LBL-STD"], quantityPerUnit: "1" }];
   const bDrip = [{ materialId: mats["DRIP-FLT"], quantityPerUnit: "1" }, { materialId: mats["DRIP-ENV"], quantityPerUnit: "1" }];
