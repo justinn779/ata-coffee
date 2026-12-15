@@ -79,13 +79,18 @@ export default function OrderDetail() {
                       }
                       fields={[
                         { name: "trackingNo", label: "7-11 交貨便編號", required: true, requiredMessage: "請填寫 7-11 交貨便編號", normalize: "upper" as const },
-                        { name: "pickupStoreName", label: "取貨門市名稱", defaultValue: x.pickupStoreName ?? "" },
-                        { name: "pickupStoreNo", label: "取貨門市店號", defaultValue: x.pickupStoreNo ?? "", hint: "門市名稱或店號擇一必填" },
+                        { name: "pickupStoreName", label: "取貨門市名稱 *", defaultValue: x.pickupStoreName ?? "" },
+                        { name: "pickupStoreNo", label: "取貨門市店號", defaultValue: x.pickupStoreNo ?? "", hint: "必填。門市名稱或店號擇一即可。" },
                         { name: "shippedOn", label: "實際出貨日", type: "date" as const, defaultValue: todayTaipei(), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
                         { name: "shippingCost", label: "實際物流成本（7-11 交貨便）", type: "number" as const, defaultValue: String(DEFAULT_ACTUAL_SHIPPING_COST), hint: SHIPPING_COST_HINT },
                         { name: "note", label: "出貨備註", type: "textarea" as const },
                       ]}
-                      validate={(v) => (!v.pickupStoreName?.trim() && !v.pickupStoreNo?.trim() ? { pickupStoreName: PICKUP_STORE_REQUIRED } : null)}
+                      validate={(v) => {
+                        const msg: Record<string, string> = {};
+                        if (!v.pickupStoreName?.trim() && !v.pickupStoreNo?.trim()) msg.pickupStoreName = PICKUP_STORE_REQUIRED;
+                        if (v.shippingCost?.trim() && Number(v.shippingCost) < 0) msg.shippingCost = "實際物流成本不可小於 0";
+                        return Object.keys(msg).length ? msg : null;
+                      }}
                       action={opAction("order.ship")}
                     />
                   )}

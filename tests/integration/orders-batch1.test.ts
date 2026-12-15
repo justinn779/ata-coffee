@@ -105,6 +105,16 @@ describe("出貨日期與 7-11", () => {
     expect(sc.trackingNo).toBe("KEEP2");
     expect((await orderDoc(c.id)).shippingMethod).toBe("宅配");
   });
+
+  it("實際物流成本可以改成 70，負數不能出貨", async () => {
+    const f = await baseFixture();
+    const o = await op<{ id: string }>("order.create", { customerName: "運費", items: item(f.v100.id), force: true });
+    await expect(op("order.ship", { orderId: o.id, trackingNo: "NEG1", pickupStoreName: "門市", shippingCost: "-1", force: true })).rejects.toMatchObject({ fieldErrors: { shippingCost: expect.stringMatching(/實際物流成本/) } });
+    await op("order.ship", { orderId: o.id, trackingNo: "C70", pickupStoreName: "門市", shippingCost: "70", force: true });
+    expect(((await orderDoc(o.id)).shipment as { shippingCost: string }).shippingCost).toBe("70.00");
+    const costs = await docs(C.costs, "orderId", o.id);
+    expect(costs.find((c) => c.category === "SHIPPING")?.amount).toBe("70.00");
+  });
 });
 
 describe("Instagram 重複", () => {

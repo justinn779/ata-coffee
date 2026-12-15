@@ -3,7 +3,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { C } from "../../functions/src/types";
-import { baseFixture, docs, op, resetDb } from "../helpers";
+import { baseFixture, docs, op, orderDoc, resetDb } from "../helpers";
 
 beforeEach(async () => {
   await resetDb();
@@ -58,6 +58,21 @@ describe("代磨往返", () => {
     expect(none2?.unitPriceSnapshot).toBe("420.00");
     expect(ground2?.unitPriceSnapshot).toBe("420.00");
     expect(items.every((i) => i.variantId === f.v100.id)).toBe(true);
+
+    await op("order.update", {
+      orderId: created.id,
+      customerName: "代磨顧客改名",
+      items: [
+        { variantId: f.v100.id, quantity: "2", grind: "NONE", discount: "0" },
+        { variantId: f.v100.id, quantity: "1", grind: "GROUND", discount: "10" },
+      ],
+      force: true,
+    });
+    items = await linesOf(created.id);
+    expect(items.find((i) => i.grind === "NONE")?.quantity).toBe(2);
+    expect(items.find((i) => i.grind === "GROUND")?.quantity).toBe(1);
+    expect(items.find((i) => i.grind === "GROUND")?.unitPriceSnapshot).toBe("420.00");
+    expect((await orderDoc(created.id)).customerName).toBe("代磨顧客改名");
   });
 
   it("可代磨沒帶研磨時存不磨；兩列代磨會合併數量", async () => {

@@ -502,7 +502,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
           {(f.options ?? []).map((o) => (
             <label key={o.value} className="relative min-h-11 flex-1 cursor-pointer border-r border-border last:border-r-0">
               <input type="radio" value={o.value} className="peer sr-only" disabled={disabled} {...register(f.name)} />
-              <span className="flex h-11 items-center justify-center px-3 text-sm peer-checked:bg-primary peer-checked:font-medium peer-checked:text-primary-fg peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-2px]">
+              <span className="flex h-11 items-center justify-center px-3 text-sm peer-checked:bg-primary peer-checked:font-bold peer-checked:text-primary-fg peer-checked:before:mr-1 peer-checked:before:content-['✓'] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-2px]">
                 {o.label}
               </span>
             </label>
