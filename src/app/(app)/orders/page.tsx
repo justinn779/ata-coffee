@@ -3,16 +3,16 @@
 import { fmtMoney } from "@/lib/decimal";
 import { instagramDisplay } from "@/lib/instagram";
 import { FULFILL, ORDER_CHANNEL, PAYMENT, opts } from "@/lib/labels";
-import { deadlineView, fmtTaipeiMd, isOverdueUnpaid } from "@/lib/payment-deadline";
 import { shortMd } from "@/lib/shipping";
+import { todayQueues } from "@/lib/today-queues";
 import { fmtDateTime } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { useCol, type Row } from "@/lib/data";
 import { Guard, useQS } from "@/lib/page";
 import { useAuth } from "@/components/auth";
 import { DataTable } from "@/components/data-table";
-import { StatusBadge } from "@/components/status";
-import { Badge, LinkButton, Notice, PageHeader, Tabs } from "@/components/ui";
+import { OrderProgressView } from "@/components/order-progress";
+import { LinkButton, Notice, PageHeader, Tabs } from "@/components/ui";
 import { ExportOrdersButton } from "./export-dialog";
 import { ReconcileList } from "./reconcile-list";
 
@@ -24,34 +24,39 @@ export default function OrdersPage() {
   const now = useNow();
   const o = useCol("orders", [], "orderedAt");
   const open = o.data.filter((x) => x.fulfillmentStatus !== "CANCELLED");
+  const queues = todayQueues(o.data, now);
   const unpaid = open.filter((x) => x.paymentStatus === "UNPAID").sort(unpaidFirst);
-  const pending = open.filter((x) => x.paymentStatus === "PENDING_CONFIRMATION");
-  const overdue = unpaid.filter((x) => isOverdueUnpaid({ paymentStatus: x.paymentStatus, fulfillmentStatus: x.fulfillmentStatus, paymentInfoSentAt: x.paymentInfoSentAt }, now)).sort((a, b) => String(a.paymentInfoSentAt).localeCompare(String(b.paymentInfoSentAt)));
-  const rows = pay === "open"
-    ? open.filter((x) => ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus))
-    : pay === "unpaid"
-      ? unpaid
-      : pay === "pending"
-        ? pending
-        : pay === "overdue"
-          ? overdue
-          : ful
-            ? o.data.filter((x) => x.fulfillmentStatus === ful)
-            : o.data;
-  const active = pay === "unpaid" || pay === "pending" || pay === "overdue" ? pay : (ful ?? "all");
+  const rows = pay === "collect"
+    ? queues.collect
+    : pay === "open"
+      ? open.filter((x) => ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus))
+      : pay === "unpaid"
+        ? unpaid
+        : pay === "pending"
+          ? queues.reconcile
+          : pay === "overdue"
+            ? queues.overdue
+            : ful === "READY_TO_SHIP"
+              ? queues.ship
+              : ful === "AWAITING_PACKAGING"
+                ? queues.pack
+                : ful
+                  ? o.data.filter((x) => x.fulfillmentStatus === ful)
+                  : o.data;
+  const active = pay === "unpaid" || pay === "pending" || pay === "overdue" || pay === "collect" ? pay : (ful ?? "all");
   return (
     <>
-      <PageHeader title="訂單管理" description="付款狀態與出貨狀態分開管理；建立訂單時即保留成品（庫存不足會先提醒）" actions={<><LinkButton href="/print/orders/?status=READY_TO_SHIP&type=picking" variant="outline">列印揀貨單</LinkButton><LinkButton href="/print/orders/?status=READY_TO_SHIP" variant="outline">列印可出貨訂單</LinkButton>{canWrite && <ExportOrdersButton />}{canWrite && <LinkButton href="/orders/new/">＋ 建立手動訂單</LinkButton>}</>} />
+      <PageHeader title="訂單管理" description="每張訂單只顯示一個進度；未付款與待對帳不會出現在待出貨" actions={<><LinkButton href="/print/orders/?status=READY_TO_SHIP&type=picking" variant="outline">列印揀貨單</LinkButton><LinkButton href="/print/orders/?status=READY_TO_SHIP" variant="outline">列印待出貨訂單</LinkButton>{canWrite && <ExportOrdersButton />}{canWrite && <LinkButton href="/orders/new/">＋ 建立手動訂單</LinkButton>}</>} />
       <div className="-mx-1 overflow-x-auto px-1">
         <Tabs
           active={active}
           tabs={[
             { key: "all", label: "全部", href: "/orders/" },
             { key: "unpaid", label: "未付款", href: "/orders/?pay=unpaid", count: unpaid.length },
-            { key: "pending", label: "待對帳", href: "/orders/?pay=pending", count: pending.length },
-            { key: "overdue", label: "逾期未匯款", href: "/orders/?pay=overdue", count: overdue.length },
-            { key: "AWAITING_PACKAGING", label: "待分裝", href: "/orders/?ful=AWAITING_PACKAGING" },
-            { key: "READY_TO_SHIP", label: "可出貨", href: "/orders/?ful=READY_TO_SHIP" },
+            { key: "pending", label: "待對帳", href: "/orders/?pay=pending", count: queues.reconcile.length },
+            { key: "overdue", label: "逾期未匯款", href: "/orders/?pay=overdue", count: queues.overdue.length },
+            { key: "AWAITING_PACKAGING", label: "待分裝", href: "/orders/?ful=AWAITING_PACKAGING", count: queues.pack.length },
+            { key: "READY_TO_SHIP", label: "待出貨", href: "/orders/?ful=READY_TO_SHIP", count: queues.ship.length },
             { key: "SHIPPED", label: "已出貨", href: "/orders/?ful=SHIPPED" },
             { key: "RETURN_PROCESSING", label: "退貨處理中", href: "/orders/?ful=RETURN_PROCESSING" },
           ]}
@@ -61,7 +66,7 @@ export default function OrdersPage() {
         {() => pay === "pending" ? (
           <div className="space-y-3">
             <Notice>顧客回報匯款後，請對照網銀入帳的後五碼與金額，再按「確認入帳」。確認後不會寄訊息給顧客。</Notice>
-            <ReconcileList rows={pending} canWrite={canWrite} />
+            <ReconcileList rows={queues.reconcile} canWrite={canWrite} />
           </div>
         ) : (
           <DataTable
@@ -72,8 +77,7 @@ export default function OrdersPage() {
               { key: "customer", label: "顧客", wrap: true },
               { key: "channel", label: "通路", hideOnMobile: true },
               { key: "total", label: "金額", align: "right", sortable: true },
-              { key: "pay", label: "付款" },
-              { key: "ful", label: "出貨" },
+              { key: "progress", label: "進度", wrap: true },
               { key: "track", label: "交貨便編號", hideOnMobile: true },
             ]}
             filters={[
@@ -98,8 +102,7 @@ export default function OrdersPage() {
                 ),
                 channel: ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立",
                 total: fmtMoney(x.total),
-                pay: <PayCell order={x} now={now} />,
-                ful: <StatusBadge map={FULFILL} value={x.fulfillmentStatus} />,
+                progress: <OrderProgressView order={x} now={now} />,
                 track: x.shipment?.trackingNo ?? "—",
               },
             }))}
@@ -116,30 +119,6 @@ function unpaidFirst(a: Row, b: Row) {
   const bm = b.paymentInfoSentAt ? 1 : 0;
   if (am !== bm) return am - bm;
   return String(a.orderedAt).localeCompare(String(b.orderedAt));
-}
-
-function PayCell({ order: x, now }: { order: Row; now: number }) {
-  const open = x.fulfillmentStatus !== "CANCELLED";
-  let extra = null;
-  if (open && x.paymentStatus === "UNPAID" && !x.paymentInfoSentAt) extra = <span className="text-xs text-muted">尚未傳收款資訊</span>;
-  else if (open && x.paymentStatus === "UNPAID" && x.paymentInfoSentAt) {
-    const view = deadlineView(String(x.paymentInfoSentAt), now);
-    extra = view.overdue ? (
-      <span className="inline-flex flex-wrap items-center gap-1">
-        <Badge tone="danger">已逾期</Badge>
-        <span className="text-xs text-danger">{view.text.replace(/^已逾期 /, "")}</span>
-      </span>
-    ) : (
-      <span className={view.tone === "warning" ? "text-xs text-warning" : "text-xs text-muted"}>{view.text}</span>
-    );
-  } else if (open && x.paymentStatus === "PENDING_CONFIRMATION") extra = <span className="text-xs text-muted">已回報{x.paymentReportedAt ? ` ${fmtTaipeiMd(String(x.paymentReportedAt))}` : ""}</span>;
-  else if (x.remittanceLast5) extra = <Badge tone="info">已回報後五碼</Badge>;
-  return (
-    <span className="inline-flex flex-col items-start gap-1">
-      <StatusBadge map={PAYMENT} value={x.paymentStatus} />
-      {extra}
-    </span>
-  );
 }
 
 /** 顧客欄第二行。已出貨不顯示預計日；沒有預計日要寫明「預計出貨：未設定」。 */

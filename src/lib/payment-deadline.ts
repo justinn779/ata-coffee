@@ -49,7 +49,7 @@ export function fmtTaipeiYmd(ymd: string | null | undefined): string {
   return `${Number(m[2])}/${Number(m[3])}（${WEEK[z.getDay()]}）`;
 }
 
-export function isOverdueUnpaid(order: { paymentStatus?: string; fulfillmentStatus?: string; paymentInfoSentAt?: string | null }, now: number): boolean {
+export function isOverdueUnpaid(order: { paymentStatus?: string | null; fulfillmentStatus?: string | null; paymentInfoSentAt?: string | null }, now: number): boolean {
   if (order.paymentStatus !== "UNPAID" || order.fulfillmentStatus === "CANCELLED" || !order.paymentInfoSentAt) return false;
   return paymentDueAt(order.paymentInfoSentAt) <= now;
 }

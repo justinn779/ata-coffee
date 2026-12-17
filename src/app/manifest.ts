@@ -23,7 +23,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "建立訂單", url: `${bp}/orders/new/` },
-      { name: "可出貨訂單", url: `${bp}/orders/?ful=READY_TO_SHIP` },
+      { name: "待出貨訂單", url: `${bp}/orders/?ful=READY_TO_SHIP` },
       { name: "開始烘焙", url: `${bp}/roasting/new/` },
     ],
   };
