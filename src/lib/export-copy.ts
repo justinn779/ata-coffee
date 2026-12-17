@@ -13,6 +13,7 @@ export const EXPORT_KNOWN_ERRORS = [EXPORT_DENIED, EXPORT_EMPTY, EXPORT_RANGE];
 
 export function presentExportError(message: string | null | undefined): string {
   const text = message ?? "";
+  if (text.includes(EXPORT_RANGE)) return EXPORT_RANGE;
   for (const known of EXPORT_KNOWN_ERRORS) if (text.includes(known)) return known;
   return EXPORT_FAILED;
 }

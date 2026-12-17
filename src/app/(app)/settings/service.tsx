@@ -6,12 +6,13 @@ import { ActionDialog, type DialogField } from "@/components/action-dialog";
 import { useAuth } from "@/components/auth";
 import { DeleteButton } from "@/components/delete-button";
 import { toast } from "@/components/toast";
-import { Button, Card, CardBody, CardHeader, Notice } from "@/components/ui";
+import { A, Button, Card, CardBody, CardHeader, Notice } from "@/components/ui";
+import { ZhFileInput } from "@/components/zh-inputs";
 import { callOp, opAction } from "@/lib/api";
 import { useCol, useDocument, type Row } from "@/lib/data";
 import { fb } from "@/lib/firebase";
 import { REPLY_CATEGORY, REPLY_VARS, opts } from "@/lib/labels";
-import { paymentInfoBody, paymentInfoText, QR_PASTE_HINT, REPLY_COPY_IG_LABEL, REPLY_TEMPLATES_CARD_DESCRIPTION, REPLY_TEMPLATES_EMPTY_ADMIN, REPLY_TEMPLATES_EMPTY_STAFF, replyDirectIgText, replyTemplateCopyButtons } from "@/lib/reply";
+import { PAYMENT_MISSING_VIEWER, PAYMENT_MISSING_WRITERS, paymentInfoBody, paymentInfoText, QR_PASTE_HINT, REPLY_COPY_IG_LABEL, REPLY_TEMPLATES_CARD_DESCRIPTION, REPLY_TEMPLATES_EMPTY_ADMIN, REPLY_TEMPLATES_EMPTY_STAFF, replyDirectIgText, replyTemplateCopyButtons } from "@/lib/reply";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 
@@ -70,7 +71,7 @@ export function PaymentInfoCard() {
       <Card>
         <CardHeader title="收款資訊" description="只有系統管理員可以修改。複製的是銀行文字，不會自動傳送。" action={<Button size="sm" variant="outline" disabled={!copyBody} onClick={() => copyBody && copyText(copyBody)}>複製</Button>} />
         <CardBody className="grid gap-4">
-          {!copyBody && <Notice tone="warning">尚未設定收款資訊。</Notice>}
+          {!copyBody && <Notice tone="warning">{PAYMENT_MISSING_VIEWER}</Notice>}
           <pre className="whitespace-pre-wrap text-sm">{text}</pre>
           {x?.qrPath ? (
             <div className="grid gap-1">
@@ -88,6 +89,13 @@ export function PaymentInfoCard() {
     <Card>
       <CardHeader title="收款資訊" description="銀行名稱、帳號、戶名、備註與 QR 存在 Firestore／Storage，不會寫進程式碼。正式環境請由 ATA 填寫；留空表示尚未設定。複製只含銀行文字。" action={<Button size="sm" variant="outline" disabled={!copyBody} onClick={() => copyBody && copyText(copyBody)}>複製</Button>} />
       <CardBody>
+        {!copyBody && (
+          <div className="mb-3">
+            <Notice tone="warning">
+              {PAYMENT_MISSING_WRITERS} <A href="/settings/?s=payment">前往填寫</A>
+            </Notice>
+          </div>
+        )}
         <form
           key={s(x?.updatedAt) || "new"}
           className="grid max-w-xl gap-3"
@@ -138,10 +146,9 @@ export function PaymentInfoCard() {
           )}
           <label className="text-xs text-muted">
             QR 圖片（JPG／PNG／WebP，5MB 內。上傳新圖會取代路徑；舊檔會嘗試刪除）
-            <input
+            <ZhFileInput
               ref={fileRef}
               name="file"
-              type="file"
               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
               disabled={removeQr}
               onChange={(e) => {
@@ -149,7 +156,7 @@ export function PaymentInfoCard() {
                 setHasFile(chosen);
                 if (chosen) setRemoveQr(false);
               }}
-              className="mt-1 block w-full text-sm disabled:opacity-50"
+              className="mt-1"
             />
           </label>
           {x?.qrPath && (

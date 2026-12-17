@@ -49,6 +49,7 @@ export function fillReplyTemplate(
     expectedShipOn?: string | null;
     trackingNo?: string | null;
     pickupStore?: string | null;
+    itemLines?: string | null;
   },
 ) {
   const expected = vars.expectedShipOn?.trim() ? (shortMd(vars.expectedShipOn) ?? vars.expectedShipOn) : "";
@@ -64,6 +65,7 @@ export function fillReplyTemplate(
     .replaceAll("{{預計出貨日}}", expected ?? "")
     .replaceAll("{{7-11 交貨便編號}}", blank(vars.trackingNo))
     .replaceAll("{{取貨門市}}", blank(vars.pickupStore))
+    .replaceAll("{{商品明細}}", blank(vars.itemLines))
     .replaceAll("undefined", "");
   return text
     .split("\n")
@@ -93,9 +95,12 @@ export const REPLY_COPY_SOURCE_LABEL = "複製原文（含變數）";
 
 export const REPLY_TEMPLATES_CARD_DESCRIPTION =
   "內容沒有 {{ }} 的範本，按『複製（可直接貼 IG）』就能直接貼給顧客；含顧客、金額或出貨資料的範本，請到訂單頁選範本。";
-export const REPLY_TEMPLATES_EMPTY_ADMIN = "還沒有範本。按「＋ 新增範本」建立第一則常見回覆。";
-/** 員工不能新增。意思與「請管理員建立」相同，用詞對齊管理員的空狀態。 */
-export const REPLY_TEMPLATES_EMPTY_STAFF = "還沒有範本。請管理員建立第一則常見回覆。";
+export const REPLY_TEMPLATES_EMPTY_ADMIN = "還沒有回覆範本。";
+/** 員工與唯讀不能新增。 */
+export const REPLY_TEMPLATES_EMPTY_STAFF = "還沒有回覆範本，請管理員建立。";
+export const PAYMENT_MISSING_WRITERS = "收款資訊還沒填，含 {{收款資訊}} 的範本暫時不能複製。";
+export const PAYMENT_MISSING_VIEWER = "收款資訊還沒填，請系統管理員到「設定 → 收款資訊」填寫。";
+export const NOTIFY_MISSING = "通知還沒設定，新訂單和匯款回報不會傳到手機。";
 
 /** 純文字範本：整段只去頭尾空白，中間換行與行內空白原樣保留。 */
 export function copyPlainReply(content: string): string {
@@ -158,6 +163,8 @@ export function composeReplyPreview(args: {
   expectedShipOn?: string | null;
   trackingNo?: string | null;
   pickupStore?: string | null;
+  itemLines?: string | null;
+  itemsLoading?: boolean;
 }): ReplyPreview {
   const qrHint = args.hasQr && !args.paymentLoading ? QR_PASTE_HINT : null;
   if (!args.template) return { text: "", canCopy: false, warning: null, qrHint };
@@ -165,11 +172,13 @@ export function composeReplyPreview(args: {
   const usesExpected = args.template.includes("{{預計出貨日}}");
   const usesTracking = args.template.includes("{{7-11 交貨便編號}}");
   const usesPickup = args.template.includes("{{取貨門市}}");
+  const usesItems = args.template.includes("{{商品明細}}");
   const body = paymentInfoBody(args.payment);
   const paymentBlocked = usesPayment && (args.paymentLoading || !body);
   const expectedBlocked = usesExpected && !args.expectedShipOn?.trim();
   const trackingBlocked = usesTracking && !args.trackingNo?.trim();
   const pickupBlocked = usesPickup && !args.pickupStore?.trim();
+  const itemsBlocked = usesItems && !!args.itemsLoading;
   const text = fillReplyTemplate(args.template, {
     customerName: args.customerName,
     orderNo: args.orderNo,
@@ -180,6 +189,7 @@ export function composeReplyPreview(args: {
     expectedShipOn: expectedBlocked ? EXPECTED_SHIP_PLACEHOLDER : args.expectedShipOn,
     trackingNo: trackingBlocked ? TRACKING_PLACEHOLDER : args.trackingNo,
     pickupStore: pickupBlocked ? PICKUP_PLACEHOLDER : args.pickupStore,
+    itemLines: itemsBlocked ? "" : args.itemLines,
   });
   const warnings: string[] = [];
   if (usesPayment && args.paymentLoading) warnings.push("收款資訊載入中，請稍候再複製。");
@@ -187,5 +197,6 @@ export function composeReplyPreview(args: {
   if (expectedBlocked) warnings.push(EXPECTED_SHIP_REQUIRED);
   if (trackingBlocked) warnings.push(TRACKING_REQUIRED_PREVIEW);
   if (pickupBlocked) warnings.push(PICKUP_REQUIRED_PREVIEW);
+  if (itemsBlocked) warnings.push("商品明細載入中，請稍候再複製。");
   return { text, canCopy: warnings.length === 0 && text.trim().length > 0, warning: warnings.length ? warnings.join(" ") : null, qrHint };
 }

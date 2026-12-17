@@ -76,6 +76,14 @@ function MainMenu({ path, search, onClose }: { path: string; search: string; onC
   const cur = findNav(path, search);
   const [moreOpen, setMoreOpen] = useState<Record<string, boolean>>({});
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 639px)");
+    const apply = () => setNarrow(query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="主選單">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
@@ -92,7 +100,7 @@ function MainMenu({ path, search, onClose }: { path: string; search: string; onC
               const Icon = group.icon;
               const active = cur?.group.key === group.key;
               const moreShown = moreOpen[group.key] ?? (active && !!cur?.more);
-              const opened = groupOpen[group.key] ?? true;
+              const opened = groupOpen[group.key] ?? (narrow ? active : true);
               return (
                 <section key={group.key} aria-label={group.label}>
                   <button type="button" aria-expanded={opened} onClick={() => setGroupOpen((prev) => ({ ...prev, [group.key]: !opened }))} className={cn("flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-medium", active ? "bg-primary-soft text-primary" : "text-fg hover:bg-surface-2")}>

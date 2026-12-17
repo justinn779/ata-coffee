@@ -2,6 +2,7 @@
 
 import { opAction } from "@/lib/api";
 import type { Row } from "@/lib/data";
+import { islandStoreWarning } from "@/lib/island-store";
 import { DEFAULT_ACTUAL_SHIPPING_COST, DELIVERY_METHOD, PICKUP_STORE_REQUIRED, SHIPPING_COST_HINT, legacyShipmentText } from "@/lib/shipping";
 import { todayTaipei } from "@/lib/time";
 import { ActionDialog } from "@/components/action-dialog";
@@ -28,7 +29,7 @@ export function ShipButton({ order, label = "標記出貨", className, variant =
       }
       fields={[
         { name: "trackingNo", label: "7-11 交貨便編號", required: true, requiredMessage: "請填寫 7-11 交貨便編號", normalize: "upper" },
-        { name: "pickupStoreName", label: "取貨門市名稱 *", defaultValue: order.pickupStoreName ?? "" },
+        { name: "pickupStoreName", label: "取貨門市名稱 *", defaultValue: order.pickupStoreName ?? "", watchWarning: islandStoreWarning },
         { name: "pickupStoreNo", label: "取貨門市店號", defaultValue: order.pickupStoreNo ?? "", hint: "必填。門市名稱或店號擇一即可。" },
         { name: "shippedOn", label: "實際出貨日", type: "date", defaultValue: todayTaipei(), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
         { name: "shippingCost", label: "實際物流成本（7-11 交貨便）", type: "number", defaultValue: String(DEFAULT_ACTUAL_SHIPPING_COST), hint: SHIPPING_COST_HINT },

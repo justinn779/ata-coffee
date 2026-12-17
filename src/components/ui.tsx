@@ -1,8 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { ComponentProps, ReactNode } from "react";
 import { BackButton } from "./back-button";
+import { OverflowHint } from "./overflow-hint";
 
 export const cn = (...c: ClassValue[]) => twMerge(clsx(c));
 
@@ -33,10 +36,10 @@ export function Card({ className, ...p }: ComponentProps<"section">) {
   return <section className={cn("min-w-0 rounded-[var(--radius-card)] border border-border bg-surface", className)} {...p} />;
 }
 
-export function CardHeader({ title, description, action, className }: { title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string }) {
+export function CardHeader({ title, description, action, className, hideTitle }: { title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string; hideTitle?: boolean }) {
   return (
-    <div className={cn("flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4", className)}>
-      <div className="min-w-0">
+    <div className={cn("flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4", hideTitle && !description && !action && "max-md:hidden", className)}>
+      <div className={cn("min-w-0", hideTitle && "max-md:hidden")}>
         <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
         {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
       </div>
@@ -149,7 +152,7 @@ export function Notice({ tone = "info", children }: { tone?: Tone; children: Rea
 export function SimpleTable({ head, rows, empty = "尚無資料", wrap = [], wide = false }: { head: ReactNode[]; rows: ReactNode[][]; empty?: string; wrap?: number[]; wide?: boolean }) {
   if (!rows.length) return <p className="px-5 py-6 text-sm text-muted">{empty}</p>;
   return (
-    <div className="max-w-full min-w-0 overflow-x-auto">
+    <OverflowHint>
       <table className={cn("w-full text-sm", wide && "min-w-max")}>
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted">
@@ -172,7 +175,7 @@ export function SimpleTable({ head, rows, empty = "尚無資料", wrap = [], wid
           ))}
         </tbody>
       </table>
-    </div>
+    </OverflowHint>
   );
 }
 

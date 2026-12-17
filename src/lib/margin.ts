@@ -5,10 +5,18 @@
  * 毛利率＝商品毛利 ÷（商品淨額 − 滿額折抵 − 退款）。
  * 折抵放進商品毛利後，訂單利潤不再扣一次。
  */
-import { D, money, type Num } from "./decimal";
+import { D, fmtPct, money, type Num } from "./decimal";
 
 export const GROSS_MARGIN_FLOOR_PCT = 55;
 export const MARGIN_FLOOR_LABEL = "低於 55% 底線";
+
+/** 負毛利寫成「虧損」，避免只看到一個負的百分比。 */
+export function marginRateText(pct: string | null | undefined): string {
+  if (pct == null || pct === "") return "毛利率 —";
+  const n = D(pct);
+  if (n.isNegative()) return `虧損 ${fmtPct(n.abs())}`;
+  return `毛利率 ${fmtPct(pct)}`;
+}
 
 export function toPreTax(amount: Num, taxMode: string | null | undefined, taxRate: Num): ReturnType<typeof D> {
   const v = D(amount);

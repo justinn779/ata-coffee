@@ -9,6 +9,7 @@ import { ROAST_EVENT } from "@/lib/labels";
 import { Chart } from "@/components/chart";
 import { Button, EmptyState } from "@/components/ui";
 import { toast } from "@/components/toast";
+import { ZhFileInput } from "@/components/zh-inputs";
 
 /** 曲線圖：BT / ET / RoR 分開（圖例切換），單批時標示事件 */
 export function CurveChart({ batches, labels, showEt = true, height = 380 }: { batches: Row[]; labels?: Record<string, string>; showEt?: boolean; height?: number }) {
@@ -83,6 +84,7 @@ interface Preview {
 /** 曲線匯入：上傳原始檔到 Cloud Storage → Functions 驗證預覽（可調欄位對應）→ 確認匯入 */
 export function CurveImport({ roastBatchId }: { roastBatchId: string }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [fileEpoch, setFileEpoch] = useState(0);
   const [uploaded, setUploaded] = useState<{ path: string; name: string } | null>(null);
   const [unit, setUnit] = useState<"C" | "F">("C");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -147,6 +149,7 @@ export function CurveImport({ roastBatchId }: { roastBatchId: string }) {
     setUploaded(null);
     setMapping({});
     if (fileRef.current) fileRef.current.value = "";
+    setFileEpoch((value) => value + 1);
   };
 
   return (
@@ -154,9 +157,9 @@ export function CurveImport({ roastBatchId }: { roastBatchId: string }) {
       <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-muted">曲線檔（.csv / .txt / Artisan .alog，上限 5MB）</span>
-          <input
+          <ZhFileInput
+            key={fileEpoch}
             ref={fileRef}
-            type="file"
             accept=".csv,.txt,.alog"
             onChange={() => {
               setUploaded(null);
@@ -164,7 +167,6 @@ export function CurveImport({ roastBatchId }: { roastBatchId: string }) {
               setMapping({});
               setError(null);
             }}
-            className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary-soft file:px-3 file:py-2 file:text-sm"
           />
         </label>
         <label className="block">

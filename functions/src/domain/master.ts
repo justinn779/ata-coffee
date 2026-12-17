@@ -114,7 +114,8 @@ export async function setLotStatus(tx: Tx, input: { lotId: string; status: "AVAI
   if (lot.status === "QUARANTINE") confirmOr("這是退貨待檢批次，建議用退貨檢查流程處理。仍要直接改狀態嗎？");
   if (input.status === "HOLD" && D(lot.reserved).gt(0)) confirmOr(`這批還有 ${lot.reserved} 已保留給訂單或分裝，改為品質保留後那些保留仍在。仍要改嗎？`);
   await tx.update(C.lots, lot.id, { status: input.status, updatedAt: nowIso() });
-  audit(tx, actor, "lot.status", "InvLot", lot.id, `${lot.status} → ${input.status}：${input.note}`);
+  const lotLabel = (status: string) => ({ AVAILABLE: "可用", QUARANTINE: "待檢", HOLD: "品質保留", SCRAPPED: "已報廢" }[status] ?? status);
+  audit(tx, actor, "lot.status", "InvLot", lot.id, `${lotLabel(String(lot.status))} → ${lotLabel(input.status)}：${input.note}`);
 }
 
 export async function addExperiment(tx: Tx, input: { projectId: string; label: string; experimentDate: string; isBaseline: boolean; variableValues?: string | null; observation?: string | null; roastBatchId?: string | null }, actor: Actor) {

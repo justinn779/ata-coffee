@@ -8,6 +8,7 @@ import { fmtDate, fmtDbDate } from "@/lib/time";
 import { opAction } from "@/lib/api";
 import { useCol, useDocument } from "@/lib/data";
 import { LOT_STATUS, PROD_STATUS } from "@/lib/labels";
+import { latestRoastHint } from "@/lib/roast-hint";
 import { Guard, useQS, withNext } from "@/lib/page";
 import { ActionDialog } from "@/components/action-dialog";
 import { DeleteButton } from "@/components/delete-button";
@@ -228,6 +229,12 @@ export default function CoffeeHub() {
                 </>
               }
             />
+            {!roasts.loading && (
+              <p className="mb-4 text-sm text-fg" role="status">
+                {latestRoastHint(roasts.data, x.freshnessNote).roast}
+                <span className="mt-1 block text-[13px] text-muted">賞味備註：{latestRoastHint(roasts.data, x.freshnessNote).note}</span>
+              </p>
+            )}
 
             {/* 流程：點步驟只看該步驟；再點一次回到全部 */}
             <nav aria-label="咖啡豆流程" className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">

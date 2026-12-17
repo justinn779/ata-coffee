@@ -5,7 +5,8 @@ import { fmtMoney } from "@/lib/decimal";
 import { instagramDisplay } from "@/lib/instagram";
 import { FULFILL, ORDER_CHANNEL, PAYMENT, opts } from "@/lib/labels";
 import { fmtTaipeiYmd } from "@/lib/payment-deadline";
-import { TAB_EMPTY, TAB_LABEL, compareCollect, compareShip, orderInTab, printSelection, remitInRange, resolveOrderTab, type OrderTab } from "@/lib/order-tabs";
+import { TAB_EMPTY, TAB_LABEL, compareCollect, compareShip, excludedPrintNotice, orderInTab, printSelection, remitInRange, resolveOrderTab, type OrderTab } from "@/lib/order-tabs";
+import { trackingProvidedActive } from "@/lib/tracking-provided";
 import { fmtDateTime } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { useCol, type Row } from "@/lib/data";
@@ -58,7 +59,7 @@ export default function OrdersPage() {
           <div className="min-w-0 space-y-3">
             {selectable && picked.length > 0 && (
               <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-3 sm:flex-row sm:flex-wrap sm:items-center">
-                {printed.excluded > 0 && <Notice>已排除 {printed.excluded} 筆未收款的訂單。</Notice>}
+                {printed.excluded > 0 && <Notice>{excludedPrintNotice(printed.excluded)}</Notice>}
                 {printed.ids.length > 0 && (
                   <>
                     <LinkButton href={`/print/orders/?ids=${printed.ids.join(",")}&type=picking`} variant="outline" className="h-11 w-full sm:w-auto">
@@ -89,7 +90,10 @@ export default function OrdersPage() {
               ]}
               filters={[
                 { key: "pay", label: "付款狀態", options: Object.entries(PAYMENT).map(([value, [label]]) => ({ value, label })) },
-                { key: "ful", label: "出貨狀態", options: Object.entries(FULFILL).map(([value, [label]]) => ({ value, label })) },
+                { key: "ful", label: "出貨狀態", options: Object.entries(FULFILL).map(([value, [label]]) => ({ value, label: value === "READY_TO_SHIP" ? "待出貨" : label })) },
+                ...(tab === "shipped"
+                  ? [{ key: "handed", label: "交貨便編號", options: [{ value: "yes", label: "已提供給顧客" }, { value: "no", label: "尚未提供" }] }]
+                  : []),
                 { key: "ch", label: "通路", options: opts(ORDER_CHANNEL) },
                 {
                   key: "remit",
@@ -109,7 +113,7 @@ export default function OrdersPage() {
                 href: `/orders/view/?id=${order.id}`,
                 selectLabel: `勾選 ${order.orderNo}`,
                 search: [order.orderNo, order.customerName, order.customerPhone, order.instagram, order.externalRef, order.shipment?.trackingNo, order.remittanceLast5].join(" "),
-                filters: { pay: order.paymentStatus, ful: order.fulfillmentStatus, ch: order.channel ?? "MANUAL", remit: order.remittanceDate ?? "" },
+                filters: { pay: order.paymentStatus, ful: order.fulfillmentStatus, ch: order.channel ?? "MANUAL", remit: order.remittanceDate ?? "", handed: trackingProvidedActive(order) ? "yes" : "no" },
                 sort: { no: order.orderNo, date: order.orderedAt, total: Number(order.total) },
                 cells: {
                   no: order.orderNo,

@@ -70,10 +70,10 @@ function ConfirmHost() {
         </h2>
         <p className="mt-2 text-sm whitespace-pre-line">{ask?.text}</p>
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" className="h-10 rounded-lg px-4 text-sm hover:bg-bg" onClick={() => answer(false)}>
+          <button type="button" className="h-11 rounded-lg px-4 text-sm hover:bg-bg" onClick={() => answer(false)}>
             先不要
           </button>
-          <button type="button" className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg" onClick={() => answer(true)}>
+          <button type="button" className="h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg" onClick={() => answer(true)}>
             {ask?.confirmLabel ?? "仍要繼續"}
           </button>
         </div>

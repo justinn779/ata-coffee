@@ -78,8 +78,8 @@ describe("回覆範本", () => {
     expect(labels("編號 {{7-11 交貨便編號}}", "SHIPPING_NOTICE", "出貨通知")).toEqual([`${REPLY_COPY_SOURCE_LABEL}/ghost/手機可見`]);
 
     expect(REPLY_TEMPLATES_CARD_DESCRIPTION).toBe("內容沒有 {{ }} 的範本，按『複製（可直接貼 IG）』就能直接貼給顧客；含顧客、金額或出貨資料的範本，請到訂單頁選範本。");
-    expect(REPLY_TEMPLATES_EMPTY_ADMIN).toBe("還沒有範本。按「＋ 新增範本」建立第一則常見回覆。");
-    expect(REPLY_TEMPLATES_EMPTY_STAFF).toBe("還沒有範本。請管理員建立第一則常見回覆。");
+    expect(REPLY_TEMPLATES_EMPTY_ADMIN).toBe("還沒有回覆範本。");
+    expect(REPLY_TEMPLATES_EMPTY_STAFF).toBe("還沒有回覆範本，請管理員建立。");
     expect(REPLY_TEMPLATES_EMPTY_ADMIN).not.toBe("尚無範本");
     expect(REPLY_TEMPLATES_CARD_DESCRIPTION).not.toContain("「複製」可直接貼到 IG");
   });
