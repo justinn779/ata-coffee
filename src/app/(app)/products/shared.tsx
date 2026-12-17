@@ -4,6 +4,7 @@ import { D, Decimal } from "@/lib/decimal";
 import { opAction } from "@/lib/api";
 import { useCol, type Row } from "@/lib/data";
 import { opts, PRODUCT_CATEGORY, PRODUCT_STATUS, STOCK_POLICY } from "@/lib/labels";
+import { GRINDABLE_HINT } from "@/lib/grind";
 import { formDefaults, useCoffeeOptions, useVariantOptions } from "@/lib/page";
 import { EntityForm } from "@/components/entity-form";
 
@@ -27,12 +28,13 @@ export function QuickProductForm() {
       key={`${coffees.length}-${materials.data.length}`}
       draftKey="product-quick"
       submitLabel="建立商品"
-      defaultValues={{ category: "COFFEE_BEAN", sizes: [{ name: "", fillWeightG: "", salePrice: "", materialId: "", materialId2: "" }] }}
+      defaultValues={{ category: "COFFEE_BEAN", grindable: false, sizes: [{ name: "", fillWeightG: "", salePrice: "", materialId: "", materialId2: "" }] }}
       sections={[{ key: "a", title: "商品" }, { key: "b", title: "要賣的規格", description: "每一種包裝大小一列，例如「100g」「200g」「濾掛 10 入」。包材選了，分裝時會自動扣袋子、標籤。" }]}
       fields={[
         { name: "name", label: "商品名稱", required: true, placeholder: "例：耶加雪菲 水洗", section: "a" },
         { name: "coffeeId", label: "用哪支咖啡豆", type: "select", options: [{ value: "", label: "（不是咖啡豆商品）" }, ...coffees], section: "a" },
         { name: "category", label: "分類", type: "select", required: true, options: opts(PRODUCT_CATEGORY), section: "a" },
+        { name: "grindable", label: "可代磨", type: "checkbox", section: "a", wide: true, hint: GRINDABLE_HINT },
         {
           name: "sizes",
           label: "規格",
@@ -54,7 +56,7 @@ export function QuickProductForm() {
   );
 }
 
-const PKEYS = ["id", "code", "name", "category", "brandSeriesId", "coffeeId", "flavorNotes", "description", "status", "isLimited", "saleStartDate", "saleEndDate"];
+const PKEYS = ["id", "code", "name", "category", "brandSeriesId", "coffeeId", "flavorNotes", "description", "status", "isLimited", "grindable", "saleStartDate", "saleEndDate"];
 
 export function ProductForm({ initial }: { initial?: Row }) {
   const coffees = useCoffeeOptions();
@@ -64,7 +66,7 @@ export function ProductForm({ initial }: { initial?: Row }) {
       key={`${coffees.length}-${series.data.length}`}
       draftKey={initial ? undefined : "product-new"}
       submitLabel={initial ? "儲存" : "建立商品"}
-      defaultValues={{ status: "DRAFT", category: "COFFEE_BEAN", ...formDefaults(initial, PKEYS) }}
+      defaultValues={{ status: "DRAFT", category: "COFFEE_BEAN", grindable: false, ...formDefaults(initial, PKEYS) }}
       sections={[{ key: "a", title: "商品資料" }, { key: "b", title: "販售設定" }]}
       fields={[
         { name: "id", label: "", type: "hidden" },
@@ -76,6 +78,7 @@ export function ProductForm({ initial }: { initial?: Row }) {
         { name: "description", label: "商品介紹", type: "textarea", section: "a", wide: true },
         { name: "status", label: "上架狀態", type: "select", required: true, options: opts(PRODUCT_STATUS), section: "b" },
         { name: "isLimited", label: "期間限定商品", type: "checkbox", section: "b" },
+        { name: "grindable", label: "可代磨", type: "checkbox", section: "b", wide: true, hint: GRINDABLE_HINT },
         { name: "saleStartDate", label: "販售開始日期", type: "date", section: "b" },
         { name: "saleEndDate", label: "販售結束日期", type: "date", section: "b" },
       ]}

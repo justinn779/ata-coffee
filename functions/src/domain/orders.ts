@@ -10,7 +10,8 @@ import { settleOrderAmounts, type AmountMode } from "../../../src/lib/order-amou
 import { CARRIER_LABEL } from "../../../src/lib/labels";
 import { instagramWrite } from "../../../src/lib/instagram";
 import { LAST5_ERROR, normalizeLast5 } from "../../../src/lib/remittance";
-import { ACTUAL_SHIP_FUTURE, DELIVERY_METHOD, TRACKING_REQUIRED, normalizeTracking } from "../../../src/lib/shipping";
+import { resolveGrind, type Grind } from "../../../src/lib/grind";
+import { ACTUAL_SHIP_FUTURE, DELIVERY_METHOD, PICKUP_STORE_REQUIRED, TRACKING_REQUIRED, normalizeTracking } from "../../../src/lib/shipping";
 import { addDaysYmd, parseTaipeiLocal, todayTaipei } from "../../../src/lib/time";
 import { newId, nowIso, type Tx } from "../tx";
 import { confirmOr, warn } from "../soft";
@@ -43,7 +44,7 @@ export interface CreateOrderInput {
   externalRef?: string | null;
   idempotencyKey?: string | null;
   orderedAt?: string;
-  items: Array<{ variantId: string; quantity: number; discount?: Num | null }>;
+  items: Array<{ variantId: string; quantity: number; discount?: Num | null; grind?: string | null }>;
 }
 
 const idemDocId = (key: string) => "order-" + createHash("sha256").update(key).digest("hex").slice(0, 40);
@@ -128,29 +129,38 @@ function settleAmounts(subtotal: Decimal, taxMode: string, taxTotal: Decimal, in
   return settled;
 }
 
-type PricedLine = { v: Record<string, unknown> & { id: string }; quantity: number; discount: Decimal; unitPrice: Decimal; lineTotal: Decimal; tax: Decimal };
+type PricedLine = { v: Record<string, unknown> & { id: string }; quantity: number; discount: Decimal; unitPrice: Decimal; lineTotal: Decimal; tax: Decimal; grind: Grind | null };
 
 /**
  * 計價：價格一律由資料庫讀取。keepPrices 提供時（修改訂單），原訂單已有的 SKU 沿用下單時的單價。
+ * 合併鍵是「規格＋研磨」：同款可以一包不磨、一包代磨，分成兩列。單價仍只看規格（不磨與代磨同價）。
  */
 async function priceLines(tx: Tx, items: CreateOrderInput["items"], keepPrices?: Map<string, string>) {
   if (!items.length) throw new DomainError("訂單至少需要一項商品");
   const settings = await getSettings(tx);
   const taxMode = settings.tax.mode;
   const taxRate = D(settings.tax.rate);
-  const merged = new Map<string, { quantity: number; discount: Decimal }>();
+  const variants = new Map<string, Record<string, unknown> & { id: string }>();
+  const merged = new Map<string, { variantId: string; grind: Grind | null; quantity: number; discount: Decimal }>();
   for (const it of items) {
     if (!Number.isInteger(it.quantity) || it.quantity <= 0) throw new DomainError("數量必須為正整數");
-    const prev = merged.get(it.variantId);
-    merged.set(it.variantId, { quantity: (prev?.quantity ?? 0) + it.quantity, discount: (prev?.discount ?? D(0)).add(it.discount ?? 0) });
+    let v = variants.get(it.variantId);
+    if (!v) {
+      v = await tx.must(C.variants, it.variantId, "商品品項");
+      variants.set(it.variantId, v);
+    }
+    const grind = resolveGrind(!!v.grindable, it.grind);
+    const key = `${v.id}|${grind ?? ""}`;
+    const prev = merged.get(key);
+    merged.set(key, { variantId: v.id, grind, quantity: (prev?.quantity ?? 0) + it.quantity, discount: (prev?.discount ?? D(0)).add(it.discount ?? 0) });
   }
   let subtotal = D(0);
   let discountTotal = D(0);
   let taxTotal = D(0);
   const lines: PricedLine[] = [];
-  for (const [vid, m] of merged) {
-    const v = await tx.must(C.variants, vid, "商品品項");
-    const kept = keepPrices?.get(vid);
+  for (const m of merged.values()) {
+    const v = variants.get(m.variantId)!;
+    const kept = keepPrices?.get(v.id);
     if (!kept && (v.status === "ARCHIVED" || v.productStatus === "ARCHIVED")) confirmOr(`${v.sku} 已封存，仍要下單嗎？`);
     const unitPrice = D(kept ?? (v.salePrice as string));
     const gross = unitPrice.mul(m.quantity);
@@ -160,7 +170,7 @@ async function priceLines(tx: Tx, items: CreateOrderInput["items"], keepPrices?:
     subtotal = subtotal.add(lineTotal);
     discountTotal = discountTotal.add(m.discount);
     taxTotal = taxTotal.add(tax);
-    lines.push({ v, quantity: m.quantity, discount: m.discount, unitPrice, lineTotal, tax });
+    lines.push({ v, quantity: m.quantity, discount: m.discount, unitPrice, lineTotal, tax, grind: m.grind });
   }
   return { lines, subtotal, discountTotal, taxTotal, taxMode, taxRate };
 }
@@ -180,6 +190,7 @@ async function createItems(tx: Tx, order: { id: string; orderNo: string; ordered
       discount: toDb(l.discount, 2),
       taxAmount: toDb(l.tax, 2),
       lineTotal: toDb(l.lineTotal, 2),
+      grind: l.grind,
       costSnapshot: null,
       isBundle: !!l.v.isBundle,
       bundleComponents: ((l.v.bundleComponents as Array<{ variantId: string; quantity: number }>) ?? []).map((c) => ({ variantId: c.variantId, quantity: c.quantity })),
@@ -299,8 +310,9 @@ export async function updateOrder(tx: Tx, orderId: string, input: UpdateOrderInp
   if (["PAID", "PARTIALLY_REFUNDED"].includes(o.paymentStatus as string) && !D(o.total as string).eq(settled.total)) warn(`訂單金額 ${o.total} → ${toDb(settled.total, 2)}，跟已收款不同，請自行補收或退款`);
   await createItems(tx, { id: orderId, orderNo: o.orderNo as string, orderedAt: o.orderedAt }, lines, actor);
   await refreshFulfillment(tx, orderId);
-  const before = oldItems.map((it) => `${it.skuSnapshot}×${it.quantity}`).join("、");
-  const after = lines.map((l) => `${l.v.sku}×${l.quantity}`).join("、");
+  const lineLabel = (sku: unknown, qty: unknown, grind: unknown) => `${sku}×${qty}${grind === "GROUND" ? "（代磨）" : ""}`;
+  const before = oldItems.map((it) => lineLabel(it.skuSnapshot, it.quantity, it.grind)).join("、");
+  const after = lines.map((l) => lineLabel(l.v.sku, l.quantity, l.grind)).join("、");
   audit(tx, actor, "order.update", "SalesOrder", orderId, `修改訂單 ${o.orderNo}：${before} → ${after}；金額 ${o.total} → ${toDb(settled.total, 2)}`);
   return tx.must(C.orders, orderId, "訂單");
 }
@@ -316,8 +328,9 @@ async function canMadeToOrder(tx: Tx, v: Record<string, unknown>, units: number)
 
 /** 已出貨訂單的修改：先提醒；品項與庫存不動，只更新顧客、收件、運費、備註 */
 async function updateShippedOrderInfo(tx: Tx, o: Record<string, unknown> & { id: string }, oldItems: OrderItemDoc[], input: UpdateOrderInput, actor: Actor) {
-  const before = new Map(oldItems.map((it) => [it.variantId, it.quantity]));
-  const sameItems = input.items.length === before.size && input.items.every((it) => before.get(it.variantId) === it.quantity);
+  const before = await lineQtyByGrind(tx, oldItems.map((it) => ({ variantId: it.variantId, quantity: Number(it.quantity), grind: it.grind })), true);
+  const after = await lineQtyByGrind(tx, input.items, false);
+  const sameItems = sameQtyMap(before, after);
   confirmOr(sameItems ? "這筆訂單已出貨，修改顧客、收件、運費等資料不會影響庫存。仍要修改嗎？" : "這筆訂單已出貨，品項與數量不會變更（請改用退貨），只會更新顧客、收件、運費與備註。仍要修改嗎？");
   const settled = settleAmounts(D(o.subtotal as string), o.taxMode as string, D(o.taxTotal as string), input, o);
   await tx.update(C.orders, o.id, {
@@ -338,6 +351,23 @@ async function updateShippedOrderInfo(tx: Tx, o: Record<string, unknown> & { id:
   });
   audit(tx, actor, "order.update", "SalesOrder", o.id, `修改已出貨訂單 ${o.orderNo} 的顧客／收件資料`);
   return tx.must(C.orders, o.id, "訂單");
+}
+
+/** 規格＋研磨的數量。stored 為真時沿用明細上已存的研磨，不再用現在的商品設定重算。 */
+async function lineQtyByGrind(tx: Tx, items: Array<{ variantId: string; quantity: number; grind?: unknown }>, stored: boolean) {
+  const map = new Map<string, number>();
+  for (const it of items) {
+    const grind = stored ? (it.grind === "GROUND" || it.grind === "NONE" ? it.grind : null) : resolveGrind(!!(await tx.must(C.variants, it.variantId, "商品品項")).grindable, it.grind);
+    const key = `${it.variantId}|${grind ?? ""}`;
+    map.set(key, (map.get(key) ?? 0) + it.quantity);
+  }
+  return map;
+}
+
+function sameQtyMap(a: Map<string, number>, b: Map<string, number>) {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v) return false;
+  return true;
 }
 
 async function planMadeToOrder(tx: Tx, args: { orderId: string; orderItemId: string; variant: Record<string, unknown> & { id: string }; units: number; actor: Actor }) {
@@ -405,11 +435,10 @@ export async function shipOrder(tx: Tx, orderId: string, input: { method?: strin
   if (settings.order.requirePaymentBeforeShip && o.paymentStatus !== "PAID") confirmOr("訂單尚未確認付款，仍要出貨嗎？");
   const shippedOn = input.shippedOn || todayTaipei();
   const shippedAt = taipeiNoon(shippedOn);
-  const storeName = input.pickupStoreName?.trim() || "";
-  const storeNo = input.pickupStoreNo?.trim() || "";
-  const pickup = storeName || storeNo
-    ? { pickupStoreName: storeName || (o.pickupStoreName as string | null) || null, pickupStoreNo: storeNo || (o.pickupStoreNo as string | null) || null }
-    : {};
+  // undefined＝這次沒帶，沿用訂單上的門市；null 或空字串＝這次明確清空。名稱與店號都沒有就拒絕。
+  const storeName = input.pickupStoreName === undefined ? String(o.pickupStoreName ?? "").trim() : input.pickupStoreName?.trim() || "";
+  const storeNo = input.pickupStoreNo === undefined ? String(o.pickupStoreNo ?? "").trim() : input.pickupStoreNo?.trim() || "";
+  if (!storeName && !storeNo) throw new DomainError(PICKUP_STORE_REQUIRED, "DOMAIN_ERROR", 422, { pickupStoreName: PICKUP_STORE_REQUIRED });
   const allocs = (await tx.query<AllocationDoc>(C.allocations, [["orderId", "==", orderId]])).filter((a) => a.status === "RESERVED");
   const groupId = newId();
   for (const a of allocs) {
@@ -422,7 +451,8 @@ export async function shipOrder(tx: Tx, orderId: string, input: { method?: strin
   const updated = await tx.update(C.orders, orderId, {
     fulfillmentStatus: "SHIPPED",
     shipment: { method: DELIVERY_METHOD, carrier: DELIVERY_METHOD, carrierCode: "SEVEN", trackingNo, shippingCost: toDb(input.shippingCost ?? 0, 2), shippedAt, shippedOn, note: input.note ?? null },
-    ...pickup,
+    pickupStoreName: storeName || null,
+    pickupStoreNo: storeNo || null,
     shippedAt,
     updatedAt: nowIso(),
   });

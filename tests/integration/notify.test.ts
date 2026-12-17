@@ -109,6 +109,15 @@ describe("即時通知", () => {
     expect(log.some((l) => l.ok === false && String(l.error).includes("測試"))).toBe(true);
     await expect(op("notify.test", {})).rejects.toThrow(/Telegram/);
   });
+
+  it("新訂單的代磨品項會標（代磨）", async () => {
+    await linked();
+    const f = await baseFixture();
+    await op("product.save", { id: f.product.id, name: "ATA 001 耶加雪菲", category: "COFFEE_BEAN", coffeeId: f.coffee.id, status: "ACTIVE", grindable: true });
+    sent = [];
+    await op("order.create", { customerName: "代磨通知", items: [{ variantId: f.v100.id, quantity: "1", grind: "GROUND" }], force: true });
+    expect(tg().join("")).toContain("（代磨）");
+  });
 });
 
 describe("每日彙整", () => {

@@ -26,8 +26,11 @@ test("手動訂單 → 確認匯款（不重複）→ 出貨 → 批次追溯", 
   await expect(page.getByRole("button", { name: "確認匯款" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "標記出貨" }).click();
-  await page.getByLabel("7-11 交貨便編號").fill("E2E-TRACK-1");
-  await page.getByRole("dialog").getByRole("button", { name: "確認" }).click();
+  const ship = page.getByRole("dialog");
+  await ship.getByLabel("7-11 交貨便編號").fill("E2E-TRACK-1");
+  await ship.getByLabel("取貨門市名稱").fill("E2E門市");
+  await expect(ship.getByLabel("實際物流成本（7-11 交貨便）")).toHaveValue("60");
+  await ship.getByRole("button", { name: "確認出貨" }).click();
   await expect(page.getByText("已出貨").first()).toBeVisible();
   await expect(page.getByText("E2E-TRACK-1")).toBeVisible();
   await expect(page.getByText(/包裝 PK-/).first()).toBeVisible();

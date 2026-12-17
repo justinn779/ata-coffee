@@ -122,7 +122,7 @@ async function orderMsgs(db: Firestore, orderId: string, isNew: boolean): Promis
   if (!o) return [];
   const items = (await db.collection(C.orderItems).where("orderId", "==", orderId).get()).docs.map((d) => d.data());
   const out: Array<[NotifyEvent, Msg]> = [];
-  const itemLines = items.map((i) => `・${i.nameSnapshot} ×${i.quantity}`);
+  const itemLines = items.map((i) => `・${i.nameSnapshot}${i.grind === "GROUND" ? "（代磨）" : ""} ×${i.quantity}`);
   if (isNew) {
     out.push(["newOrder", { title: `🛒 新訂單 ${o.orderNo}`, lines: [`顧客：${o.customerName}`, `金額：${money(o.total)}`, `通路：${ORDER_CHANNEL[o.channel as string] ?? o.channel ?? "其他"}`, ...itemLines, o.note ? `備註：${o.note}` : ""].filter(Boolean), path: `/orders/view/?id=${orderId}` }]);
   }

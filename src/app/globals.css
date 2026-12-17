@@ -150,6 +150,9 @@ body {
 }
 
 /* 列印：出貨單／揀貨單、商品標籤 */
+.print-mark {
+  display: none;
+}
 @page {
   size: A4;
   margin: 10mm;
@@ -167,6 +170,15 @@ body {
   }
   .print-page:last-child {
     break-after: auto;
+  }
+  /* 跨頁時每一頁都看得到這是揀貨單。螢幕上不顯示，避免和頁首標題重複。 */
+  .print-mark {
+    display: block;
+    position: fixed;
+    top: 0;
+    right: 0;
+    font-size: 12px;
+    font-weight: 700;
   }
 }
 

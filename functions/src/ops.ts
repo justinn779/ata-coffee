@@ -48,6 +48,8 @@ const moneyInt = z.preprocess((v) => {
   return v;
 }, z.string().regex(/^(?:0|[1-9]\d*)(?:\.\d+)?$/, INT_AMOUNT_ERROR).optional());
 const amountModeSchema = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(["auto", "manual"], { error: "金額模式不正確" }).optional());
+/** 沒帶或空字串＝由網域依商品決定預設。只接受不磨／代磨。 */
+const grindSchema = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(["NONE", "GROUND"], { error: "研磨只能選擇不磨或代磨" }).optional());
 /** 匯款後五碼：空白為未填；有值必須剛好 5 位數字 */
 const last5Schema = z.preprocess((v) => normalizeLast5(v), z.string().regex(/^\d{5}$/, LAST5_ERROR).nullable());
 /** 沒送這個欄位時維持 undefined，避免修改訂單時把舊值清掉。空字串則是真的要清。 */
@@ -565,7 +567,7 @@ export const OPS = {
 
   // ── 商品 ──
   "product.save": op(
-    z.object({ id: optDocId(), code: optStr(40), name: reqStr("商品名稱"), category: z.enum(["COFFEE_BEAN", "DRIP_BAG", "DRIP_BAG_SET", "GIFT_BOX", "MERCH", "OTHER"]), brandSeriesId: optDocId(), coffeeId: optDocId(), description: optStr(), flavorNotes: optStr(), status: z.enum(["DRAFT", "ACTIVE", "INACTIVE", "ARCHIVED"]), isLimited: bool(), saleStartDate: optIsoDate(), saleEndDate: optIsoDate() }),
+    z.object({ id: optDocId(), code: optStr(40), name: reqStr("商品名稱"), category: z.enum(["COFFEE_BEAN", "DRIP_BAG", "DRIP_BAG_SET", "GIFT_BOX", "MERCH", "OTHER"]), brandSeriesId: optDocId(), coffeeId: optDocId(), description: optStr(), flavorNotes: optStr(), status: z.enum(["DRAFT", "ACTIVE", "INACTIVE", "ARCHIVED"]), isLimited: bool(), grindable: bool(), saleStartDate: optIsoDate(), saleEndDate: optIsoDate() }),
     (i, ctx) => tx(ctx, (t) => saveProduct(t, i, ctx.actor)),
   ),
   "variant.save": op(
@@ -596,11 +598,12 @@ export const OPS = {
       name: reqStr("商品名稱"),
       category: z.enum(["COFFEE_BEAN", "DRIP_BAG", "DRIP_BAG_SET", "GIFT_BOX", "MERCH", "OTHER"]).default("COFFEE_BEAN"),
       coffeeId: optDocId(),
+      grindable: bool(),
       sizes: z.array(z.object({ name: reqStr("規格名稱", 100), fillWeightG: optDec("每包重量", { min: 0 }), salePrice: reqDec("售價", { min: 0 }), materialId: optDocId(), materialId2: optDocId() })).min(1, "至少要有一種規格"),
     }),
     (i, ctx) =>
       tx(ctx, async (t) => {
-        const p = await saveProduct(t, { name: i.name, category: i.category, coffeeId: i.coffeeId ?? null, status: "ACTIVE", isLimited: false }, ctx.actor);
+        const p = await saveProduct(t, { name: i.name, category: i.category, coffeeId: i.coffeeId ?? null, status: "ACTIVE", isLimited: false, grindable: i.grindable }, ctx.actor);
         for (const sz of i.sizes) {
           const mats = [sz.materialId, sz.materialId2].filter((m): m is string => !!m).map((materialId) => ({ materialId, quantityPerUnit: "1" }));
           await saveVariant(t, { productId: p.id, name: sz.name, listPrice: sz.salePrice, salePrice: sz.salePrice, fillWeightG: sz.fillWeightG ?? null, isBundle: false, stockPolicy: "STOCK_ONLY", status: "ACTIVE", materials: mats, components: [] }, ctx.actor);
@@ -628,7 +631,7 @@ export const OPS = {
       pickupStoreNo: optStr(40),
       channel: channelSchema,
       idempotencyKey: z.string().max(100).optional(),
-      items: z.array(z.object({ variantId: docId("商品"), quantity: reqInt("數量"), discount: optDec("折扣", { min: 0 }) })).min(1, "至少需要一項商品"),
+      items: z.array(z.object({ variantId: docId("商品"), quantity: reqInt("數量"), discount: optDec("折扣", { min: 0 }), grind: grindSchema })).min(1, "至少需要一項商品"),
     }),
     async (i, ctx) => {
       const r = await tx(ctx, async (t) => {
@@ -680,7 +683,7 @@ export const OPS = {
       expectedShipOn: keepDate(),
       pickupStoreName: keepStr(80),
       pickupStoreNo: keepStr(40),
-      items: z.array(z.object({ variantId: docId("商品"), quantity: reqInt("數量"), discount: optDec("折扣", { min: 0 }) })).min(1, "至少需要一項商品"),
+      items: z.array(z.object({ variantId: docId("商品"), quantity: reqInt("數量"), discount: optDec("折扣", { min: 0 }), grind: grindSchema })).min(1, "至少需要一項商品"),
     }),
     async ({ orderId, ...i }, ctx) => {
       const o = await tx(ctx, async (t) => {
@@ -698,7 +701,7 @@ export const OPS = {
     const r = await tx(ctx, (t) => confirmPayment(t, orderId, i, ctx.actor));
     return { message: r.alreadyPaid ? "此訂單先前已確認付款，未重複記錄" : "已確認付款", alreadyPaid: r.alreadyPaid };
   }),
-  "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500), pickupStoreName: optStr(80), pickupStoreNo: optStr(40) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
+  "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("實際物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500), pickupStoreName: keepStr(80), pickupStoreNo: keepStr(40) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
   "order.setPlan": op(z.object({ orderId: docId("訂單"), expectedShipOn: optIsoDate(), pickupStoreName: optStr(80), pickupStoreNo: optStr(40) }), (i, ctx) => tx(ctx, (t) => setOrderPlan(t, i.orderId, i, ctx.actor)).then(() => ({ message: "已更新出貨資訊" }))),
   "order.complete": op(z.object({ orderId: docId("訂單") }), (i, ctx) => tx(ctx, (t) => completeOrder(t, i.orderId, ctx.actor)).then(() => ({ message: "訂單已完成" }))),
   "order.delete": op(id, ({ id }, ctx) => tx(ctx, (t) => deleteOrder(t, id, ctx.actor)).then(() => ({ message: "已刪除訂單，保留的庫存已釋放" }))),

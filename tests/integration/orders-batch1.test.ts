@@ -91,8 +91,10 @@ describe("出貨日期與 7-11", () => {
     expect((await orderDoc(b.id)).pickupStoreName).toBe("新門市");
     await op("order.ship", { orderId: b.id, trackingNo: "past1", shippedOn: "2020-06-01", force: true });
     expect(((await orderDoc(b.id)).shipment as { shippedOn: string }).shippedOn).toBe("2020-06-01");
+    expect((await orderDoc(b.id)).pickupStoreName).toBe("新門市");
 
     const c = await op<{ id: string }>("order.create", { customerName: "出貨丙", items: item(f.v100.id), force: true });
+    await expect(op("order.ship", { orderId: c.id, trackingNo: "nostore", force: true })).rejects.toThrow(/請填寫取貨門市/);
     await op("order.ship", { orderId: c.id, trackingNo: "keep1", pickupStoreName: "市府門市", pickupStoreNo: "948", force: true });
     expect((await orderDoc(c.id)).pickupStoreName).toBe("市府門市");
     expect((await orderDoc(c.id)).pickupStoreNo).toBe("948");
@@ -102,6 +104,16 @@ describe("出貨日期與 7-11", () => {
     expect(sc.carrier).toBe("黑貓宅急便");
     expect(sc.trackingNo).toBe("KEEP2");
     expect((await orderDoc(c.id)).shippingMethod).toBe("宅配");
+  });
+
+  it("實際物流成本可以改成 70，負數不能出貨", async () => {
+    const f = await baseFixture();
+    const o = await op<{ id: string }>("order.create", { customerName: "運費", items: item(f.v100.id), force: true });
+    await expect(op("order.ship", { orderId: o.id, trackingNo: "NEG1", pickupStoreName: "門市", shippingCost: "-1", force: true })).rejects.toMatchObject({ fieldErrors: { shippingCost: expect.stringMatching(/實際物流成本/) } });
+    await op("order.ship", { orderId: o.id, trackingNo: "C70", pickupStoreName: "門市", shippingCost: "70", force: true });
+    expect(((await orderDoc(o.id)).shipment as { shippingCost: string }).shippingCost).toBe("70.00");
+    const costs = await docs(C.costs, "orderId", o.id);
+    expect(costs.find((c) => c.category === "SHIPPING")?.amount).toBe("70.00");
   });
 });
 

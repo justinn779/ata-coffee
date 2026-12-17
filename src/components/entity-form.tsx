@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { useFieldArray, useForm, type Control, type FieldErrors, type UseFormGetValues, type UseFormRegister, type UseFormSetValue, type UseFormWatch } from "react-hook-form";
+import { useFieldArray, useForm, useWatch, type Control, type FieldErrors, type UseFormGetValues, type UseFormRegister, type UseFormSetValue, type UseFormWatch } from "react-hook-form";
 import type { ActionResult } from "@/lib/action-result";
 import { duplicateCustomerMessage, instagramDisplay, instagramIssue, instagramKey, parseInstagram } from "@/lib/instagram";
 import { toast } from "./toast";
@@ -21,7 +21,7 @@ export type Option = { value: string; label: string };
 export interface FieldDef {
   name: string;
   label: string;
-  type?: "text" | "number" | "textarea" | "select" | "date" | "datetime" | "checkbox" | "mmss" | "email" | "password" | "array" | "hidden" | "ig";
+  type?: "text" | "number" | "textarea" | "select" | "date" | "datetime" | "checkbox" | "mmss" | "email" | "password" | "array" | "hidden" | "ig" | "segment";
   options?: Option[];
   required?: boolean;
   placeholder?: string;
@@ -30,12 +30,16 @@ export interface FieldDef {
   unit?: string;
   section?: string;
   wide?: boolean;
+  /** 在兩欄版面佔滿一整列，手機上商品下拉才不會被切掉。 */
+  full?: boolean;
   /** type=array 時的子欄位 */
   itemFields?: FieldDef[];
   addLabel?: string;
   newItem?: Record<string, string>;
   /** 另一欄等於某值才顯示。收合時仍保留已輸入的值。 */
   showWhen?: { field: string; equals: string };
+  /** 陣列子欄位：依該列的值決定要不要顯示（例如只有可代磨的品項才顯示研磨）。 */
+  showIfRow?: (row: Record<string, unknown>) => boolean;
 }
 export interface SectionDef {
   key: string;
@@ -494,6 +498,20 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
       );
       break;
     }
+    case "segment":
+      input = (
+        <div role="radiogroup" aria-label={f.label} className="flex w-full overflow-hidden rounded-lg border border-border">
+          {(f.options ?? []).map((o) => (
+            <label key={o.value} className="relative min-h-11 flex-1 cursor-pointer border-r border-border last:border-r-0">
+              <input type="radio" value={o.value} className="peer sr-only" disabled={disabled} {...register(f.name)} />
+              <span className="flex h-11 items-center justify-center px-3 text-sm peer-checked:bg-primary peer-checked:font-bold peer-checked:text-primary-fg peer-checked:before:mr-1 peer-checked:before:content-['✓'] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#34271f]">
+                {o.label}
+              </span>
+            </label>
+          ))}
+        </div>
+      );
+      break;
     case "checkbox":
       return (
         <label className={cn("flex items-center gap-2 text-sm", f.wide && "sm:col-span-2 lg:col-span-3")}>
@@ -518,7 +536,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
       );
   }
   return (
-    <div className={cn("min-w-0", f.wide && "sm:col-span-2 lg:col-span-3", hidden && "hidden")} hidden={hidden}>
+    <div className={cn("min-w-0", (f.full || f.wide) && "col-span-2", f.wide && "lg:col-span-3", hidden && "hidden")} hidden={hidden}>
       <label htmlFor={id} className="mb-1 block text-xs font-medium text-muted">
         {f.label}
         {f.required && <span className="text-danger"> *</span>}
@@ -541,15 +559,18 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
 
 function ArrayField({ f, register, errors, control }: { f: FieldDef; register: UseFormRegister<Values>; errors: FieldErrors<Values>; control: Control<Values> }) {
   const { fields, append, remove } = useFieldArray({ control, name: f.name as never });
+  const watchedRows = useWatch({ control, name: f.name as never });
+  const rows = (Array.isArray(watchedRows) ? watchedRows : []) as Array<Record<string, unknown>>;
   return (
     <div className="sm:col-span-2 lg:col-span-3">
       <p className="mb-2 text-xs font-medium text-muted">{f.label}</p>
       <div className="space-y-2">
         {fields.map((row, i) => (
           <div key={row.id} className="grid grid-cols-2 items-end gap-2 rounded-lg border border-border p-3 sm:grid-cols-[repeat(auto-fit,minmax(110px,1fr))_auto]">
-            {f.itemFields!.map((sf) => (
-              <FieldInput key={sf.name} f={{ ...sf, name: `${f.name}.${i}.${sf.name}` }} register={register} errors={errors} control={control} />
-            ))}
+            {f.itemFields!.map((sf) => {
+              if (sf.showIfRow && !sf.showIfRow(rows[i] ?? {})) return null;
+              return <FieldInput key={sf.name} f={{ ...sf, name: `${f.name}.${i}.${sf.name}`, showIfRow: undefined }} register={register} errors={errors} control={control} />;
+            })}
             <button type="button" onClick={() => remove(i)} className="h-10 rounded-lg px-2 text-sm text-danger hover:bg-danger-soft" aria-label={`移除第 ${i + 1} 列`}>
               移除
             </button>

@@ -16,7 +16,7 @@ const btn: Record<Variant, string> = {
 };
 export const buttonClass = (variant: Variant = "primary", size: "sm" | "md" = "md") =>
   cn(
-    "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors disabled:opacity-50 disabled:pointer-events-none",
+    "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34271f]",
     size === "sm" ? "h-8 px-3 text-sm" : "h-10 px-4 text-sm",
     btn[variant],
   );
@@ -164,7 +164,7 @@ export function SimpleTable({ head, rows, empty = "尚無資料", wrap = [] }: {
           {rows.map((r, i) => (
             <tr key={i} className="border-b border-border last:border-0">
               {r.map((c, j) => (
-                <td key={j} className={cn("num px-4 py-2.5 align-top", wrap.includes(j) ? "whitespace-normal break-all" : "whitespace-nowrap")}>
+                <td key={j} className={cn("num px-4 py-2.5 align-top", wrap.includes(j) ? "whitespace-normal break-words" : "whitespace-nowrap")}>
                   {c}
                 </td>
               ))}
