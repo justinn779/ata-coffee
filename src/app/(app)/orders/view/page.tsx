@@ -8,7 +8,7 @@ import { fmtDate, fmtDateTime, fmtDbDate, nowTaipeiLocal, toTaipeiLocalInput, to
 import { deadlineView, fmtTaipeiClock, fmtTaipeiMd, fmtTaipeiYmd, paymentDueAt } from "@/lib/payment-deadline";
 import { useNow } from "@/lib/use-now";
 import { ConfirmPaymentButton } from "../confirm-payment";
-import { COST_CATEGORY, FULFILL, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
+import { COST_CATEGORY, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
 import { instagramDisplay, instagramKey } from "@/lib/instagram";
 import { grindMark } from "@/lib/grind";
 import { DEFAULT_ACTUAL_SHIPPING_COST, DELIVERY_METHOD, PICKUP_STORE_REQUIRED, SHIPPING_COST_HINT, legacyShipmentText, pickupStoreLabel, shipDateShift } from "@/lib/shipping";
@@ -20,6 +20,7 @@ import { useAuth } from "@/components/auth";
 import { ActionDialog } from "@/components/action-dialog";
 import { toast } from "@/components/toast";
 import { DeleteButton } from "@/components/delete-button";
+import { OrderProgressView } from "@/components/order-progress";
 import { StatusBadge } from "@/components/status";
 import { A, Badge, Button, Card, CardBody, CardHeader, KV, LinkButton, Notice, PageHeader, SimpleTable } from "@/components/ui";
 
@@ -59,8 +60,7 @@ export default function OrderDetail() {
               title={`訂單 ${x.orderNo}`}
               description={
                 <span className="flex flex-wrap items-center gap-2">
-                  <StatusBadge map={PAYMENT} value={x.paymentStatus} />
-                  <StatusBadge map={FULFILL} value={x.fulfillmentStatus} />
+                  <OrderProgressView order={x} now={now} />
                   <span>{fmtDateTime(x.orderedAt)}</span>
                   <Badge tone="info">{ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"}</Badge>
                 </span>
@@ -161,7 +161,7 @@ export default function OrderDetail() {
             <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
               {x.fulfillmentStatus === "AWAITING_PACKAGING" && (
                 <Notice tone="warning">
-                  此訂單有接單後分裝的品項：{pos.data.filter((p) => p.status === "PLANNED").map((p) => <A key={p.id} href={`/production/view/?id=${p.id}`}>{` ${p.orderNo}`}</A>)}，完成分裝後會自動分配並轉為「可出貨」。
+                  此訂單有接單後分裝的品項：{pos.data.filter((p) => p.status === "PLANNED").map((p) => <A key={p.id} href={`/production/view/?id=${p.id}`}>{` ${p.orderNo}`}</A>)}，完成分裝後會自動分配並轉為待出貨。
                 </Notice>
               )}
               <div className="grid min-w-0 gap-6 [&>*]:min-w-0 lg:grid-cols-3">
@@ -280,6 +280,15 @@ export default function OrderDetail() {
                   )}
                 </CardBody>
               </Card>
+              <details className="rounded-[var(--radius-card)] border border-border bg-surface">
+                <summary className="cursor-pointer px-5 py-4 text-sm font-medium">管理資料</summary>
+                <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-4 text-sm">
+                  <span className="text-muted">付款狀態</span>
+                  <StatusBadge map={PAYMENT} value={x.paymentStatus} />
+                  <span className="text-muted">出貨狀態</span>
+                  <span className="font-mono text-xs">{x.fulfillmentStatus}</span>
+                </div>
+              </details>
             </div>
           </>
         );

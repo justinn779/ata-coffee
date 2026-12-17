@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const SETTINGS = ["account", "roasters", "suppliers", "equipment", "templates", "materials", "locations", "defaults", "notify", "brand", "payment", "replies", "data", "admins", "api", "audit"];
 const PAGES: Array<[string, RegExp]> = [
-  ["./", /主畫面/],
+  ["./", /早安|午安|晚安/],
   ["flavors/", /風味描述/],
   ["coffees/", /咖啡豆/],
   ["green/", /生豆來源/],
@@ -74,15 +74,16 @@ test("庫存批次頁與帳本", async ({ page }) => {
   await expect(page.getByText("烘焙產出").first()).toBeVisible();
 });
 
-test("回上一層：子頁面回到列表，列表頁回到主畫面", async ({ page }) => {
+test("回上一層：子頁面回到列表，列表頁沒有返回、由今日回到待辦", async ({ page }) => {
   await page.goto("./");
-  await page.getByRole("link", { name: "整批盤點" }).first().click();
+  await page.getByRole("button", { name: "開啟選單" }).click();
+  await page.getByRole("dialog", { name: "主選單" }).getByRole("link", { name: "整批盤點" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("整批盤點");
-  await page.getByRole("navigation", { name: "咖啡豆子功能" }).getByRole("link", { name: "庫存", exact: true }).click();
+  await page.getByRole("navigation", { name: "商品與庫存子功能" }).getByRole("link", { name: "庫存", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
-  await page.getByRole("button", { name: "回上一層" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("主畫面");
   await expect(page.getByRole("button", { name: "回上一層" })).toHaveCount(0);
+  await page.getByRole("link", { name: "今日", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/早安|午安|晚安/);
   await page.goto("customers/new/");
   await page.getByRole("button", { name: "回上一層" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("顧客");
@@ -90,11 +91,11 @@ test("回上一層：子頁面回到列表，列表頁回到主畫面", async ({
 
 test("主功能子分頁：列表頁可切換，明細頁不顯示", async ({ page }) => {
   await page.goto("inventory/");
-  const tabs = page.getByRole("navigation", { name: "咖啡豆子功能" });
+  const tabs = page.getByRole("navigation", { name: "商品與庫存子功能" });
   await expect(tabs.getByRole("link", { name: "庫存", exact: true })).toHaveAttribute("aria-current", "page");
   await tabs.getByRole("link", { name: "整批盤點" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("整批盤點");
-  await expect(page.getByRole("navigation", { name: "咖啡豆子功能" }).getByRole("link", { name: "整批盤點" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "商品與庫存子功能" }).getByRole("link", { name: "整批盤點" })).toHaveAttribute("aria-current", "page");
   await page.goto("orders/new/");
-  await expect(page.getByRole("navigation", { name: "訂單與顧客子功能" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "訂單子功能" })).toHaveCount(0);
 });

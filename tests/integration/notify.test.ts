@@ -121,7 +121,7 @@ describe("即時通知", () => {
 });
 
 describe("每日彙整", () => {
-  it("彙整待對帳、可出貨、待分裝、低庫存，並同時寄 Telegram 與 Email", async () => {
+  it("彙整待對帳、待出貨、待分裝、低庫存，並同時寄 Telegram 與 Email", async () => {
     await linked();
     const f = await baseFixture();
     const g = await receiveGreen(f.coffee.id, 5000);
@@ -133,6 +133,8 @@ describe("每日彙整", () => {
     const t = tg()[0];
     expect(t).toContain("每日彙整");
     expect(t).toContain("待對帳：1 筆");
+    expect(t).toContain("🚚 待出貨：");
+    expect(t).not.toContain("可出貨");
     expect(t).toContain("林先生");
     expect(t).toContain("待分裝：1 張");
     expect(t).toMatch(/低庫存：\d+ 項/);

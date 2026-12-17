@@ -1,176 +1,245 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Bean, Coffee, Flame, FlaskConical, Package, Plus, ShoppingBag } from "lucide-react";
-import { D, fmtGrams, fmtMoney, fmtNum, fmtPct } from "@/lib/decimal";
-import { currentMonthTaipei, fmtDate, fmtDbDate, addDaysYmd } from "@/lib/time";
-import { FULFILL, PAYMENT } from "@/lib/labels";
-import { useCol, useDocument, useOp } from "@/lib/data";
+import { format } from "date-fns";
+import { TZDate } from "@date-fns/tz";
+import { D, fmtMoney, fmtPct } from "@/lib/decimal";
+import { paymentInfoBody } from "@/lib/reply";
+import { TZ, addDaysYmd, currentMonthTaipei, monthRangeTaipei } from "@/lib/time";
+import { fmtTaipeiYmd } from "@/lib/payment-deadline";
+import { QUEUE_ACTION, QUEUE_HREF, QUEUE_KEYS, QUEUE_LABEL, firstOpenQueue, greetingWord, todayQueues, type QueueKey } from "@/lib/today-queues";
+import { useNow } from "@/lib/use-now";
+import { useCol, useDocument, useOp, type Row } from "@/lib/data";
 import { useQS } from "@/lib/page";
-import { A, Badge, Card, CardBody, CardHeader, LinkButton, PageHeader, SimpleTable, StatCard } from "@/components/ui";
-import { StatusBadge } from "@/components/status";
-import { MODULES } from "@/components/nav";
+import { useAuth } from "@/components/auth";
+import { OrderProgressView } from "@/components/order-progress";
+import { A, LinkButton, Notice } from "@/components/ui";
 import type { MonthlyReport } from "../../../functions/src/domain/reports";
 
-/** 快速新增：[連結, 圖示, 短標籤, 完整說明（滑鼠提示）] */
-const QUICK: Array<[string, typeof Bean, string, string]> = [
-  ["/green/new/", Bean, "採購", "新增生豆採購"],
-  ["/roasting/live/", Flame, "烘豆", "平板烘豆即時紀錄"],
-  ["/cupping/new/", FlaskConical, "杯測", "新增杯測"],
-  ["/brewing/new/", Coffee, "手沖", "新增手沖紀錄"],
-  ["/production/new/", Package, "分裝", "熟豆裝成商品"],
-  ["/orders/new/", ShoppingBag, "訂單", "新增手動訂單"],
-];
-
-/** 卡片標題：短標題＋數量，完整說明放滑鼠提示 */
-function Titled({ label, tip, n }: { label: string; tip?: string; n: number }) {
-  return (
-    <span title={tip} className="flex items-center gap-2">
-      {label}
-      <Badge tone="warning">{n}</Badge>
-    </span>
-  );
-}
+const QUEUE_TONE: Record<QueueKey, string> = {
+  collect: "text-warning",
+  reconcile: "text-info",
+  overdue: "text-danger",
+  ship: "text-info",
+  pack: "text-info",
+};
 
 export default function Dashboard() {
-  const router = useRouter();
-  const m = useQS("month");
-  const month = m && /^\d{4}-\d{2}$/.test(m) ? m : currentMonthTaipei();
+  const { admin } = useAuth();
+  const role = admin?.role ?? "";
+  const canWrite = role === "ADMIN" || role === "STAFF";
+  const canSeeMoney = canWrite;
+  const now = useNow();
+  const asked = useQS("q");
+  const month = currentMonthTaipei();
+  const orders = useCol("orders", [], "orderedAt", false);
   const lots = useCol("invLots");
   const items = useCol("invItems");
   const inv = useDocument("settings", "inventory");
+  const costs = useCol("costEntries");
   const pos = useCol("productionOrders", [["status", "PLANNED"]], "plannedDate", false);
-  const orders = useCol("orders", [], "orderedAt", false);
-  const roasts = useCol("roastBatches", [], "roastedAt");
-  const cups = useCol("cuppingSessions", [], "cuppedAt");
-  const brews = useCol("brewSessions", [], "brewedAt");
-  const report = useOp<MonthlyReport>("report.monthly", { month });
+  const watchReplies = role === "ADMIN" || role === "STAFF" || role === "VIEWER";
+  const payment = useDocument("paymentInfo", canWrite ? "default" : null);
+  const replies = useCol(watchReplies ? "replyTemplates" : null);
+  const notify = useDocument("settings", role === "ADMIN" ? "notify" : null);
+  const report = useOp<MonthlyReport>(canSeeMoney ? "report.monthly" : null, { month });
+  const [picked, setPicked] = useState<string[]>([]);
+
+  const queues = todayQueues(orders.data, now);
+  const active: QueueKey | null = QUEUE_KEYS.includes(asked as QueueKey) ? (asked as QueueKey) : firstOpenQueue(queues);
+  const activeRows = active ? queues[active] : [];
+  const allClear = QUEUE_KEYS.every((key) => queues[key].length === 0);
+  const z = new TZDate(now, TZ);
+  const name = admin?.name?.trim() || "ATA";
 
   const s = { lowGreenG: 3000, lowRoastedG: 500, lowFinishedPcs: 5, expiryWarnDays: 14, ...(inv.data ?? {}) };
-  const avail = lots.data.filter((l) => l.status === "AVAILABLE");
-  const sum = (kind: string, f: "onHand" | "reserved" | "available") => avail.filter((l) => l.kind === kind).reduce((t, l) => t.add(f === "available" ? D(l.onHand).sub(l.reserved) : D(l[f])), D(0));
+  const avail = lots.data.filter((lot) => lot.status === "AVAILABLE");
   const defLow: Record<string, number> = { GREEN: s.lowGreenG, ROASTED: s.lowRoastedG, FINISHED: s.lowFinishedPcs, MATERIAL: 0 };
-  const low = items.data.filter((i) => {
-    const a = avail.filter((l) => l.itemId === i.id).reduce((t, l) => t.add(D(l.onHand).sub(l.reserved)), D(0));
-    const th = i.lowStockThreshold != null ? D(i.lowStockThreshold) : D(defLow[i.kind] ?? 0);
-    return th.gt(0) && a.lt(th);
+  const low = items.data.filter((item) => {
+    const available = avail.filter((lot) => lot.itemId === item.id).reduce((sum, lot) => sum.add(D(lot.onHand).sub(lot.reserved)), D(0));
+    const threshold = item.lowStockThreshold != null ? D(item.lowStockThreshold) : D(defLow[item.kind] ?? 0);
+    return threshold.gt(0) && available.lt(threshold);
   });
-  const warnBefore = addDaysYmd(new Date(), Number(s.expiryWarnDays));
-  const expiring = avail.filter((l) => D(l.onHand).gt(0) && l.expiryDate && l.expiryDate <= warnBefore).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate)).slice(0, 8);
-  const unpaid = orders.data.filter((o) => ["UNPAID", "PENDING_CONFIRMATION"].includes(o.paymentStatus) && o.fulfillmentStatus !== "CANCELLED");
-  const ready = orders.data.filter((o) => o.fulfillmentStatus === "READY_TO_SHIP");
-  const r = report.data;
-  const anyTodo = pos.data.length > 0 || expiring.length > 0 || unpaid.length > 0 || ready.length > 0;
+  const warnBefore = addDaysYmd(new Date(now), Number(s.expiryWarnDays));
+  const expiring = avail.filter((lot) => D(lot.onHand).gt(0) && lot.expiryDate && lot.expiryDate <= warnBefore);
+  const range = monthRangeTaipei(month);
+  const missingShipping = costs.error
+    ? []
+    : orders.data.filter((order) => {
+        const shippedAt = order.shippedAt ? Date.parse(String(order.shippedAt)) : NaN;
+        if (!(shippedAt >= range.start.getTime() && shippedAt < range.end.getTime())) return false;
+        return !costs.data.some((cost) => cost.orderId === order.id && cost.category === "SHIPPING");
+      });
+  const reminders = [
+    low.length ? { href: "/inventory/?low=1", text: `低庫存 ${low.length} 項` } : null,
+    expiring.length ? { href: "/inventory/", text: `即將到期 ${expiring.length} 批` } : null,
+    missingShipping.length ? { href: `/reports/?month=${month}`, text: `物流成本未登錄 ${missingShipping.length} 筆` } : null,
+  ].filter((item): item is { href: string; text: string } => !!item);
+
+  const paymentMissing = canWrite && !payment.loading && !payment.error && !paymentInfoBody(payment.data);
+  const notifyMissing = role === "ADMIN" && !notify.loading && !notify.error && !notify.data?.hasTelegramToken && !notify.data?.hasGmailPassword;
+  const repliesMissing = watchReplies && !replies.loading && !replies.error && replies.data.length === 0;
+  const packByOrder = new Map(pos.data.filter((row) => row.orderId).map((row) => [String(row.orderId), row.id]));
 
   return (
-    <>
-      <PageHeader
-        title="主畫面"
-        actions={<input type="month" aria-label="報表月份" title="報表月份（台北時間）" value={month} onChange={(e) => router.push(`/?month=${e.target.value}`)} className="h-9 rounded-lg border border-border bg-surface px-2 text-sm text-fg" />}
-      />
-      <FunctionGrid />
-      <section aria-label="快速新增" className="mb-6 flex gap-2 overflow-x-auto pb-1">
-        {QUICK.map(([href, Icon, label, full]) => (
-          <LinkButton key={href} href={href} title={full} aria-label={full} variant={href === "/orders/new/" ? "primary" : "outline"} size="sm" className="shrink-0 gap-1">
-            <Plus size={14} aria-hidden />
-            <Icon size={16} strokeWidth={1.75} aria-hidden />
-            {label}
-          </LinkButton>
-        ))}
-      </section>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="生豆" value={fmtGrams(sum("GREEN", "onHand"))} tip={`生豆總庫存；可用 ${fmtGrams(sum("GREEN", "available"))}`} href="/inventory/?kind=GREEN" />
-        <StatCard label="熟豆" value={fmtGrams(sum("ROASTED", "onHand"))} tip={`熟豆總庫存；已預留分裝 ${fmtGrams(sum("ROASTED", "reserved"))}`} href="/inventory/?kind=ROASTED" />
-        <StatCard label="成品" value={`${fmtNum(sum("FINISHED", "onHand"), 0)} 件`} tip={`成品庫存；可售 ${fmtNum(sum("FINISHED", "available"), 0)} 件`} href="/inventory/?kind=FINISHED" />
-        <StatCard label="低庫存" value={`${low.length} 項`} tone={low.length ? "warning" : "sage"} tip={low.map((l) => String(l.name).split("｜").pop()).join("、") || "庫存充足"} href="/inventory/?low=1" />
-        <StatCard label="未付款" value={`${unpaid.length} 筆`} tone={unpaid.length ? "danger" : "sage"} tip="未付款或待對帳的訂單" href="/orders/?pay=open" />
-        <StatCard label="待出貨" value={`${ready.length} 筆`} tone={ready.length ? "info" : "sage"} tip="已備貨、等待出貨的訂單" href="/orders/?ful=READY_TO_SHIP" />
-        <StatCard label="本月營收" value={r ? fmtMoney(r.netSales) : "…"} tip={r ? `${month} 商品淨額；${r.orderCount} 筆出貨訂單` : (report.error ?? "計算中")} href={`/reports/?month=${month}`} />
-        <StatCard label="本月毛利" value={r ? fmtMoney(r.grossProfit) : "…"} tone={r?.belowFloor ? "danger" : undefined} tip={r ? `${month} 商品毛利（未稅）；毛利率 ${fmtPct(r.grossMarginPct)}${r.belowFloor ? "　低於 55% 底線" : ""}` : undefined} href={`/reports/?month=${month}`} />
-      </div>
-      {anyTodo && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          {pos.data.length > 0 && (
-            <Card>
-              <CardHeader title={<Titled label="待分裝" tip="規劃中的分裝生產單（含接單後分裝）" n={pos.data.length} />} action={<A href="/production/">全部</A>} />
-              <SimpleTable head={["生產單", "品項", "數量", "日期"]} rows={pos.data.map((p) => [<A key="a" href={`/production/view/?id=${p.id}`}>{p.orderNo}</A>, p.sku, p.plannedQty, fmtDbDate(p.plannedDate)])} />
-            </Card>
-          )}
-          {expiring.length > 0 && (
-            <Card>
-              <CardHeader title={<Titled label="即將到期" tip={`商品標示有效日期在 ${s.expiryWarnDays} 天內`} n={expiring.length} />} />
-              <SimpleTable head={["批次", "品項", "在庫", "到期"]} rows={expiring.map((l) => [<A key="a" href={`/inventory/lot/?id=${l.id}`}>{l.lotCode}</A>, l.itemName, l.unit === "G" ? fmtGrams(l.onHand) : `${fmtNum(l.onHand, 0)} 件`, fmtDbDate(l.expiryDate)])} />
-            </Card>
-          )}
-          {unpaid.length > 0 && (
-            <Card>
-              <CardHeader title={<Titled label="未付款" tip="未付款或待對帳" n={unpaid.length} />} action={<A href="/orders/?pay=open">全部</A>} />
-              <SimpleTable head={["訂單", "顧客", "金額", "付款"]} rows={unpaid.slice(0, 6).map((o) => [<A key="a" href={`/orders/view/?id=${o.id}`}>{o.orderNo}</A>, o.customerName, fmtMoney(o.total), <StatusBadge key="s" map={PAYMENT} value={o.paymentStatus} />])} />
-            </Card>
-          )}
-          {ready.length > 0 && (
-            <Card>
-              <CardHeader title={<Titled label="待出貨" n={ready.length} />} action={<A href="/orders/?ful=READY_TO_SHIP">全部</A>} />
-              <SimpleTable head={["訂單", "顧客", "金額", "狀態"]} rows={ready.slice(0, 6).map((o) => [<A key="a" href={`/orders/view/?id=${o.id}`}>{o.orderNo}</A>, o.customerName, fmtMoney(o.total), <StatusBadge key="s" map={FULFILL} value={o.fulfillmentStatus} />])} />
-            </Card>
-          )}
+    <div className="min-w-0">
+      <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="font-serif text-[22px] leading-snug font-semibold text-fg">
+            {greetingWord(z.getHours())}，{name} ☕
+          </h1>
+          <p className="mt-1 text-sm text-muted">{fmtTaipeiYmd(format(z, "yyyy-MM-dd"))}</p>
         </div>
-      )}
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <Recent title="最近烘豆" href="/roasting/" rows={roasts.data.slice(0, 5).map((x) => ({ href: `/roasting/view/?id=${x.id}`, title: x.coffeeName, sub: fmtDate(x.roastedAt), tip: `${x.batchNo}・失重 ${fmtPct(x.weightLossPercent)}・DTR ${fmtPct(x.dtrPercent)}` }))} />
-        <Recent title="最近杯測" href="/cupping/" rows={cups.data.slice(0, 5).map((x) => ({ href: `/cupping/view/?id=${x.id}`, title: x.coffeeName, sub: fmtDate(x.cuppedAt), tip: `烘後 ${x.restDays ?? "—"} 天・平均 ${fmtNum(x.totalScore, 2)}` }))} />
-        <Recent title="最近手沖" href="/brewing/" rows={brews.data.slice(0, 5).map((x) => ({ href: `/brewing/view/?id=${x.id}`, title: x.coffeeName, sub: fmtDate(x.brewedAt), tip: `烘後 ${x.restDays ?? "—"} 天・1:${fmtNum(x.ratio, 1)}・評分 ${fmtNum(x.rating, 1)}` }))} />
-      </div>
-    </>
-  );
-}
+        {canWrite && (
+          <LinkButton href="/orders/new/" className="h-11 w-full sm:w-auto">
+            ＋ 新增訂單
+          </LinkButton>
+        )}
+      </header>
 
-function Recent({ title, href, rows }: { title: string; href: string; rows: Array<{ href: string; title: string; sub: string; tip: string }> }) {
-  return (
-    <Card>
-      <CardHeader title={title} action={<A href={href}>全部</A>} />
-      <CardBody className="space-y-1">
-        {rows.length === 0 && <p className="text-sm text-muted">—</p>}
-        {rows.map((r) => (
-          <Link key={r.href} href={r.href} title={r.tip} className="flex items-baseline justify-between gap-3 rounded-lg p-2 hover:bg-surface-2">
-            <span className="truncate text-sm font-medium">{r.title}</span>
-            <span className="num shrink-0 text-xs text-muted">{r.sub}</span>
-          </Link>
-        ))}
-      </CardBody>
-    </Card>
-  );
-}
-
-/** 主功能入口：圖示＋名稱，說明放在滑鼠提示；下方為子功能 */
-function FunctionGrid() {
-  return (
-    <section aria-label="功能" className="mb-6">
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {MODULES.map((m) => {
-          const Icon = m.icon;
+      <section aria-label="待辦數字" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {QUEUE_KEYS.map((key) => {
+          const count = queues[key].length;
+          const selected = active === key;
           return (
-            <li key={m.key} title={m.desc} className="flex flex-col rounded-xl border border-border bg-surface transition-colors hover:border-primary/50">
-              <Link href={m.tabs[0].href} className="flex flex-1 items-center gap-3 rounded-xl p-4 hover:bg-primary-soft/40">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
-                  <Icon size={22} strokeWidth={1.75} aria-hidden />
-                </span>
-                <span className="font-medium">{m.label}</span>
-              </Link>
-              {m.tabs.length > 1 && (
-                <div className="flex flex-wrap gap-1 px-3 pb-3">
-                  {m.tabs.map((t) => (
-                    <Link key={t.href} href={t.href} className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-fg/75 hover:bg-primary-soft hover:text-primary">
-                      {t.label}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </li>
+            <Link key={key} href={`/?q=${key}`} aria-current={selected ? "true" : undefined} className={`block min-w-0 rounded-[var(--radius-card)] border p-4 ${selected ? "border-primary bg-primary-soft/50" : "border-border bg-surface"} ${count === 0 ? "opacity-60" : ""}`}>
+              <p className="text-sm text-muted">{QUEUE_LABEL[key]}</p>
+              <p className={`num mt-2 text-[22px] font-semibold ${count === 0 ? "text-muted" : QUEUE_TONE[key]}`}>{count}</p>
+              {count === 0 && <p className="mt-1 text-[13px] text-muted">都處理完了</p>}
+            </Link>
           );
         })}
-      </ul>
-    </section>
+      </section>
+
+      <section aria-label="待辦清單" className="mt-6 min-w-0">
+        {orders.error ? (
+          <div className="rounded-[var(--radius-card)] border border-dashed border-border-strong px-6 py-10 text-center">
+            <p className="text-sm text-fg">待辦暫時讀不到，請重新整理。</p>
+            <button type="button" onClick={() => window.location.reload()} className="mt-4 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg">
+              重新整理
+            </button>
+          </div>
+        ) : orders.loading ? (
+          <p className="text-sm text-muted">載入中…</p>
+        ) : allClear ? (
+          <div className="rounded-[var(--radius-card)] border border-dashed border-border-strong px-6 py-12 text-center">
+            <p className="text-base text-fg">今天的待辦都完成了，喝杯咖啡吧 ☕</p>
+          </div>
+        ) : active && activeRows.length === 0 ? (
+          <div className="rounded-[var(--radius-card)] border border-dashed border-border-strong px-6 py-12 text-center">
+            <p className="text-sm text-fg">這一類目前沒有要處理的訂單。</p>
+          </div>
+        ) : (
+          <div className="min-w-0 rounded-[var(--radius-card)] border border-border bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <h2 className="text-base font-semibold">{active ? QUEUE_LABEL[active] : "待辦"}</h2>
+              {canWrite && active === "ship" && picked.length > 0 && (
+                <LinkButton href={`/print/orders/?ids=${picked.join(",")}`} variant="outline" className="h-11">
+                  列印勾選的 ({picked.length})
+                </LinkButton>
+              )}
+            </div>
+            <ul className="divide-y divide-border">
+              {activeRows.slice(0, 10).map((order) => (
+                <li key={order.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+                  {canWrite && active === "ship" && (
+                    <label className="flex min-h-11 items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5"
+                        checked={picked.includes(order.id)}
+                        onChange={(e) => setPicked((prev) => (e.target.checked ? [...prev, order.id] : prev.filter((id) => id !== order.id)))}
+                        aria-label={`勾選 ${order.orderNo}`}
+                      />
+                    </label>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                      <A href={`/orders/view/?id=${order.id}`}>{order.orderNo}</A>
+                      <span>{order.customerName}</span>
+                      <span className="num">{fmtMoney(order.total)}</span>
+                    </p>
+                    <div className="mt-1">
+                      <OrderProgressView order={order} now={now} />
+                    </div>
+                    {active === "ship" && order.note ? (
+                      <p className="mt-1 truncate text-sm text-muted" title={String(order.note)}>
+                        {order.note}
+                      </p>
+                    ) : null}
+                  </div>
+                  {canWrite && active && <QueueAction queue={active} order={order} packId={packByOrder.get(order.id)} />}
+                </li>
+              ))}
+            </ul>
+            {active && activeRows.length > 10 && (
+              <p className="border-t border-border px-4 py-3 text-sm">
+                <A href={QUEUE_HREF[active]}>看全部 {activeRows.length} 筆 ›</A>
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+
+      {(reminders.length > 0 || paymentMissing || notifyMissing || repliesMissing) && (
+        <section aria-label="提醒" className="mt-6 space-y-3">
+          {reminders.length > 0 && (
+            <p className="flex flex-wrap gap-x-3 gap-y-2 text-sm">
+              {reminders.map((item) => (
+                <A key={item.text} href={item.href}>
+                  {item.text}
+                </A>
+              ))}
+            </p>
+          )}
+          {paymentMissing && <Notice tone="warning">收款資訊還沒填，含 {"{{收款資訊}}"} 的範本暫時不能複製。<A href="/settings/?s=payment"> 前往填寫</A></Notice>}
+          {notifyMissing && <Notice tone="warning">通知還沒設定，新訂單和匯款回報不會傳到手機。<A href="/settings/?s=notify"> 前往設定</A></Notice>}
+          {repliesMissing && (
+            <Notice tone="warning">
+              {canWrite ? <>還沒有回覆範本。<A href="/settings/?s=replies"> 新增範本</A></> : "還沒有回覆範本，請管理員建立。"}
+            </Notice>
+          )}
+        </section>
+      )}
+
+      {canSeeMoney && (
+        <section aria-label="本月摘要" className="mt-6 flex flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="min-w-0 text-sm">
+            {report.data ? (
+              <>
+                本月：營收 {fmtMoney(report.data.netSales)} · 毛利 {fmtMoney(report.data.grossProfit)}（{fmtPct(report.data.grossMarginPct)}）
+                {report.data.belowFloor && <span className="ml-2 font-medium text-danger">低於 55% 底線</span>}
+              </>
+            ) : report.error ? (
+              "本月摘要暫時讀不到。"
+            ) : (
+              "本月摘要計算中…"
+            )}
+          </p>
+          <LinkButton href={`/reports/?month=${month}`} variant="outline" className="h-11 w-full sm:w-auto">
+            看報表
+          </LinkButton>
+        </section>
+      )}
+
+      {canWrite && (
+        <section aria-label="常用" className="mt-6 flex flex-wrap gap-2">
+          <LinkButton href="/orders/new/" variant="outline" className="h-11">＋訂單</LinkButton>
+          <LinkButton href="/production/new/" variant="outline" className="h-11">＋分裝</LinkButton>
+          <LinkButton href="/roasting/new/" variant="outline" className="h-11">＋烘豆</LinkButton>
+          <LinkButton href="/cupping/new/" variant="outline" className="h-11">＋杯測</LinkButton>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function QueueAction({ queue, order, packId }: { queue: QueueKey; order: Row; packId?: string }) {
+  const href = queue === "pack" ? (packId ? `/production/view/?id=${packId}` : "/production/") : `/orders/view/?id=${order.id}`;
+  return (
+    <LinkButton href={href} variant="outline" className="h-11 w-full sm:w-auto">
+      {QUEUE_ACTION[queue]}
+    </LinkButton>
   );
 }

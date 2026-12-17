@@ -8,7 +8,7 @@ import { Loading } from "@/lib/page";
 function Shell({ children }: { children: React.ReactNode }) {
   const { admin, user } = useAuth();
   return (
-    <AppShell user={{ name: admin?.name ?? "管理員", email: user?.email ?? "" }} logout={async () => { await logout(); }}>
+    <AppShell user={{ name: admin?.name ?? "管理員", email: user?.email ?? "", role: admin?.role }} logout={async () => { await logout(); }}>
       <Suspense fallback={<Loading />}>{children}</Suspense>
     </AppShell>
   );

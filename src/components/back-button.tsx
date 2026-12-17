@@ -29,7 +29,7 @@ export function upperLevel(path: string, search: string, parent?: string) {
 export function BackButton({ parent }: { parent?: string }) {
   const path = usePathname();
   const router = useRouter();
-  if (path === "/") return null;
+  if (path === "/" || isListPage(path)) return null;
   const go = () => router.push(upperLevel(path, window.location.search, parent));
   return (
     <button type="button" onClick={go} className="-ml-2 shrink-0 rounded-lg p-1.5 text-fg/70 hover:bg-surface-2 hover:text-fg" aria-label="回上一層" title="回上一層">

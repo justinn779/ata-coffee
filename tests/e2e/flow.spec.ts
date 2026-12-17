@@ -15,14 +15,16 @@ test("手動訂單 → 確認入帳（不重複）→ 出貨 → 批次追溯", 
   await page.getByRole("button", { name: "建立訂單並保留庫存" }).click();
   await expect(page).toHaveURL(/\/orders\/view\/\?id=/, { timeout: 60_000 });
   await expect(page.getByRole("heading", { level: 1 })).toContainText("訂單 SO-");
-  await expect(page.getByText("可出貨").first()).toBeVisible();
+  await expect(page.getByText("待收款").first()).toBeVisible();
+  await expect(page.getByText("尚未傳收款資訊").first()).toBeVisible();
+  await expect(page.getByText("可出貨", { exact: true })).toBeHidden();
   await expect(page.getByText("已保留").first()).toBeVisible();
 
   await page.getByRole("button", { name: "確認入帳" }).click();
   const pay = page.getByRole("dialog");
   await pay.getByLabel("後五碼").fill("E2E01");
   await pay.getByRole("button", { name: "確認" }).click();
-  await expect(page.getByText("已付款").first()).toBeVisible();
+  await expect(page.getByText("待出貨").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "確認入帳" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "標記出貨" }).click();
@@ -102,7 +104,7 @@ test("出貨前修改訂單：改數量 → 重新保留，金額更新；付款
   await expect(page.locator("main").getByText("NT$ 120", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "確認入帳" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "確認" }).click();
-  await expect(page.getByText("已付款").first()).toBeVisible();
+  await expect(page.getByText("待出貨").first()).toBeVisible();
   await page.getByRole("link", { name: "修改訂單" }).click();
   await page.locator('input[name="items.0.quantity"]').fill("2");
   await page.getByRole("button", { name: "儲存修改並重新保留庫存" }).click();
@@ -136,7 +138,18 @@ test("個人帳號：顯示 Google 綁定狀態與綁定按鈕", async ({ page }
   await expect(page.getByRole("button", { name: "綁定 Google 帳號" })).toBeVisible();
 });
 
-test("列印：可出貨訂單的出貨單與揀貨單（含 Logo、批號）", async ({ page }) => {
+test("列印：待出貨訂單的出貨單與揀貨單（含 Logo、批號）", async ({ page }) => {
+  await page.goto("orders/new/");
+  await page.getByLabel("顧客名稱").fill("E2E 待出貨列印");
+  await pickSku(page, "DRIP-YRG-1");
+  await page.locator('input[name="items.0.quantity"]').fill("1");
+  await page.getByRole("button", { name: "建立訂單並保留庫存" }).click();
+  await expect(page).toHaveURL(/\/orders\/view\/\?id=/, { timeout: 60_000 });
+  await page.getByRole("button", { name: "確認入帳" }).click();
+  const pay = page.getByRole("dialog");
+  await pay.getByLabel("後五碼").fill("E2E02");
+  await pay.getByRole("button", { name: "確認" }).click();
+  await expect(page.getByText("待出貨").first()).toBeVisible();
   await page.goto("print/orders/?status=READY_TO_SHIP");
   await expect(page.getByText("出貨單").first()).toBeVisible();
   await expect(page.getByRole("img", { name: "ATA Coffee" }).first()).toBeVisible();

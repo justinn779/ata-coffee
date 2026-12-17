@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { D, fmtMoney } from "@/lib/decimal";
 import { componentGrind, grindMark } from "@/lib/grind";
+import { excludedFromShipPrint, isToShipQueue } from "@/lib/order-progress";
 import { pickupStoreLabel } from "@/lib/shipping";
 import { fmtDate, fmtDateTime } from "@/lib/time";
 import { useCol, useWhereIn, type Row } from "@/lib/data";
@@ -11,7 +12,7 @@ import { Guard, useQS, useQSList } from "@/lib/page";
 /**
  * 出貨單／揀貨單列印。
  *   /print/orders/?ids=<id,id>        指定訂單
- *   /print/orders/?status=READY_TO_SHIP  所有可出貨訂單
+ *   /print/orders/?status=READY_TO_SHIP  待出貨訂單（排除未付款、待對帳）
  *   &type=picking 揀貨單（依 SKU＋批號彙總）；預設 packing 出貨單（每張訂單一頁）
  *   &price=1 出貨單顯示金額
  */
@@ -22,7 +23,10 @@ export default function PrintOrders() {
   const showPrice = useQS("price") === "1";
   const byStatus = useCol(status ? "orders" : null, [["fulfillmentStatus", status]], "orderNo", false);
   const byIds = useWhereIn(status ? null : "orders", "__id", ids);
-  const orders = (status ? byStatus.data : byIds.data).filter((o) => o.fulfillmentStatus !== "CANCELLED").sort((a, b) => (a.orderNo < b.orderNo ? -1 : 1));
+  const fetched = (status ? byStatus.data : byIds.data).filter((o) => o.fulfillmentStatus !== "CANCELLED");
+  const shipQueue = status === "READY_TO_SHIP";
+  const excluded = shipQueue ? fetched.filter((o) => excludedFromShipPrint(o)).length : 0;
+  const orders = (shipQueue ? fetched.filter((o) => isToShipQueue(o)) : fetched).sort((a, b) => (a.orderNo < b.orderNo ? -1 : 1));
   const orderIds = orders.map((o) => o.id);
   const items = useWhereIn(orderIds.length ? "orderItems" : null, "orderId", orderIds);
   const allocs = useWhereIn(orderIds.length ? "allocations" : null, "orderId", orderIds);
@@ -64,7 +68,7 @@ export default function PrintOrders() {
                   {showPrice ? "隱藏金額" : "顯示金額"}
                 </Link>
               )}
-              <span className="ml-auto text-neutral-500">共 {orders.length} 張訂單</span>
+              <span className="ml-auto text-neutral-500">共 {orders.length} 張訂單{excluded > 0 ? `。已排除 ${excluded} 筆未收款的訂單。` : ""}</span>
               <button type="button" onClick={() => window.print()} className="rounded-lg bg-neutral-900 px-4 py-2 font-medium text-white">
                 列印
               </button>

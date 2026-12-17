@@ -5,6 +5,7 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { D, toDb } from "../../../src/lib/decimal";
 import { ORDER_CHANNEL } from "../../../src/lib/labels";
+import { isToShipQueue } from "../../../src/lib/order-progress";
 import { deadlineView, fmtTaipeiMd } from "../../../src/lib/payment-deadline";
 import { addDaysYmd, todayTaipei } from "../../../src/lib/time";
 import { C, type Actor } from "../types";
@@ -203,7 +204,7 @@ export async function buildDailySummary(db: Firestore, now = new Date()): Promis
   const overdue = unpaid.filter((o) => o.paymentInfoSentAt && Date.parse(o.paymentInfoSentAt) + 24 * 60 * 60 * 1000 <= now.getTime());
   const sentMissing = unpaid.filter((o) => !o.paymentInfoSentAt && o.orderedAt && Date.parse(o.orderedAt) + 24 * 60 * 60 * 1000 <= now.getTime());
   const pending = open.filter((o) => o.paymentStatus === "PENDING_CONFIRMATION");
-  const ready = open.filter((o) => o.fulfillmentStatus === "READY_TO_SHIP");
+  const shipQueue = open.filter((o) => isToShipQueue(o));
   const low = await lowStockItems(db);
   const warnDays = Number((inv.data()?.expiryWarnDays as number | undefined) ?? DEFAULT_SETTINGS.inventory.expiryWarnDays);
   const warnBefore = addDaysYmd(now, warnDays);
@@ -232,8 +233,8 @@ export async function buildDailySummary(db: Firestore, now = new Date()): Promis
     ...(sentMissing.length
       ? [`📝 建單超過 24 小時尚未記錄已傳收款資訊：${sentMissing.length} 筆`, ...list(sentMissing, (o) => `${o.orderNo} ${o.customerName}（建單 ${fmtTaipeiMd(String(o.orderedAt))}）`)]
       : []),
-    `🚚 可出貨：${ready.length} 筆`,
-    ...list(ready, (o) => `${o.orderNo} ${o.customerName}`),
+    `🚚 待出貨：${shipQueue.length} 筆`,
+    ...list(shipQueue, (o) => `${o.orderNo} ${o.customerName}`),
     `📦 待分裝：${pos.size} 張`,
     ...list(
       pos.docs.map((d) => d.data()),
@@ -244,7 +245,7 @@ export async function buildDailySummary(db: Firestore, now = new Date()): Promis
     `⏳ ${warnDays} 天內到期：${expiring.length} 批`,
     ...list(expiring, (l) => `${l.lotCode} ${l.itemName} 到期 ${l.expiryDate}`),
   ];
-  const nothing = !pending.length && !unpaid.length && !ready.length && !pos.size && !low.length && !expiring.length;
+  const nothing = !pending.length && !unpaid.length && !shipQueue.length && !pos.size && !low.length && !expiring.length;
   return { title: `📋 每日彙整 ${today}（週${dow}）`, lines: nothing ? [...lines.slice(0, 2), "今天沒有待處理事項 ✅"] : lines, path: "/" };
 }
 

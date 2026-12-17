@@ -235,7 +235,7 @@ async function login(page: Page, email: string) {
   await page.getByLabel("電子郵件").fill(email);
   await page.getByLabel("密碼").fill("ata-demo-2026");
   await page.getByRole("button", { name: "登入", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "主畫面" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/早安|午安|晚安/);
 }
 
 test("唯讀與員工的匯出按鈕", async ({ page }) => {
@@ -243,7 +243,8 @@ test("唯讀與員工的匯出按鈕", async ({ page }) => {
   await ensureUser("staff-a@ata.local", "STAFF");
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("./");
-  await page.getByRole("button", { name: "登出" }).click();
+  await page.getByRole("button", { name: "帳號選單" }).click();
+  await page.getByRole("menuitem", { name: "登出" }).click();
   await expect(page.getByLabel("電子郵件")).toBeVisible();
   await login(page, "viewer-a@ata.local");
   await page.goto("settings/?s=data");
@@ -258,7 +259,8 @@ test("唯讀與員工的匯出按鈕", async ({ page }) => {
   await page.screenshot({ path: `${OUT}/a2-viewer-orders-390.png`, fullPage: true });
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole("button", { name: "登出" }).click();
+  await page.getByRole("button", { name: "帳號選單" }).click();
+  await page.getByRole("menuitem", { name: "登出" }).click();
   await expect(page.getByLabel("電子郵件")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, "staff-a@ata.local");

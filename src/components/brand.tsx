@@ -16,11 +16,7 @@ export function BrandMark({ compact = false, large = false }: { compact?: boolea
       ) : (
         <>
           <img src={`${bp}/brand/logo.png`} alt="ATA Coffee" width={62} height={38} className="brand-logo h-[38px] w-auto shrink-0" />
-          <span className="hidden border-l border-border pl-2.5 text-[11px] leading-tight tracking-wider text-muted sm:block">
-            Management
-            <br />
-            System
-          </span>
+          <span className="hidden border-l border-border pl-2.5 text-sm tracking-wider text-muted sm:block">管理後台</span>
         </>
       )}
     </Link>
