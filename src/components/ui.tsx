@@ -17,7 +17,7 @@ const btn: Record<Variant, string> = {
 export const buttonClass = (variant: Variant = "primary", size: "sm" | "md" = "md") =>
   cn(
     "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34271f]",
-    size === "sm" ? "h-8 px-3 text-sm" : "h-10 px-4 text-sm",
+    size === "sm" ? "h-9 px-3 text-sm max-md:h-11" : "h-11 min-h-11 px-4 text-sm",
     btn[variant],
   );
 
@@ -38,7 +38,7 @@ export function CardHeader({ title, description, action, className }: { title: R
     <div className={cn("flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4", className)}>
       <div className="min-w-0">
         <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
-        {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
+        {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
@@ -123,19 +123,19 @@ export function KV({ items, cols = 3 }: { items: Array<[string, ReactNode]>; col
 
 export function Tabs({ tabs, active }: { tabs: Array<{ key: string; label: string; href: string; count?: number }>; active: string }) {
   return (
-    <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-border" aria-label="分頁">
+    <nav className="mb-5 flex w-full min-w-0 max-w-full gap-1 overflow-x-auto overscroll-x-contain border-b border-border pr-4" aria-label="分頁">
       {tabs.map((t) => (
         <Link
           key={t.key}
           href={t.href}
           aria-current={t.key === active ? "page" : undefined}
           className={cn(
-            "-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap",
+            "-mb-px inline-flex h-11 shrink-0 items-center border-b-2 px-3 text-sm whitespace-nowrap",
             t.key === active ? "border-primary font-medium text-primary" : "border-transparent text-muted hover:text-fg",
           )}
         >
           {t.label}
-          {t.count != null && <span className="ml-1.5 text-xs text-muted">{t.count}</span>}
+          {t.count != null && <span className="num ml-1.5">{t.count}</span>}
         </Link>
       ))}
     </nav>

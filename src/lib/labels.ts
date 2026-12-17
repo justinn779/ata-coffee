@@ -2,7 +2,7 @@ import type { Tone } from "@/components/ui";
 
 export const PAYMENT: Record<string, [string, Tone]> = {
   UNPAID: ["未付款", "danger"],
-  PENDING_CONFIRMATION: ["待對帳", "warning"],
+  PENDING_CONFIRMATION: ["待對帳", "info"],
   PAID: ["已付款", "sage"],
   REFUNDED: ["已退款", "neutral"],
   PARTIALLY_REFUNDED: ["部分退款", "warning"],
@@ -11,10 +11,10 @@ export const FULFILL: Record<string, [string, Tone]> = {
   PENDING: ["待處理", "neutral"],
   AWAITING_PACKAGING: ["待分裝", "warning"],
   READY_TO_SHIP: ["可出貨", "info"],
-  SHIPPED: ["已出貨", "primary"],
+  SHIPPED: ["已出貨", "sage"],
   COMPLETED: ["已完成", "sage"],
   CANCELLED: ["已取消", "neutral"],
-  RETURN_PROCESSING: ["退貨處理中", "danger"],
+  RETURN_PROCESSING: ["退貨處理中", "warning"],
 };
 export const PROD_STATUS: Record<string, [string, Tone]> = {
   PLANNED: ["規劃中", "warning"],

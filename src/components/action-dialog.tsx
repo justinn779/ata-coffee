@@ -40,6 +40,7 @@ export function ActionDialog({
   description,
   confirmLabel = "確認",
   variant = "primary",
+  confirmVariant,
   size = "md",
   fields = [],
   payload = {},
@@ -55,6 +56,8 @@ export function ActionDialog({
   description?: ReactNode;
   confirmLabel?: string;
   variant?: "primary" | "secondary" | "outline" | "danger" | "ghost";
+  /** 對話框裡的主要按鈕。沒指定時，危險動作用實心紅，其餘用主要色。 */
+  confirmVariant?: "primary" | "danger";
   size?: "sm" | "md";
   fields?: DialogField[];
   payload?: Record<string, unknown>;
@@ -200,11 +203,11 @@ export function ActionDialog({
             </p>
           )}
           </div>
-          <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
-            <Button type="button" variant="ghost" onClick={() => ref.current?.close()}>
+          <div className="flex flex-col gap-2 border-t border-border px-5 py-3 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" className="h-11 w-full sm:w-auto" onClick={() => ref.current?.close()}>
               取消
             </Button>
-            <Button type="submit" variant={variant === "danger" ? "danger" : "primary"} disabled={pending} className={cn("h-11", pending && "cursor-wait")}>
+            <Button type="submit" variant={confirmVariant ?? (variant === "danger" ? "danger" : "primary")} disabled={pending} className={cn("h-11 w-full sm:w-auto", pending && "cursor-wait")}>
               {pending ? "處理中…" : confirmLabel}
             </Button>
           </div>

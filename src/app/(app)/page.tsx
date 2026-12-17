@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
@@ -15,6 +15,9 @@ import { useQS } from "@/lib/page";
 import { useAuth } from "@/components/auth";
 import { OrderProgressView } from "@/components/order-progress";
 import { A, LinkButton, Notice } from "@/components/ui";
+import { ConfirmPaymentButton } from "./orders/confirm-payment";
+import { PaymentCopyDialog } from "./orders/payment-copy-dialog";
+import { ShipButton } from "./orders/ship-dialog";
 import type { MonthlyReport } from "../../../functions/src/domain/reports";
 
 const QUEUE_TONE: Record<QueueKey, string> = {
@@ -45,8 +48,13 @@ export default function Dashboard() {
   const notify = useDocument("settings", role === "ADMIN" ? "notify" : null);
   const report = useOp<MonthlyReport>(canSeeMoney ? "report.monthly" : null, { month });
   const [picked, setPicked] = useState<string[]>([]);
+  const [shotHold, setShotHold] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("shot") === "loading") setShotHold(true);
+  }, []);
 
   const queues = todayQueues(orders.data, now);
+  const todosPending = shotHold || (orders.loading && orders.data.length === 0);
   const active: QueueKey | null = QUEUE_KEYS.includes(asked as QueueKey) ? (asked as QueueKey) : firstOpenQueue(queues);
   const activeRows = active ? queues[active] : [];
   const allClear = QUEUE_KEYS.every((key) => queues[key].length === 0);
@@ -103,10 +111,14 @@ export default function Dashboard() {
           const count = queues[key].length;
           const selected = active === key;
           return (
-            <Link key={key} href={`/?q=${key}`} aria-current={selected ? "true" : undefined} className={`block min-w-0 rounded-[var(--radius-card)] border p-4 ${selected ? "border-primary bg-primary-soft/50" : "border-border bg-surface"} ${count === 0 ? "opacity-60" : ""}`}>
+            <Link key={key} href={`/?q=${key}`} aria-current={selected ? "true" : undefined} aria-busy={todosPending || undefined} className={`block min-w-0 rounded-[var(--radius-card)] border p-4 ${selected ? "border-primary bg-primary-soft/50" : "border-border bg-surface"} ${!todosPending && count === 0 ? "opacity-60" : ""}`}>
               <p className="text-sm text-muted">{QUEUE_LABEL[key]}</p>
-              <p className={`num mt-2 text-[22px] font-semibold ${count === 0 ? "text-muted" : QUEUE_TONE[key]}`}>{count}</p>
-              {count === 0 && <p className="mt-1 text-[13px] text-muted">都處理完了</p>}
+              {todosPending ? (
+                <p className="mt-2 text-sm text-muted">待辦載入中…</p>
+              ) : (
+                <p className={`num mt-2 text-[22px] font-semibold ${count === 0 ? "text-muted" : QUEUE_TONE[key]}`}>{count}</p>
+              )}
+              {!todosPending && count === 0 && <p className="mt-1 text-[13px] text-muted">都處理完了</p>}
             </Link>
           );
         })}
@@ -120,8 +132,8 @@ export default function Dashboard() {
               重新整理
             </button>
           </div>
-        ) : orders.loading ? (
-          <p className="text-sm text-muted">載入中…</p>
+        ) : todosPending ? (
+          <p className="text-sm text-muted" aria-busy="true">待辦載入中…</p>
         ) : allClear ? (
           <div className="rounded-[var(--radius-card)] border border-dashed border-border-strong px-6 py-12 text-center">
             <p className="text-base text-fg">今天的待辦都完成了，喝杯咖啡吧 ☕</p>
@@ -236,10 +248,14 @@ export default function Dashboard() {
 }
 
 function QueueAction({ queue, order, packId }: { queue: QueueKey; order: Row; packId?: string }) {
-  const href = queue === "pack" ? (packId ? `/production/view/?id=${packId}` : "/production/") : `/orders/view/?id=${order.id}`;
-  return (
-    <LinkButton href={href} variant="outline" className="h-11 w-full sm:w-auto">
-      {QUEUE_ACTION[queue]}
-    </LinkButton>
-  );
+  if (queue === "pack") {
+    return (
+      <LinkButton href={packId ? `/production/view/?id=${packId}` : "/production/"} variant="outline" className="h-11 w-full sm:w-auto">
+        {QUEUE_ACTION.pack}
+      </LinkButton>
+    );
+  }
+  if (queue === "reconcile") return <ConfirmPaymentButton order={order} variant="outline" className="h-11 w-full sm:w-auto" />;
+  if (queue === "ship") return <ShipButton order={order} variant="outline" className="h-11 w-full sm:w-auto" />;
+  return <PaymentCopyDialog order={order} label={QUEUE_ACTION[queue]} variant="outline" className="h-11 w-full sm:w-auto" />;
 }

@@ -24,11 +24,11 @@ export const QUEUE_LABEL: Record<QueueKey, string> = {
 
 /** 看全部時連到訂單列表上同一批資料。 */
 export const QUEUE_HREF: Record<QueueKey, string> = {
-  collect: "/orders/?pay=collect",
-  reconcile: "/orders/?pay=pending",
-  overdue: "/orders/?pay=overdue",
-  ship: "/orders/?ful=READY_TO_SHIP",
-  pack: "/orders/?ful=AWAITING_PACKAGING",
+  collect: "/orders/?tab=collect",
+  reconcile: "/orders/?tab=pending",
+  overdue: "/orders/?tab=collect",
+  ship: "/orders/?tab=ship",
+  pack: "/orders/?tab=ship",
 };
 
 export const QUEUE_ACTION: Record<QueueKey, string> = {

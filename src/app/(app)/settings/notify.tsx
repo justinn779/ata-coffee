@@ -44,18 +44,18 @@ export function NotifySettings() {
             }}
             sections={[
               { key: "a", title: "Email 收寄", description: "寄件帳號需搭配下方「Gmail 應用程式密碼」" },
-              { key: "b", title: "每日彙整（每天 08:30）" },
-              { key: "c", title: "即時通知：Telegram" },
-              { key: "d", title: "即時通知：Email" },
+              { key: "b", title: "每日彙整" },
+              { key: "c", title: "即時通知" },
             ]}
             fields={[
               { name: "gmailUser", label: "寄件 Gmail 帳號", type: "email", placeholder: "例：atacoffee.notify@gmail.com", section: "a" },
               { name: "emailTo", label: "收件 Email（多個以逗號分隔）", section: "a", wide: true },
               { name: "dailyTelegram", label: "傳送到 Telegram", type: "checkbox", section: "b" },
               { name: "dailyEmail", label: "寄送 Email", type: "checkbox", section: "b" },
-              ...EVENTS.map(([k, label]) => ({ name: `tg_${k}`, label, type: "checkbox" as const, section: "c" })),
-              ...EVENTS.map(([k, label]) => ({ name: `em_${k}`, label, type: "checkbox" as const, section: "d" })),
+              ...EVENTS.map(([k, label]) => ({ name: `tg_${k}`, label: `Telegram：${label}`, type: "checkbox" as const, section: "c" })),
+              ...EVENTS.map(([k, label]) => ({ name: `em_${k}`, label: `Email：${label}`, type: "checkbox" as const, section: "c" })),
             ]}
+            stepStyle="count"
             action={opAction("notify.save")}
           />
         </CardBody>

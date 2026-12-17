@@ -7,12 +7,14 @@ import type { Row } from "@/lib/data";
 import { ActionDialog } from "@/components/action-dialog";
 
 /** 確認入帳。實收金額預設等於應付；不一樣時伺服器會再問一次。 */
-export function ConfirmPaymentButton({ order, label = "確認入帳", className, size = "md" }: { order: Row; label?: string; className?: string; size?: "sm" | "md" }) {
+export function ConfirmPaymentButton({ order, label = "確認入帳", className, size = "md", variant = "primary" }: { order: Row; label?: string; className?: string; size?: "sm" | "md"; variant?: "primary" | "outline" | "ghost" }) {
   return (
     <ActionDialog
       label={label}
+      variant={variant}
       size={size}
       className={className}
+      confirmLabel="確認入帳"
       title={`確認收到 ${fmtMoney(order.total)}`}
       description="確認後只改付款狀態，不會寄訊息給顧客。重複確認不會重複記錄。"
       successMessage={`${order.orderNo} 已確認入帳`}

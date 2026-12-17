@@ -221,6 +221,20 @@ body {
     grid-template-areas: "top top" "ctl ctl" "pad log";
   }
 }
+/* 訂單明細：桌機展開工作區塊，手機仍用分段收合。
+   新版 Chrome 用 ::details-content 把未展開內容藏起來，只改 display 不夠。 */
+@media (min-width: 768px) {
+  details.desk-section > summary {
+    display: none;
+  }
+  details.desk-section > .desk-body,
+  details.desk-section::details-content {
+    display: block !important;
+    height: auto !important;
+    content-visibility: visible !important;
+  }
+}
+
 @media (min-width: 700px) and (min-height: 560px) and (orientation: landscape) {
   .roast-live {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);

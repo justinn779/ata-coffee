@@ -6,6 +6,7 @@ import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { useAuth } from "@/components/auth";
 import { DataTable } from "@/components/data-table";
+import { MobileRecordCard } from "@/components/mobile-record";
 import { LinkButton, PageHeader } from "@/components/ui";
 import { instagramDisplay } from "@/lib/instagram";
 
@@ -20,6 +21,14 @@ export default function CustomersPage() {
       <Guard loading={cs.loading} error={cs.error}>
         {() => (
           <DataTable
+            renderMobile={(row) => {
+              const customer = cs.data.find((item) => item.id === row.id);
+              if (!customer) return null;
+              const related = orders.data.filter((order) => order.customerId === customer.id && order.fulfillmentStatus !== "CANCELLED");
+              const spent = related.reduce((sum, order) => sum.add(order.total), D(0));
+              const ig = instagramDisplay(customer.instagram);
+              return <MobileRecordCard href={`/customers/view/?id=${customer.id}`} title={String(customer.name)} trailing={fmtMoney(spent)} subtitle={customer.phone || "—"} meta={<p className="text-sm text-fg">IG {ig || "—"} · {related.length} 筆訂單</p>} />;
+            }}
             columns={[
               { key: "name", label: "顧客", sortable: true },
               { key: "phone", label: "電話" },

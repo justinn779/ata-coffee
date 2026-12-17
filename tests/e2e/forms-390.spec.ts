@@ -199,6 +199,7 @@ test("匯出、毛利與物流成本未登錄", async ({ page }) => {
   await shot(page, "a4-a5-reports-390");
   await page.getByRole("link", { name: /SO-/ }).last().click();
   await expect(page.getByText("物流成本未登錄").first()).toBeVisible();
+  await page.getByText("管理資料", { exact: true }).click();
   await expect(page.getByText("商品毛利（未稅）")).toBeVisible();
   await expect(page.getByText("COGS")).toHaveCount(0);
   await expect(page.getByText("商品成本").first()).toBeVisible();

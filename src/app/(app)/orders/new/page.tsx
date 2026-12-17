@@ -81,9 +81,21 @@ export default function NewOrderPage() {
             />
             <div className="mb-4">
               {x ? (
-                <Notice>儲存時會先釋放原本保留的庫存、取消未完成的接單後分裝單，再依新內容重新保留（FIFO）。原有品項沿用下單時單價，新增品項使用目前售價。庫存不足或已收款時，會先提醒你確認。</Notice>
+                <Notice>
+                  儲存時會先釋放原本的庫存，再依新內容重新保留。
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-[13px]">怎麼保留？</summary>
+                    <p className="mt-1 text-[13px]">原有品項沿用下單時單價，新增品項使用目前售價。庫存不足或已收款時，會先提醒你確認。</p>
+                  </details>
+                </Notice>
               ) : (
-                <Notice>建立時立即保留現貨成品（依效期 FIFO 分配批次）；「可接單後分裝」的品項 若現貨不足，會自動建立分裝單並預留單一熟豆批次。庫存不足時會先提醒，確認後照樣建立，缺的件數補貨後再按「修改」重新保留。</Notice>
+                <Notice>
+                  建立時會依效期先保留現貨。庫存不夠會先提醒，確認後仍可建立。
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-[13px]">現貨不夠時？</summary>
+                    <p className="mt-1 text-[13px]">可接單後分裝的品項，會自動建立分裝單。缺的件數補貨後，再按修改重新保留。</p>
+                  </details>
+                </Notice>
               )}
             </div>
             <EntityForm
@@ -106,7 +118,7 @@ export default function NewOrderPage() {
                 { name: "channel", label: "通路", type: "select", required: true, options: opts(ORDER_CHANNEL), section: "a", wide: true },
                 { name: "instagram", label: "Instagram 帳號", type: "ig", section: "a", wide: true, showWhen: { field: "channel", equals: "INSTAGRAM" }, hint: "選填，例如 @ata_coffee。選了顧客會自動帶入。" },
                 { name: "shippingAddress", label: "收件地址", section: "a", wide: true },
-                { name: "items", label: "訂購品項", type: "array", section: "b", addLabel: "新增品項", newItem: { quantity: "1", grind: "NONE" }, itemFields: [{ name: "variantId", label: "商品品項", type: "select", required: true, full: true, options: variants }, { name: "quantity", label: "數量", type: "number", required: true }, { name: "discount", label: "單品折扣", type: "number", unit: "TWD" }, { name: "grind", label: "研磨", type: "segment", full: true, options: [{ value: "NONE", label: "不磨" }, { value: "GROUND", label: "代磨" }], hint: GRIND_HINT, showIfRow: (row) => grindable.has(String(row.variantId ?? "")) }] },
+                { name: "items", label: "訂購品項", type: "array", section: "b", addLabel: "新增品項", newItem: { quantity: "1", grind: "NONE" }, itemFields: [{ name: "variantId", label: "商品品項", type: "select", required: true, full: true, lines: true, options: variants }, { name: "quantity", label: "數量", type: "number", required: true }, { name: "discount", label: "單品折扣", type: "number", unit: "TWD" }, { name: "grind", label: "研磨", type: "segment", full: true, options: [{ value: "NONE", label: "不磨" }, { value: "GROUND", label: "代磨" }], hint: GRIND_HINT, showIfRow: (row) => grindable.has(String(row.variantId ?? "")) }] },
                 { name: "pickupStoreName", label: "取貨門市（選填）", section: "c", hint: "顧客還沒給門市可以先空白，出貨前再補。" },
                 { name: "pickupStoreNo", label: "取貨門市店號（選填）", section: "c", hint: "選填。私訊通常只問店名。" },
                 { name: "expectedShipOn", label: "預計出貨日（選填）", type: "date", section: "c", wide: true, hint: "預購商品請填大約出貨日" },

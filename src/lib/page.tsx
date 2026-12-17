@@ -42,7 +42,7 @@ export function Guard({ loading, error, missing, children }: { loading?: boolean
 }
 
 // ── 表單選項 ──
-export type Opt = { value: string; label: string };
+export type Opt = { value: string; label: string; detail?: string };
 
 export function useCoffeeOptions(): Opt[] {
   const { data } = useCol("coffees", [], "code", false);
@@ -85,7 +85,11 @@ export function useVariantOptions(opts?: { includeBundles?: boolean; activeOnly?
   const { data } = useCol("variants", [], "sku", false);
   return data
     .filter((v) => v.status !== "ARCHIVED" && v.productStatus !== "ARCHIVED" && (opts?.includeBundles !== false || !v.isBundle) && (!opts?.activeOnly || (v.status === "ACTIVE" && v.productStatus === "ACTIVE")))
-    .map((v) => ({ value: v.id, label: opts?.nameFirst ? `${v.productName} ${v.name}（${v.sku}）` : `${v.sku}｜${v.productName} ${v.name}（NT$${D(v.salePrice).toFixed(0)}）` }));
+    .map((v) => ({
+      value: v.id,
+      label: opts?.nameFirst ? `${v.productName} ${v.name}（${v.sku}）` : `${v.sku}｜${v.productName} ${v.name}（NT$${D(v.salePrice).toFixed(0)}）`,
+      detail: opts?.nameFirst ? String(v.sku ?? "") : undefined,
+    }));
 }
 
 export const toOpts = (rows: Row[], label: (r: Row) => string): Opt[] => rows.map((r) => ({ value: r.id, label: label(r) }));

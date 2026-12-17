@@ -448,7 +448,7 @@ export async function setRemittance(tx: Tx, orderId: string, input: { remittance
 
 export async function confirmPayment(tx: Tx, orderId: string, input: { method?: string; amount?: Num | null; reference?: string | null; note?: string | null; paidAt?: string }, actor: Actor) {
   const o = await tx.must(C.orders, orderId, "訂單");
-  if (o.fulfillmentStatus === "CANCELLED") confirmOr("這筆訂單已取消，仍要確認付款嗎？");
+  if (o.fulfillmentStatus === "CANCELLED") confirmOr("這筆訂單已取消，仍要確認入帳嗎？", "仍要確認入帳");
   if (["PAID", "REFUNDED", "PARTIALLY_REFUNDED"].includes(o.paymentStatus as string)) return { order: o, alreadyPaid: true };
   const amount = D(input.amount ?? (o.total as string));
   if (!amount.eq(o.total as string)) confirmOr(`實收 ${fmtNt(amount)} 與應付 ${fmtNt(o.total as string)} 不同，仍要確認入帳嗎？`, "仍要確認入帳");
@@ -468,7 +468,7 @@ export async function shipOrder(tx: Tx, orderId: string, input: { method?: strin
   if (o.fulfillmentStatus === "CANCELLED") confirmOr("這筆訂單已取消，仍要出貨嗎？");
   else if (o.fulfillmentStatus !== "READY_TO_SHIP") confirmOr("訂單還有商品沒備妥（沒有保留到庫存），出貨時只會扣已保留的部分。仍要出貨嗎？");
   const settings = await getSettings(tx);
-  if (settings.order.requirePaymentBeforeShip && o.paymentStatus !== "PAID") confirmOr("訂單尚未確認付款，仍要出貨嗎？");
+  if (settings.order.requirePaymentBeforeShip && o.paymentStatus !== "PAID") confirmOr("訂單尚未確認入帳，仍要出貨嗎？");
   const shippedOn = input.shippedOn || todayTaipei();
   const shippedAt = taipeiNoon(shippedOn);
   // undefined＝這次沒帶，沿用訂單上的門市；null 或空字串＝這次明確清空。名稱與店號都沒有就拒絕。
