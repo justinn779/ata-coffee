@@ -4,11 +4,23 @@ import fs from "node:fs";
 const LOCAL = "tests/e2e/b3-screens";
 const STORE = "/cursor/stores/bot/phase2-b3-screens";
 fs.mkdirSync(LOCAL, { recursive: true });
-fs.mkdirSync(STORE, { recursive: true });
+
+/** 驗收截圖副本。CI 沒有這個目錄時略過，不讓測試因此失敗。 */
+function storeDir(): string | null {
+  try {
+    fs.mkdirSync(STORE, { recursive: true });
+    fs.accessSync(STORE, fs.constants.W_OK);
+    return STORE;
+  } catch {
+    return null;
+  }
+}
+
+const store = storeDir();
 
 function writeShot(name: string, bytes: Buffer) {
   fs.writeFileSync(`${LOCAL}/${name}.png`, bytes);
-  fs.writeFileSync(`${STORE}/${name}.png`, bytes);
+  if (store) fs.writeFileSync(`${store}/${name}.png`, bytes);
 }
 
 async function shot(page: Page, name: string) {
