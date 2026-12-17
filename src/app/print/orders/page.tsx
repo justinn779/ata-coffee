@@ -242,7 +242,7 @@ function PickingList({ orders, items, allocs, vname, grindable }: { orders: Row[
                 <Box />
               </td>
               <td className={tdNowrap + " font-mono text-xs"}>{r.sku}</td>
-              <td className={td}>
+              <td className={td + " [word-break:keep-all]"}>
                 {r.name}
                 {(r.none > 0 || r.ground > 0) && (
                   <div className="mt-0.5">

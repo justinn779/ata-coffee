@@ -2,7 +2,7 @@ import type { Tone } from "@/components/ui";
 
 export const PAYMENT: Record<string, [string, Tone]> = {
   UNPAID: ["未付款", "danger"],
-  PENDING_CONFIRMATION: ["待確認", "warning"],
+  PENDING_CONFIRMATION: ["待對帳", "warning"],
   PAID: ["已付款", "sage"],
   REFUNDED: ["已退款", "neutral"],
   PARTIALLY_REFUNDED: ["部分退款", "warning"],

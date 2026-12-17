@@ -62,7 +62,7 @@ describe("匯款後五碼", () => {
     expect(pending.remittanceDate).toBe("2020-01-03");
 
     await op("order.confirmPayment", { orderId: created.id, reference: "00124" });
-    await expect(op("order.setRemittance", { orderId: created.id, remittanceLast5: "99999" })).rejects.toThrow(/未付款或待確認/);
+    await expect(op("order.setRemittance", { orderId: created.id, remittanceLast5: "99999" })).rejects.toThrow(/未付款或待對帳/);
     expect((await orderDoc(created.id)).remittanceLast5).toBe("00124");
   });
 });

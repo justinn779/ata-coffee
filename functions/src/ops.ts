@@ -21,7 +21,7 @@ import { MANUAL_TX_TYPES, manualAdjust, reverseTransaction, reconcile } from "./
 import { correctGreenCost, receiveGreenPurchase , updateGreenPurchase, deleteGreenPurchase} from "./domain/green";
 import { createRoastBatch, deleteRoastBatch, updateRoastBatch, type RoastExtraCost } from "./domain/roasting";
 import { cancelProductionOrder, completeProductionOrder, createProductionOrder , updateProductionOrder, reopenProductionOrder, deleteProductionOrder } from "./domain/production";
-import { addOrderCost, cancelOrder, completeOrder, confirmPayment, createOrder, createReturn, inspectReturnItem, markPaymentPending, recordRefund, setOrderPlan, setRemittance, shipOrder, updateOrder , deleteOrder } from "./domain/orders";
+import { addOrderCost, cancelOrder, completeOrder, confirmPayment, correctPaymentInfoSentAt, createOrder, createReturn, inspectReturnItem, markPaymentInfoSent, markPaymentPending, recordRefund, setOrderPlan, setRemittance, shipOrder, updateOrder , deleteOrder } from "./domain/orders";
 import { createBrew, createCupping, deleteBrew, deleteCupping, saveRecipeFromBrew, updateBrew, updateCupping } from "./domain/lab";
 import { lossStats, monthlyReport, skuPerformance } from "./domain/reports";
 import { cleanOrphanVariants, DELETABLE, deleteCostEntry, deleteMaster } from "./domain/cascade";
@@ -695,11 +695,16 @@ export const OPS = {
       return { id: o.id, message: `已修改訂單，金額 ${o.total}` };
     },
   ),
-  "order.markPending": op(z.object({ orderId: docId("訂單"), reference: optStr(100), remittanceLast5: last5Schema.optional(), remittanceDate: optIsoDate() }), (i, ctx) => tx(ctx, (t) => markPaymentPending(t, i.orderId, ctx.actor, i.reference, { remittanceLast5: i.remittanceLast5, remittanceDate: i.remittanceDate })).then(() => ({ message: "已標記為待確認" }))),
+  "order.markPending": op(z.object({ orderId: docId("訂單"), reference: optStr(100), remittanceLast5: last5Schema.optional(), remittanceDate: optIsoDate() }), (i, ctx) => tx(ctx, (t) => markPaymentPending(t, i.orderId, ctx.actor, i.reference, { remittanceLast5: i.remittanceLast5, remittanceDate: i.remittanceDate })).then(() => ({ message: "已標記為待對帳" }))),
+  "order.markPaymentInfoSent": op(z.object({ orderId: docId("訂單") }), async (i, ctx) => {
+    const r = await tx(ctx, (t) => markPaymentInfoSent(t, i.orderId, ctx.actor));
+    return { already: r.already, paymentInfoSentAt: r.order.paymentInfoSentAt, message: r.already ? "先前已記錄已傳收款資訊，沒有覆寫" : "已記錄已傳收款資訊" };
+  }),
+  "order.correctPaymentInfoSentAt": op(z.object({ orderId: docId("訂單"), sentAt: isoDateTime("已傳收款資訊時間") }), (i, ctx) => tx(ctx, (t) => correctPaymentInfoSentAt(t, i.orderId, i.sentAt, ctx.actor)).then(() => ({ message: "已更正已傳收款資訊的時間" }))),
   "order.setRemittance": op(z.object({ orderId: docId("訂單"), remittanceLast5: last5Schema, remittanceDate: optIsoDate() }), (i, ctx) => tx(ctx, (t) => setRemittance(t, i.orderId, i, ctx.actor)).then(() => ({ message: "已登錄匯款資料" }))),
-  "order.confirmPayment": op(z.object({ orderId: docId("訂單"), method: z.enum(["BANK_TRANSFER", "CASH", "CARD", "OTHER"]).default("BANK_TRANSFER"), reference: optStr(100), note: optStr(500) }), async ({ orderId, ...i }, ctx) => {
+  "order.confirmPayment": op(z.object({ orderId: docId("訂單"), method: z.enum(["BANK_TRANSFER", "CASH", "CARD", "OTHER"]).default("BANK_TRANSFER"), amount: optDec("實收金額", { min: 0 }), reference: optStr(100), note: optStr(500) }), async ({ orderId, ...i }, ctx) => {
     const r = await tx(ctx, (t) => confirmPayment(t, orderId, i, ctx.actor));
-    return { message: r.alreadyPaid ? "此訂單先前已確認付款，未重複記錄" : "已確認付款", alreadyPaid: r.alreadyPaid };
+    return { message: r.alreadyPaid ? "此訂單先前已確認入帳，未重複記錄" : `${r.order.orderNo} 已確認入帳`, alreadyPaid: r.alreadyPaid };
   }),
   "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("實際物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500), pickupStoreName: keepStr(80), pickupStoreNo: keepStr(40) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
   "order.setPlan": op(z.object({ orderId: docId("訂單"), expectedShipOn: optIsoDate(), pickupStoreName: optStr(80), pickupStoreNo: optStr(40) }), (i, ctx) => tx(ctx, (t) => setOrderPlan(t, i.orderId, i, ctx.actor)).then(() => ({ message: "已更新出貨資訊" }))),

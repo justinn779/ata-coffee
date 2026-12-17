@@ -21,6 +21,11 @@ import { allocateLotToItem, refreshFulfillment, refreshItemCostSnapshot, require
 import { availableLots, availableOf, consumeReservation, createLot, ensureCoffeeItem, ensureVariantItem, planFifo, post, releaseReservation } from "./inventory";
 import { cancelProductionOrder, createProductionOrder } from "./production";
 
+/** 二次確認用的整數金額，不加空白、不帶小數：NT$1、NT$840、NT$1,030。 */
+function fmtNt(v: Num): string {
+  return "NT$" + D(v).toDecimalPlaces(0).toNumber().toLocaleString("zh-TW");
+}
+
 export interface CreateOrderInput {
   customerId?: string | null;
   customerName: string;
@@ -394,15 +399,46 @@ export async function markPaymentPending(tx: Tx, orderId: string, actor: Actor, 
     }
     return o;
   }
+  const at = nowIso();
   audit(tx, actor, "order.paymentPending", "SalesOrder", orderId, `顧客回報匯款 ${reference ?? ""}`);
-  return tx.update(C.orders, orderId, { paymentStatus: "PENDING_CONFIRMATION", paymentReference: reference ?? null, ...patch, updatedAt: nowIso() });
+  return tx.update(C.orders, orderId, { paymentStatus: "PENDING_CONFIRMATION", paymentReference: reference ?? null, paymentReportedAt: at, ...patch, updatedAt: at });
+}
+
+/**
+ * 記錄已把收款資訊傳給顧客。只有未付款、未取消，而且還沒記過，才會寫入。
+ * 再按一次不會覆寫時間。
+ */
+export async function markPaymentInfoSent(tx: Tx, orderId: string, actor: Actor) {
+  const o = await tx.must(C.orders, orderId, "訂單");
+  if (o.fulfillmentStatus === "CANCELLED") throw new DomainError("已取消的訂單不能記錄已傳收款資訊");
+  if (o.paymentStatus !== "UNPAID") throw new DomainError("只有未付款的訂單可以記錄已傳收款資訊");
+  if (o.paymentInfoSentAt) return { order: o, already: true as const };
+  const at = nowIso();
+  audit(tx, actor, "order.markPaymentInfoSent", "SalesOrder", orderId, `已傳收款資訊 ${at}`, { paymentInfoSentAt: at });
+  const order = await tx.update(C.orders, orderId, { paymentInfoSentAt: at, paymentInfoSentBy: actor.name ?? null, updatedAt: at });
+  return { order, already: false as const };
+}
+
+/** 更正已傳收款資訊的時間。不能是未來。早於建單只提醒、不擋。 */
+export async function correctPaymentInfoSentAt(tx: Tx, orderId: string, sentAt: string, actor: Actor) {
+  const o = await tx.must(C.orders, orderId, "訂單");
+  if (!o.paymentInfoSentAt) throw new DomainError("還沒記錄已傳收款資訊，不能更正時間");
+  if (o.fulfillmentStatus === "CANCELLED") throw new DomainError("已取消的訂單不能更正時間");
+  if (!["UNPAID", "PENDING_CONFIRMATION"].includes(o.paymentStatus as string)) throw new DomainError("只有未付款或待對帳的訂單可以更正時間");
+  const at = new Date(sentAt);
+  if (Number.isNaN(at.getTime())) throw new DomainError("時間格式不正確");
+  if (at.getTime() > Date.now()) throw new DomainError("更正時間不能晚於現在");
+  if (o.orderedAt && at.getTime() < Date.parse(String(o.orderedAt))) warn("這個時間早於建單時間。若是先私訊、後建單，可以照這個時間記。");
+  const prev = String(o.paymentInfoSentAt);
+  audit(tx, actor, "order.correctPaymentInfoSentAt", "SalesOrder", orderId, `更正已傳收款資訊時間 ${prev} → ${sentAt}`, { from: prev, to: sentAt });
+  return tx.update(C.orders, orderId, { paymentInfoSentAt: sentAt, paymentInfoSentBy: actor.name ?? null, updatedAt: nowIso() });
 }
 
 /** 登錄或修改匯款後五碼與匯款日期。不改變付款狀態，也不會寄出任何訊息。 */
 export async function setRemittance(tx: Tx, orderId: string, input: { remittanceLast5?: string | null; remittanceDate?: string | null }, actor: Actor) {
   const o = await tx.must(C.orders, orderId, "訂單");
   if (o.fulfillmentStatus === "CANCELLED") throw new DomainError("已取消的訂單不能登錄匯款資料");
-  if (!["UNPAID", "PENDING_CONFIRMATION"].includes(o.paymentStatus as string)) throw new DomainError("只有未付款或待確認的訂單可以登錄匯款資料");
+  if (!["UNPAID", "PENDING_CONFIRMATION"].includes(o.paymentStatus as string)) throw new DomainError("只有未付款或待對帳的訂單可以登錄匯款資料");
   assertNotFutureYmd(input.remittanceDate, "匯款日期");
   const last5 = parseLast5(input.remittanceLast5);
   const date = input.remittanceDate ?? null;
@@ -415,7 +451,7 @@ export async function confirmPayment(tx: Tx, orderId: string, input: { method?: 
   if (o.fulfillmentStatus === "CANCELLED") confirmOr("這筆訂單已取消，仍要確認付款嗎？");
   if (["PAID", "REFUNDED", "PARTIALLY_REFUNDED"].includes(o.paymentStatus as string)) return { order: o, alreadyPaid: true };
   const amount = D(input.amount ?? (o.total as string));
-  if (!amount.eq(o.total as string)) confirmOr(`付款金額 ${amount} 與訂單金額 ${o.total} 不同，仍要記為已付款嗎？`);
+  if (!amount.eq(o.total as string)) confirmOr(`實收 ${fmtNt(amount)} 與應付 ${fmtNt(o.total as string)} 不同，仍要確認入帳嗎？`, "仍要確認入帳");
   const paidAt = input.paidAt ?? nowIso();
   tx.set(C.payments, `pay-${orderId}`, { orderId, orderNo: o.orderNo, type: "PAYMENT", method: input.method ?? "BANK_TRANSFER", amount: toDb(amount, 2), reference: input.reference ?? null, note: input.note ?? null, occurredAt: paidAt });
   const updated = await tx.update(C.orders, orderId, { paymentStatus: "PAID", paidAt, updatedAt: nowIso() });

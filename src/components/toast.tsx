@@ -22,13 +22,13 @@ export function toast(text: string, tone: Toast["tone"] = "success") {
 }
 
 // ── 提醒確認（資料之間有關聯時，先問使用者，確認後照樣執行） ──
-type Ask = { text: string; resolve: (ok: boolean) => void };
+type Ask = { text: string; confirmLabel: string; resolve: (ok: boolean) => void };
 let asking: Ask | null = null;
 
-export function askConfirm(text: string): Promise<boolean> {
+export function askConfirm(text: string, confirmLabel = "仍要繼續"): Promise<boolean> {
   return new Promise((resolve) => {
     asking?.resolve(false);
-    asking = { text, resolve };
+    asking = { text, confirmLabel, resolve };
     emit();
   });
 }
@@ -74,7 +74,7 @@ function ConfirmHost() {
             先不要
           </button>
           <button type="button" className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg" onClick={() => answer(true)}>
-            仍要繼續
+            {ask?.confirmLabel ?? "仍要繼續"}
           </button>
         </div>
       </div>

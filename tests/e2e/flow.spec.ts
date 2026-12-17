@@ -7,7 +7,7 @@ async function pickSku(page: Page, sku: string) {
   await sel.selectOption((await sel.locator("option", { hasText: sku }).getAttribute("value"))!);
 }
 
-test("手動訂單 → 確認匯款（不重複）→ 出貨 → 批次追溯", async ({ page }) => {
+test("手動訂單 → 確認入帳（不重複）→ 出貨 → 批次追溯", async ({ page }) => {
   await page.goto("orders/new/");
   await page.getByLabel("顧客名稱").fill("E2E 測試顧客");
   await pickSku(page, "DRIP-YRG-1");
@@ -18,12 +18,12 @@ test("手動訂單 → 確認匯款（不重複）→ 出貨 → 批次追溯", 
   await expect(page.getByText("可出貨").first()).toBeVisible();
   await expect(page.getByText("已保留").first()).toBeVisible();
 
-  await page.getByRole("button", { name: "確認匯款" }).click();
+  await page.getByRole("button", { name: "確認入帳" }).click();
   const pay = page.getByRole("dialog");
   await pay.getByLabel("後五碼").fill("E2E01");
   await pay.getByRole("button", { name: "確認" }).click();
   await expect(page.getByText("已付款").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "確認匯款" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "確認入帳" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "標記出貨" }).click();
   const ship = page.getByRole("dialog");
@@ -98,9 +98,9 @@ test("出貨前修改訂單：改數量 → 重新保留，金額更新；付款
   await page.getByRole("button", { name: "儲存修改並重新保留庫存" }).click();
   await expect(page).toHaveURL(/\/orders\/view\/\?id=/, { timeout: 60_000 });
   await expect(page.getByRole("cell", { name: "3", exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "確認匯款" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "確認入帳" })).toBeVisible();
   await expect(page.locator("main").getByText("NT$ 120", { exact: true }).filter({ visible: true }).first()).toBeVisible();
-  await page.getByRole("button", { name: "確認匯款" }).click();
+  await page.getByRole("button", { name: "確認入帳" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "確認" }).click();
   await expect(page.getByText("已付款").first()).toBeVisible();
   await page.getByRole("link", { name: "修改訂單" }).click();

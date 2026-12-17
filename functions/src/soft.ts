@@ -24,16 +24,20 @@ export function warn(msg: string) {
 }
 
 export class ConfirmError extends DomainError {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** 這個提醒的確認按鈕。沒給就用共用的「仍要繼續」。 */
+    public confirmLabel?: string,
+  ) {
     super(message, "CONFIRM", 409);
   }
 }
 
-export function confirmOr(msg: string) {
+export function confirmOr(msg: string, confirmLabel?: string) {
   const s = store.getStore();
   if (s?.force) {
     s.warnings.add(msg);
     return;
   }
-  throw new ConfirmError(msg);
+  throw new ConfirmError(msg, confirmLabel);
 }

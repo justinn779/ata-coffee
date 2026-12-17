@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
-import { fmtDate, fmtDateTime, fmtDbDate, todayTaipei } from "@/lib/time";
+import { fmtDate, fmtDateTime, fmtDbDate, nowTaipeiLocal, toTaipeiLocalInput, todayTaipei } from "@/lib/time";
+import { deadlineView, fmtTaipeiClock, fmtTaipeiMd, fmtTaipeiYmd, paymentDueAt } from "@/lib/payment-deadline";
+import { useNow } from "@/lib/use-now";
+import { ConfirmPaymentButton } from "../confirm-payment";
 import { COST_CATEGORY, FULFILL, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
 import { instagramDisplay, instagramKey } from "@/lib/instagram";
 import { grindMark } from "@/lib/grind";
@@ -27,6 +30,7 @@ export default function OrderDetail() {
   const { admin } = useAuth();
   const canWrite = admin?.role !== "VIEWER";
   const id = useQS("id");
+  const now = useNow();
   const o = useDocument("orders", id);
   const items = useCol("orderItems", [["orderId", id]]);
   const allocs = useCol("allocations", [["orderId", id]], "createdAt", false);
@@ -59,11 +63,9 @@ export default function OrderDetail() {
               back={{ href: "/orders/", label: "訂單管理" }}
               actions={
                 <>
-                  {canWrite && x.paymentStatus === "UNPAID" && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="標記待確認" variant="outline" title="顧客已回報匯款" payload={{ orderId: x.id }} fields={[{ name: "reference", label: "匯款備註" }, { name: "remittanceLast5", label: "匯款後五碼", type: "digits", maxLength: 5, hint: "須為 5 位數字，可含前導 0。例如 00123" }, { name: "remittanceDate", label: "匯款日期", type: "date", defaultValue: todayTaipei(), max: todayTaipei(), hint: "不可晚於今天" }]} action={opAction("order.markPending")} />}
+                  {canWrite && x.paymentStatus === "UNPAID" && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="標記待對帳" variant="outline" title="顧客已回報匯款" payload={{ orderId: x.id }} fields={[{ name: "reference", label: "匯款備註" }, { name: "remittanceLast5", label: "匯款後五碼", type: "digits", maxLength: 5, hint: "須為 5 位數字，可含前導 0。例如 00123" }, { name: "remittanceDate", label: "匯款日期", type: "date", defaultValue: todayTaipei(), max: todayTaipei(), hint: "不可晚於今天" }]} action={opAction("order.markPending")} />}
                   {canWrite && ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && <ActionDialog label="登錄匯款資料" variant="outline" title="登錄匯款後五碼" description="只記錄顧客回報的匯款資訊，不會自動確認入帳，也不會寄出訊息。" payload={{ orderId: x.id }} fields={[{ name: "remittanceLast5", label: "匯款後五碼", type: "digits", maxLength: 5, defaultValue: x.remittanceLast5 ?? "", hint: "須為 5 位數字，可含前導 0。例如 00123。留空表示清除" }, { name: "remittanceDate", label: "匯款日期", type: "date", defaultValue: x.remittanceDate || todayTaipei(), max: todayTaipei(), hint: "不可晚於今天" }]} action={opAction("order.setRemittance")} />}
-                  {canWrite && ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && (
-                    <ActionDialog label="確認匯款" title={`確認收到 ${fmtMoney(x.total)}`} description="付款確認不會異動庫存；重複確認不會重複記錄。" payload={{ orderId: x.id }} fields={[{ name: "method", label: "付款方式", type: "select", defaultValue: "BANK_TRANSFER", options: Object.entries(PAYMENT_METHOD).map(([value, label]) => ({ value, label })) }, { name: "reference", label: "後五碼", type: "digits", maxLength: 5, defaultValue: x.remittanceLast5 ?? "", hint: "須為 5 位數字，可含前導 0。例如 00123" }, { name: "note", label: "備註" }]} action={opAction("order.confirmPayment")} />
-                  )}
+                  {canWrite && ["UNPAID", "PENDING_CONFIRMATION"].includes(x.paymentStatus) && x.fulfillmentStatus !== "CANCELLED" && <ConfirmPaymentButton order={x} label="確認入帳" />}
                   {canWrite && preShip && (
                     <ActionDialog
                       label="標記出貨"
@@ -150,6 +152,7 @@ export default function OrderDetail() {
                 </>
               }
             />
+            <PaymentBanner order={x} canWrite={canWrite} now={now} />
             <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
               {x.fulfillmentStatus === "AWAITING_PACKAGING" && (
                 <Notice tone="warning">
@@ -162,13 +165,10 @@ export default function OrderDetail() {
                   <ul className="divide-y divide-border md:hidden">
                     {items.data.map((it) => (
                       <li key={it.id} className="px-5 py-3 text-sm">
-                        <p className="break-words">
-                          {it.nameSnapshot}
-                          {grindMark(it.grind) && <b>{grindMark(it.grind)}</b>}
-                        </p>
+                        <p className="break-words">{it.nameSnapshot}</p>
                         <p className="mt-1 flex flex-wrap items-center gap-2 text-muted">
                           <span>數量 {it.quantity}</span>
-                          {it.grind === "GROUND" ? <Badge tone="info">代磨</Badge> : <span>研磨 —</span>}
+                          {it.grind === "GROUND" ? <Badge tone="info">代磨</Badge> : <span>不磨</span>}
                           <span>{fmtMoney(it.lineTotal)}</span>
                         </p>
                       </li>
@@ -176,7 +176,8 @@ export default function OrderDetail() {
                     {!items.data.length && <li className="px-5 py-6 text-sm text-muted">尚無資料</li>}
                   </ul>
                   <div className="hidden md:block">
-                    <SimpleTable head={["品項編號", "商品", "研磨", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "履約方式"]} rows={items.data.map((it) => [it.skuSnapshot, <span key="n" className="inline-block min-w-48 whitespace-normal">{it.nameSnapshot}{grindMark(it.grind) && <b>{grindMark(it.grind)}</b>}</span>, it.grind === "GROUND" ? <Badge key="g" tone="info">代磨</Badge> : "—", it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} wrap={[1]} />
+                    <p className="px-5 pt-3 text-xs text-muted">欄位較多時可左右滑動，查看稅額、成本快照與履約方式。</p>
+                    <SimpleTable wide head={["品項編號", "商品", "研磨", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "履約方式"]} rows={items.data.map((it) => [it.skuSnapshot, <span key="n" className="inline-block min-w-48 whitespace-normal">{it.nameSnapshot}{grindMark(it.grind) && <b>{grindMark(it.grind)}</b>}</span>, it.grind === "GROUND" ? <Badge key="g" tone="info">代磨</Badge> : "—", it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} wrap={[1]} />
                   </div>
                   <CardBody className="border-t border-border">
                     <KV cols={4} items={[["商品小計", fmtMoney(x.subtotal)], ["單品折扣合計", fmtMoney(x.discountTotal)], ["折抵", fmtMoney(x.orderDiscount ?? 0)], [`稅額（${x.taxMode === "INCLUSIVE" ? "內含" : x.taxMode === "EXCLUSIVE" ? "外加" : "不計"} ${fmtNum(D(x.taxRate).mul(100), 1)}%）`, fmtMoney2(x.taxTotal)], ["運費", fmtMoney(x.shippingFee)], ["應付總額", <b key="t">{fmtMoney(x.total)}</b>], ["已退款", fmtMoney(x.refundedTotal)]]} />
@@ -185,7 +186,7 @@ export default function OrderDetail() {
                 <Card>
                   <CardHeader title="顧客與配送" />
                   <CardBody>
-                    <KV cols={2} items={[["顧客", x.customerId ? <A key="c" href={`/customers/view/?id=${x.customerId}`}>{x.customerName}</A> : x.customerName], ["電話", x.customerPhone], ["Email", x.customerEmail], ["Instagram", instagramDisplay(x.instagram) || "—"], ["地址", x.shippingAddress], ["通路", ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"], ["匯款後五碼", x.remittanceLast5], ["匯款日期", x.remittanceDate], ["備註", <span key="n" className="whitespace-pre-line">{[x.note, x.cancelReason && `取消原因：${x.cancelReason}`].filter(Boolean).join("\n") || "—"}</span>]]} />
+                    <KV cols={2} items={[["顧客", x.customerId ? <A key="c" href={`/customers/view/?id=${x.customerId}`}>{x.customerName}</A> : x.customerName], ["電話", x.customerPhone], ["Email", x.customerEmail], ["Instagram", instagramDisplay(x.instagram) || "—"], ["地址", x.shippingAddress], ["通路", ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"], ["匯款後五碼", x.remittanceLast5], ["匯款日期", fmtTaipeiYmd(x.remittanceDate)], ...(x.paymentInfoSentAt ? [["已傳收款資訊", `${fmtTaipeiClock(String(x.paymentInfoSentAt))} · ${x.paymentInfoSentBy || "—"}`] as [string, string]] : []), ["備註", <span key="n" className="whitespace-pre-line">{[x.note, x.cancelReason && `取消原因：${x.cancelReason}`].filter(Boolean).join("\n") || "—"}</span>]]} />
                   </CardBody>
                 </Card>
               </div>
@@ -278,6 +279,63 @@ export default function OrderDetail() {
         );
       }}
     </Guard>
+  );
+}
+
+function PaymentBanner({ order, canWrite, now }: { order: Row; canWrite: boolean; now: number }) {
+  if (order.fulfillmentStatus === "CANCELLED" || !["UNPAID", "PENDING_CONFIRMATION"].includes(String(order.paymentStatus))) return null;
+  if (order.paymentStatus === "PENDING_CONFIRMATION") {
+    return <Notice>顧客已回報匯款{order.paymentReportedAt ? `（${fmtTaipeiMd(String(order.paymentReportedAt))}）` : ""}。倒數已停止，請對照網銀後確認入帳。</Notice>;
+  }
+  if (!order.paymentInfoSentAt) {
+    return (
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <Notice>還沒記錄傳送收款資訊。私訊收款資訊給顧客後，請按「已傳收款資訊」，24 小時從這裡開始算。</Notice>
+        </div>
+        {canWrite && (
+          <ActionDialog
+            label="已傳收款資訊"
+            className="h-11 w-full sm:w-auto"
+            title="記錄已傳收款資訊？"
+            description="只記錄時間，不會寄出任何訊息。匯款期限從現在起算 24 小時。"
+            payload={{ orderId: order.id }}
+            action={async () => {
+              const r = await callOp<{ paymentInfoSentAt?: string; already?: boolean }>("order.markPaymentInfoSent", { orderId: order.id });
+              if (!r.ok || !r.data?.paymentInfoSentAt) return r;
+              const at = fmtTaipeiClock(r.data.paymentInfoSentAt);
+              const due = fmtTaipeiClock(paymentDueAt(String(r.data.paymentInfoSentAt)));
+              return { ...r, message: `已記錄：${at} 已傳收款資訊，匯款期限 ${due}` };
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+  const view = deadlineView(String(order.paymentInfoSentAt), now);
+  const due = fmtTaipeiClock(view.dueAt);
+  const text = view.overdue
+    ? `已超過匯款期限 ${view.text.replace(/^已逾期 /, "")}（期限 ${due}）。系統不會自動取消，要提醒顧客或取消訂單，請由 ATA 決定。`
+    : `匯款期限：${due}，還${view.text}。`;
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1">
+        <Notice tone={view.overdue ? "danger" : view.tone === "warning" ? "warning" : "info"}>{text}</Notice>
+      </div>
+      {canWrite && (
+        <ActionDialog
+          label="更正時間"
+          variant="outline"
+          className="h-11 w-full sm:w-auto"
+          title="更正已傳收款資訊的時間"
+          description="不能填未來的時間。早於建單時間只會提醒，不會擋住。"
+          payload={{ orderId: order.id }}
+          fields={[{ name: "sentAt", label: "已傳收款資訊時間", type: "datetime", required: true, requiredMessage: "請填寫時間", defaultValue: toTaipeiLocalInput(new Date(String(order.paymentInfoSentAt))) }]}
+          validate={(v) => (!v.sentAt ? { sentAt: "請填寫時間" } : v.sentAt > nowTaipeiLocal() ? { sentAt: "更正時間不能晚於現在" } : null)}
+          action={opAction("order.correctPaymentInfoSentAt")}
+        />
+      )}
+    </div>
   );
 }
 
