@@ -2,9 +2,12 @@
 
 import { D, fmtNum } from "@/lib/decimal";
 import { fmtDateTime } from "@/lib/time";
+import { useState } from "react";
 import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
-import { downloadCsv } from "@/lib/csv";
+import { downloadFromOp } from "@/lib/export-download";
+import { useAuth } from "@/components/auth";
+import { toast } from "@/components/toast";
 import { DataTable } from "@/components/data-table";
 import { Button, PageHeader } from "@/components/ui";
 
@@ -12,14 +15,17 @@ const TX: Record<string, string> = { RECEIPT: "入庫", ROAST_ISSUE: "烘焙領�
 const KIND: Record<string, string> = { GREEN: "生豆", ROASTED: "熟豆", FINISHED: "成品", MATERIAL: "包材" };
 
 export default function LedgerPage() {
+  const { admin } = useAuth();
+  const canExport = admin?.role === "ADMIN" || admin?.role === "STAFF";
   const txs = useCol("invTxs", [], "occurredAt");
+  const [busy, setBusy] = useState(false);
   return (
     <>
       <PageHeader
         title="庫存帳本"
         description={`共 ${txs.data.length} 筆異動（全部類別）`}
         back={{ href: "/inventory/", label: "庫存中心" }}
-        actions={<Button variant="outline" onClick={() => downloadCsv("inventory-ledger", txs.data.map((t) => ({ transactionId: t.id, groupId: t.groupId, occurredAt: t.occurredAt, kind: t.kind, item: t.itemName, lot: t.lotCode, type: t.type, quantity: t.quantity, unit: t.unit, unitCost: t.unitCost, balanceAfter: t.balanceAfter, refType: t.refType, refId: t.refId, reversesId: t.reversesId, actor: t.actorName, note: t.note })))}>匯出 CSV</Button>}
+        actions={canExport ? <Button variant="outline" className="h-11 min-h-11 w-full sm:h-10 sm:w-auto" disabled={busy} onClick={() => { setBusy(true); void downloadFromOp("export.ledger").then((r) => { setBusy(false); if (!r.ok) toast(r.error, "error"); }); }}>{busy ? "產生中…" : "匯出 CSV"}</Button> : undefined}
       />
       <Guard loading={txs.loading} error={txs.error}>
         {() => (

@@ -68,6 +68,23 @@ export function monthRangeTaipei(ym: string): { start: Date; end: Date } {
     end: new Date(Date.UTC(y, m, 1, -8)),
   };
 }
+
+/** 臺北日期（含起訖日）的 UTC 起訖 [start, end)。與 monthRangeTaipei 的整月範圍相同。 */
+export function taipeiDateRange(from: string, to: string): { start: Date; end: Date } {
+  const [y1, m1, d1] = from.split("-").map(Number);
+  const [y2, m2, d2] = to.split("-").map(Number);
+  return {
+    start: new Date(Date.UTC(y1, m1 - 1, d1, -8)),
+    end: new Date(Date.UTC(y2, m2 - 1, d2 + 1, -8)),
+  };
+}
+
+export function lastDayOfMonth(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  const day = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${ym}-${String(day).padStart(2, "0")}`;
+}
+
 export const currentMonthTaipei = () => format(inTz(new Date()), "yyyy-MM");
 
 /** 臺北日期 + N 天 → 'YYYY-MM-DD'（Firestore 版日期欄位） */

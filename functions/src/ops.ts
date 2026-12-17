@@ -24,6 +24,8 @@ import { cancelProductionOrder, completeProductionOrder, createProductionOrder ,
 import { addOrderCost, cancelOrder, completeOrder, confirmPayment, correctPaymentInfoSentAt, createOrder, createReturn, inspectReturnItem, markPaymentInfoSent, markPaymentPending, recordRefund, setOrderPlan, setRemittance, shipOrder, updateOrder , deleteOrder } from "./domain/orders";
 import { createBrew, createCupping, deleteBrew, deleteCupping, saveRecipeFromBrew, updateBrew, updateCupping } from "./domain/lab";
 import { lossStats, monthlyReport, skuPerformance } from "./domain/reports";
+import { exportBackup, exportCollection, exportLedger, exportMonthly, exportOrders, exportPayments } from "./domain/export-data";
+import { EXPORT_DENIED } from "../../src/lib/export-copy";
 import { cleanOrphanVariants, DELETABLE, deleteCostEntry, deleteMaster } from "./domain/cascade";
 import { refreshPublishedTraces, setTracePublished, traceOrder } from "./domain/traceability";
 import { addExperiment, createApiKey, deleteExperiment, deleteResearch, updateExperiment, receiveMaterial, saveProduct, saveVariant, setBaseline, setLotStatus, upsert } from "./domain/master";
@@ -92,6 +94,14 @@ async function assertCallerIsAdmin(ctx: OpCtx) {
   if (!uid) throw new DomainError(ADMIN_MANAGE_DENIED, "FORBIDDEN", 403);
   const me = await ctx.db.collection(C.admins).doc(uid).get();
   if (!me.exists || me.data()?.role !== "ADMIN") throw new DomainError(ADMIN_MANAGE_DENIED, "FORBIDDEN", 403);
+}
+
+/** 匯出與備份：唯讀在伺服器端拒絕，不沿用「無法儲存變更」。沒有管理員文件的測試呼叫者維持可匯出。 */
+export async function assertCanExport(ctx: OpCtx) {
+  const uid = ctx.actor.userId;
+  if (!uid) throw new DomainError(EXPORT_DENIED, "FORBIDDEN", 403);
+  const me = await ctx.db.collection(C.admins).doc(uid).get();
+  if (me.exists && me.data()?.role === "VIEWER") throw new DomainError(EXPORT_DENIED, "FORBIDDEN", 403);
 }
 
 /** 交易內再確認一次，避免角色在檢查後被改掉 */
@@ -714,7 +724,14 @@ export const OPS = {
   "order.refund": op(z.object({ orderId: docId("訂單"), amount: reqDec("退款金額", { positive: true }), reference: optStr(100), note: optStr(500) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => recordRefund(t, orderId, i, ctx.actor)).then(() => ({ message: "已記錄退款" }))),
   "order.return": op(z.object({ orderId: docId("訂單"), reason: optStr(500), items: z.array(z.object({ allocationId: docId("分配"), quantity: reqDec("數量", { positive: true }) })).min(1, "請選擇退貨品項") }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => createReturn(t, orderId, i, ctx.actor)).then(() => ({ message: "已建立退貨，商品進入待檢庫存（不可售）" }))),
   "order.inspectReturn": op(z.object({ returnId: docId("退貨單"), itemId: reqStr("明細"), disposition: z.enum(["RESTOCK", "SCRAP"]), note: optStr(300) }), (i, ctx) => tx(ctx, (t) => inspectReturnItem(t, i.returnId, i.itemId, i.disposition, ctx.actor, i.note)).then(() => ({ message: i.disposition === "RESTOCK" ? "檢查合格，已重新入庫" : "已報廢" }))),
-  "order.addCost": op(z.object({ orderId: docId("訂單"), category: z.enum(["SHIPPING", "PLATFORM_FEE", "PAYMENT_FEE", "ORDER_OTHER"]), amount: reqDec("金額", { positive: true }), isEstimate: boolStr(), calcNote: optStr(300) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => addOrderCost(t, orderId, i, ctx.actor)).then(() => ({ message: "已新增訂單直接成本" }))),
+  "order.addCost": op(
+    z
+      .object({ orderId: docId("訂單"), category: z.enum(["SHIPPING", "PLATFORM_FEE", "PAYMENT_FEE", "ORDER_OTHER"]), amount: reqDec("金額", { min: 0 }), isEstimate: boolStr(), calcNote: optStr(300) })
+      .superRefine((v, ctx2) => {
+        if (v.category !== "SHIPPING" && Number(v.amount) <= 0) ctx2.addIssue({ code: "custom", message: "金額必須大於 0", path: ["amount"] });
+      }),
+    ({ orderId, ...i }, ctx) => tx(ctx, (t) => addOrderCost(t, orderId, i, ctx.actor)).then(() => ({ message: "已新增訂單直接成本" })),
+  ),
   "order.trace": op(z.object({ orderId: docId("訂單") }), (i, ctx) => traceOrder(ctx.db, i.orderId)),
   "customer.save": op(z.object({ id: optDocId(), name: reqStr("顧客名稱", 100), phone: optStr(50), email: optEmail(), instagram: keepStr(100), address: optStr(500), note: optStr() }), ({ id, ...d }, ctx) =>
     tx(ctx, async (t) => {
@@ -737,6 +754,30 @@ export const OPS = {
 
   // ── 報表 ──
   "report.monthly": op(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }), (i, ctx) => monthlyReport(ctx.db, i.month)),
+  "export.collection": op(z.object({ key: z.string().min(1).max(40) }), async (i, ctx) => {
+    await assertCanExport(ctx);
+    return exportCollection(ctx.db, ctx.actor, i.key);
+  }),
+  "export.backup": op(z.object({}), async (_i, ctx) => {
+    await assertCanExport(ctx);
+    return exportBackup(ctx.db, ctx.actor);
+  }),
+  "export.orders": op(z.object({ from: z.string(), to: z.string(), basis: z.enum(["ordered", "shipped"]).default("ordered") }), async (i, ctx) => {
+    await assertCanExport(ctx);
+    return exportOrders(ctx.db, ctx.actor, i.from, i.to, i.basis);
+  }),
+  "export.payments": op(z.object({ from: z.string(), to: z.string(), basis: z.enum(["ordered", "shipped"]).default("ordered") }), async (i, ctx) => {
+    await assertCanExport(ctx);
+    return exportPayments(ctx.db, ctx.actor, i.from, i.to, i.basis);
+  }),
+  "export.report": op(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }), async (i, ctx) => {
+    await assertCanExport(ctx);
+    return exportMonthly(ctx.db, ctx.actor, i.month);
+  }),
+  "export.ledger": op(z.object({}), async (_i, ctx) => {
+    await assertCanExport(ctx);
+    return exportLedger(ctx.db, ctx.actor);
+  }),
   "report.sku": op(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }), (i, ctx) => skuPerformance(ctx.db, i.month)),
   "report.loss": op(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }), (i, ctx) => lossStats(ctx.db, i.month)),
   "cost.addPeriod": op(z.object({ amount: reqDec("金額", { positive: true }), occurredOn: isoDate("日期"), isEstimate: boolStr(), calcNote: reqStr("項目說明", 300) }), (i, ctx) =>

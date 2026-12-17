@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
+import { D, fmtMoney, fmtMoney2, fmtNum, fmtPct } from "@/lib/decimal";
+import { orderMargin } from "@/lib/margin";
+import { MISSING_SHIPPING_LABEL } from "@/lib/export-copy";
 import { fmtDate, fmtDateTime, fmtDbDate, nowTaipeiLocal, toTaipeiLocalInput, todayTaipei } from "@/lib/time";
 import { deadlineView, fmtTaipeiClock, fmtTaipeiMd, fmtTaipeiYmd, paymentDueAt } from "@/lib/payment-deadline";
 import { useNow } from "@/lib/use-now";
@@ -47,7 +49,10 @@ export default function OrderDetail() {
         const returnable = allocs.data.filter((a) => a.status === "SHIPPED" && D(a.quantity).gt(a.returnedQty ?? 0));
         const cogs = items.data.reduce((s, it) => s.add(it.costSnapshot ?? 0), D(0));
         const direct = costs.data.reduce((s, c) => s.add(c.amount), D(0));
+        const shippingCost = costs.data.filter((c) => c.category === "SHIPPING").reduce((s, c) => s.add(c.amount), D(0));
+        const missingShipping = ["SHIPPED", "COMPLETED"].includes(String(x.fulfillmentStatus)) && !costs.data.some((c) => c.category === "SHIPPING");
         const netSales = items.data.reduce((s, it) => s.add(x.taxMode === "INCLUSIVE" ? D(it.lineTotal).sub(it.taxAmount) : D(it.lineTotal)), D(0));
+        const margin = orderMargin({ taxMode: x.taxMode, taxRate: x.taxRate ?? 0, netSales, orderDiscount: x.orderDiscount ?? 0, shippingFee: x.shippingFee ?? 0, refunds: x.refundedTotal ?? 0, productCost: cogs, shippingCost, directCosts: direct });
         return (
           <>
             <PageHeader
@@ -190,7 +195,7 @@ export default function OrderDetail() {
                   </CardBody>
                 </Card>
               </div>
-              <ShipInfo order={x} canWrite={canWrite} />
+              <ShipInfo order={x} canWrite={canWrite} missingShipping={missingShipping} />
               <Card>
                 <CardHeader title="庫存批次分配" description="出貨時依此明確分配的批次扣帳" />
                 <SimpleTable head={["品項編號", "成品批次", "數量", "每件成本", "狀態"]} rows={allocs.data.map((a) => [a.sku, <A key="l" href={`/inventory/lot/?id=${a.lotId}`}>{a.lotCode}</A>, fmtNum(a.quantity, 0), fmtMoney2(a.unitCost), a.status === "RESERVED" ? <Badge key="s" tone="warning">已保留</Badge> : a.status === "SHIPPED" ? <Badge key="s" tone="sage">已出貨</Badge> : <Badge key="s">已釋放</Badge>])} empty="尚未分配批次" />
@@ -204,20 +209,21 @@ export default function OrderDetail() {
                 <Card>
                   <CardHeader
                     title="訂單損益（管理用）"
-                    description="銷貨毛利 = 商品淨額 − COGS；訂單貢獻 = 毛利 + 運費收入 − 折抵 − 訂單直接成本 − 退款"
+                    description="商品毛利 = 商品淨額 − 滿額折抵 − 退款 − 商品成本（不含運費）。折抵只扣一次。"
                     action={canWrite ? <ActionDialog label="＋ 直接成本" size="sm" variant="ghost" title="新增訂單直接成本" payload={{ orderId: x.id }} fields={[{ name: "category", label: "類別", type: "select", options: ["SHIPPING", "PLATFORM_FEE", "PAYMENT_FEE", "ORDER_OTHER"].map((c) => ({ value: c, label: COST_CATEGORY[c] })) }, { name: "amount", label: "金額", type: "number", required: true }, { name: "isEstimate", label: "成本性質", type: "select", options: [{ value: "false", label: "實際" }, { value: "true", label: "估計" }] }, { name: "calcNote", label: "計算方式" }]} action={opAction("order.addCost")} /> : undefined}
                   />
                   <SimpleTable
                     head={["項目", "金額"]}
                     rows={[
-                      ["商品銷售淨額（未稅）", fmtMoney2(netSales)],
-                      ["銷貨成本 COGS（批次快照）", fmtMoney2(cogs)],
-                      [<b key="g">銷貨毛利</b>, <b key="v">{fmtMoney2(netSales.sub(cogs))}</b>],
-                      ["運費收入", fmtMoney2(x.shippingFee)],
-                      ["折抵", `− ${fmtMoney2(x.orderDiscount ?? 0)}`],
+                      ["商品銷售淨額（未稅）", fmtMoney2(margin.netSales)],
+                      ["滿額折抵（未稅）", `− ${fmtMoney2(margin.orderDiscount)}`],
+                      ["退款（未稅）", `− ${fmtMoney2(margin.refunds)}`],
+                      ["商品成本", fmtMoney2(margin.productCost)],
+                      [<b key="g">商品毛利（未稅）</b>, <b key="v" className={margin.belowFloor ? "text-danger" : undefined}>{fmtMoney2(margin.grossProfit)}{margin.grossMarginPct != null ? `　毛利率 ${fmtPct(margin.grossMarginPct)}` : ""}{margin.belowFloor ? "　低於 55% 底線" : ""}</b>],
+                      ...(margin.shippingInclusiveProfit != null ? [["含運毛利（只算免運單）", fmtMoney2(margin.shippingInclusiveProfit)] as [string, string]] : []),
+                      ["運費收入（未稅）", fmtMoney2(margin.shippingIncome)],
                       ...costs.data.map((c) => [`${COST_CATEGORY[c.category]}${c.isEstimate ? "（估計）" : ""}`, `− ${fmtMoney2(c.amount)}`]),
-                      ["退款", `− ${fmtMoney2(x.refundedTotal)}`],
-                      [<b key="c">訂單貢獻利益</b>, <b key="v">{fmtMoney2(netSales.sub(cogs).add(x.shippingFee).sub(x.orderDiscount ?? 0).sub(direct).sub(x.refundedTotal))}</b>],
+                      [<b key="c">訂單貢獻利益</b>, <b key="v">{fmtMoney2(margin.contribution)}</b>],
                     ]}
                   />
                 </Card>
@@ -374,7 +380,7 @@ function CopyTrackingButton({ value }: { value: string }) {
   );
 }
 
-function ShipInfo({ order, canWrite }: { order: Row; canWrite: boolean }) {
+function ShipInfo({ order, canWrite, missingShipping }: { order: Row; canWrite: boolean; missingShipping: boolean }) {
   const shipped = ["SHIPPED", "COMPLETED"].includes(String(order.fulfillmentStatus));
   const pickup = pickupStoreLabel(order.pickupStoreName, order.pickupStoreNo);
   const actual = order.shipment?.shippedOn ?? (order.shipment?.shippedAt ? fmtDate(order.shipment.shippedAt) : "");
@@ -395,7 +401,10 @@ function ShipInfo({ order, canWrite }: { order: Row; canWrite: boolean }) {
           預計出貨日：{order.expectedShipOn || "未設定"}
           {shipped && <Badge className="ml-2">已出貨</Badge>}
         </p>
-        <p>實際出貨日：{actual || "—"}</p>
+        <p className="flex flex-wrap items-center gap-2">
+          <span>實際出貨日：{actual || "—"}</span>
+          {missingShipping && <Badge tone="warning">{MISSING_SHIPPING_LABEL}</Badge>}
+        </p>
         {order.shipment?.trackingNo && (
           <p className="flex flex-wrap items-center gap-2">
             <span>
