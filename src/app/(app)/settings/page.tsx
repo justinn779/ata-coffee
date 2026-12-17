@@ -5,7 +5,6 @@ import { EmailAuthProvider, GoogleAuthProvider, linkWithPopup, reauthenticateWit
 import { googleErrorMessage, googleProvider } from "@/lib/google-auth";
 import { NotifySettings } from "./notify";
 import { PaymentInfoCard, ReplyTemplatesCard } from "./service";
-import { collection, getDocs } from "firebase/firestore";
 import { getBlob, ref, uploadBytes } from "firebase/storage";
 import { fmtNum } from "@/lib/decimal";
 import { fmtDateTime } from "@/lib/time";
@@ -14,7 +13,8 @@ import { callOp, opAction } from "@/lib/api";
 import { fb } from "@/lib/firebase";
 import { useCol, useDocument, type Row } from "@/lib/data";
 import { useQS } from "@/lib/page";
-import { downloadBlob, downloadCsv } from "@/lib/csv";
+import { downloadFromOp } from "@/lib/export-download";
+import { EXPORT_DENIED } from "@/lib/export-copy";
 import { useAuth } from "@/components/auth";
 import { ActionDialog, type DialogField } from "@/components/action-dialog";
 import { MascotPlaceholder } from "@/components/brand";
@@ -371,21 +371,33 @@ const EXPORTS: Array<[string, string]> = [
   ["variants", "商品品項"],
   ["customers", "顧客（含個資，請妥善保管）"],
 ];
-const ALL_COLLECTIONS = ["admins", "auditLogs", "settings", "sequences", "uniq", "suppliers", "coffees", "greenPurchases", "greenLots", "roasters", "roastBatches", "roastCurves", "flavorTags", "cuppingTemplates", "cuppingSessions", "equipment", "brewRecipes", "brewSessions", "researchProjects", "locations", "materials", "invItems", "invLots", "invTxs", "invTxReversals", "reservations", "productionOrders", "packagingBatches", "brandSeries", "products", "variants", "customers", "orders", "orderItems", "allocations", "payments", "returns", "costEntries", "costRules", "traces", "brandAssets"];
-
 function DataExport() {
   const { admin } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
-  const collections = admin?.role === "VIEWER" ? ALL_COLLECTIONS : [...ALL_COLLECTIONS, "paymentInfo", "replyTemplates"];
-  const grab = async (col: string) => (await getDocs(collection(fb().db, col))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const [error, setError] = useState<string | null>(null);
+  if (admin?.role === "VIEWER") return <p className="text-sm">{EXPORT_DENIED}</p>;
+  const run = async (id: string, op: string, input: unknown, done?: string) => {
+    setBusy(id);
+    setError(null);
+    const r = await downloadFromOp(op, input);
+    setBusy(null);
+    if (!r.ok) {
+      setError(r.error);
+      toast(r.error, "error");
+      return;
+    }
+    if (done) toast(done);
+  };
+  const btn = "h-11 min-h-11 w-full sm:h-8 sm:min-h-0 sm:w-auto";
   return (
     <div className="grid gap-6">
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <Card>
         <CardHeader title="資料匯出（CSV，UTF-8 BOM，Excel 可直接開啟）" />
-        <CardBody className="flex flex-wrap gap-2">
+        <CardBody className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {EXPORTS.map(([k, l]) => (
-            <Button key={k} variant="outline" size="sm" disabled={busy === k} onClick={async () => { setBusy(k); downloadCsv(k, await grab(k)); setBusy(null); }}>
-              ⬇ {l}
+            <Button key={k} variant="outline" size="sm" className={btn} disabled={busy != null} onClick={() => void run(k, "export.collection", { key: k })}>
+              {busy === k ? "產生中…" : `⬇ ${l}`}
             </Button>
           ))}
         </CardBody>
@@ -393,18 +405,8 @@ function DataExport() {
       <Card>
         <CardHeader title="完整備份（JSON）" description="下載所有集合的完整 JSON 快照，建議每週存到離線位置。正式環境另應啟用 Firestore 排程備份（見部署文件）。" />
         <CardBody>
-          <Button
-            disabled={busy === "all"}
-            onClick={async () => {
-              setBusy("all");
-              const out: Record<string, unknown[]> = {};
-              for (const c of collections) out[c] = await grab(c);
-              downloadBlob(`ata-backup-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}.json`, new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), collections: out }, null, 1)], { type: "application/json" }));
-              setBusy(null);
-              toast("備份檔已下載");
-            }}
-          >
-            {busy === "all" ? "匯出中…" : "下載完整備份"}
+          <Button className={btn} disabled={busy != null} onClick={() => void run("all", "export.backup", {}, "備份檔已下載")}>
+            {busy === "all" ? "產生中…" : "下載完整備份"}
           </Button>
         </CardBody>
       </Card>

@@ -481,7 +481,8 @@ export async function shipOrder(tx: Tx, orderId: string, input: { method?: strin
     await consumeReservation(tx, a.reservationId, "SHIPMENT_ISSUE", { actor, refType: "SalesOrder", refId: o.id, groupId, note: `出貨 ${o.orderNo}` });
     await tx.update(C.allocations, a.id, { status: "SHIPPED", shippedAt });
   }
-  if (input.shippingCost != null && D(input.shippingCost).gt(0)) {
+  // 0 也要留下配送成本紀錄，月結才不會把「沒有費用」當成尚未登錄。
+  if (input.shippingCost != null) {
     tx.create(C.costs, { category: "SHIPPING", target: "SALES_ORDER", amount: toDb(input.shippingCost, 2), isEstimate: false, occurredOn: addDaysYmd(new Date(shippedAt), 0), roastBatchId: null, productionOrderId: null, orderId: o.id, calcNote: "出貨時輸入之實際物流成本", note: null, createdAt: nowIso() });
   }
   const updated = await tx.update(C.orders, orderId, {

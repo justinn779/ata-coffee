@@ -326,7 +326,7 @@ export function EntityForm({
               {s.description && <p className="mt-0.5 text-xs text-muted">{s.description}</p>}
             </div>
           )}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div data-form-grid className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {fieldsOf(s.key).map((f) => {
               const shown = !f.showWhen || String(watched[f.showWhen.field] ?? "") === f.showWhen.equals;
               return <FieldInput key={f.name} f={f} register={register} errors={formState.errors} control={control} hidden={!shown} disabled={readOnly} setError={setError} clearErrors={clearErrors} />;
@@ -514,10 +514,16 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
       break;
     case "checkbox":
       return (
-        <label className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-sm", f.wide && "sm:col-span-2 lg:col-span-3")}>
-          <input type="checkbox" className="h-4 w-4 accent-[var(--primary)]" {...register(f.name)} />
-          <span className="whitespace-nowrap">{f.label}</span>
-          {f.hint && <span className="basis-full text-xs text-muted">（{f.hint}）</span>}
+        <label
+          data-form-field={f.name}
+          hidden={hidden}
+          className={cn("flex min-h-11 cursor-pointer items-start gap-2 py-2.5 text-sm", "col-span-full", f.wide ? "sm:col-span-2 lg:col-span-3" : "sm:col-span-1", hidden && "hidden")}
+        >
+          <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" {...register(f.name)} />
+          <span className="min-w-0 flex-1 whitespace-normal leading-5">
+            {f.label}
+            {f.hint && <span className="mt-0.5 block text-xs font-normal text-muted">（{f.hint}）</span>}
+          </span>
         </label>
       );
     default:
@@ -536,7 +542,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
       );
   }
   return (
-    <div className={cn("min-w-0", (f.full || f.wide) && "col-span-2", f.wide && "lg:col-span-3", hidden && "hidden")} hidden={hidden}>
+    <div data-form-field={f.name} className={cn("min-w-0", (f.full || f.wide) && "col-span-full sm:col-span-2", f.wide && "lg:col-span-3", hidden && "hidden")} hidden={hidden}>
       <label htmlFor={id} className="mb-1 block text-xs font-medium text-muted">
         {f.label}
         {f.required && <span className="text-danger"> *</span>}
@@ -562,7 +568,7 @@ function ArrayField({ f, register, errors, control }: { f: FieldDef; register: U
   const watchedRows = useWatch({ control, name: f.name as never });
   const rows = (Array.isArray(watchedRows) ? watchedRows : []) as Array<Record<string, unknown>>;
   return (
-    <div className="sm:col-span-2 lg:col-span-3">
+    <div data-form-field={f.name} className="col-span-full sm:col-span-2 lg:col-span-3">
       <p className="mb-2 text-xs font-medium text-muted">{f.label}</p>
       <div className="space-y-2">
         {fields.map((row, i) => (

@@ -13,7 +13,8 @@ import { C } from "../functions/src/types";
 import { createCupping, createBrew } from "../functions/src/domain/lab";
 import { saveCurve } from "../functions/src/domain/curves";
 import { withComputedRor, type CurvePoint } from "../functions/src/curves/parse";
-import { toTaipeiLocalInput } from "../src/lib/time";
+import { monthlyReport } from "../functions/src/domain/reports";
+import { currentMonthTaipei, toTaipeiLocalInput } from "../src/lib/time";
 import { SAMPLE_REPLY_TEMPLATES } from "./reply-templates";
 
 if (process.argv.includes("--emulator")) {
@@ -172,7 +173,7 @@ async function main() {
   const mk = (ci: number, items: Array<{ variantId: string; quantity: string }>, fee = "60") => op("order.create", { customerId: cs[ci].id, shippingMethod: "宅配", shippingFee: fee, items });
   const o1 = await mk(0, [{ variantId: yrg100.id, quantity: "2" }]);
   await op("order.confirmPayment", { orderId: o1.id, reference: "末五碼 00001（示範）" });
-  await op("order.ship", { orderId: o1.id, carrier: "示範物流", trackingNo: "DEMO0001", shippingCost: "90", pickupStoreName: "信義門市", pickupStoreNo: "123456" });
+  await op("order.ship", { orderId: o1.id, carrier: "示範物流", trackingNo: "DEMO0001", pickupStoreName: "信義門市", pickupStoreNo: "123456" });
   await op("order.complete", { orderId: o1.id });
   const o2 = await mk(2, [{ variantId: col100.id, quantity: "3" }, { variantId: set5.id, quantity: "1" }], "0");
   await op("order.confirmPayment", { orderId: o2.id, reference: "末五碼 00002（示範）" });
@@ -198,6 +199,14 @@ async function main() {
   for (const tpl of SAMPLE_REPLY_TEMPLATES) await op("replyTemplate.save", tpl);
   await mk(1, [{ variantId: col100.id, quantity: "1" }]);
   await op("cost.addPeriod", { amount: "1200", occurredOn: ymd(5), isEstimate: "false", calcNote: "示範：網站與軟體訂閱" });
+  // 示範退款把本月毛利率拉到 55% 底線以下；第一筆出貨刻意不填物流成本，報表才看得到「物流成本未登錄」。
+  for (const id of [o1.id, o2.id]) {
+    const row = (await db.collection(C.orders).doc(id).get()).data()!;
+    const room = Math.floor(Number(row.total) - Number(row.shippingFee ?? 0) - 80);
+    if (room > 0) await op("order.refund", { orderId: id, amount: String(room), note: "示範：退款後毛利率低於 55% 底線" });
+  }
+  const demoReport = await monthlyReport(db, currentMonthTaipei());
+  console.log(`示範月報 ${demoReport.month}：毛利率 ${demoReport.grossMarginPct ?? "—"}、低於底線 ${demoReport.belowFloor}、物流成本未登錄 ${demoReport.missingShippingCount} 筆`);
   await op("settings.save", { taxMode: "INCLUSIVE", taxRate: "0.05", requirePaymentBeforeShip: "true", lowGreenG: "3000", lowRoastedG: "500", lowFinishedPcs: "5", expiryWarnDays: "14" });
   console.log("示範資料建立完成：admin@ata.local ／ ata-demo-2026（僅限本機模擬器）");
 }

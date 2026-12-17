@@ -87,7 +87,7 @@ export default function Dashboard() {
         <StatCard label="未付款" value={`${unpaid.length} 筆`} tone={unpaid.length ? "danger" : "sage"} tip="未付款或待對帳的訂單" href="/orders/?pay=open" />
         <StatCard label="待出貨" value={`${ready.length} 筆`} tone={ready.length ? "info" : "sage"} tip="已備貨、等待出貨的訂單" href="/orders/?ful=READY_TO_SHIP" />
         <StatCard label="本月營收" value={r ? fmtMoney(r.netSales) : "…"} tip={r ? `${month} 商品淨額；${r.orderCount} 筆出貨訂單` : (report.error ?? "計算中")} href={`/reports/?month=${month}`} />
-        <StatCard label="本月毛利" value={r ? fmtMoney(r.grossProfit) : "…"} tip={r ? `${month} 銷貨毛利；毛利率 ${fmtPct(r.grossMarginPct)}` : undefined} href={`/reports/?month=${month}`} />
+        <StatCard label="本月毛利" value={r ? fmtMoney(r.grossProfit) : "…"} tone={r?.belowFloor ? "danger" : undefined} tip={r ? `${month} 商品毛利（未稅）；毛利率 ${fmtPct(r.grossMarginPct)}${r.belowFloor ? "　低於 55% 底線" : ""}` : undefined} href={`/reports/?month=${month}`} />
       </div>
       {anyTodo && (
         <div className="mt-6 grid gap-6 lg:grid-cols-2">

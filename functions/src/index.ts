@@ -14,6 +14,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineBoolean, defineString } from "firebase-functions/params";
 import { z } from "zod";
 import { DomainError, errorMessage } from "../../src/lib/errors";
+import { EXPORT_DENIED } from "../../src/lib/export-copy";
 import { ConfirmError } from "./soft";
 import { runOp, type OpCtx } from "./ops";
 import { CurveParseError } from "./curves/parse";
@@ -65,6 +66,7 @@ export const api = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, timeoutSeconds: 
     if ((opName === "admin.add" || opName === "admin.update" || opName === "admin.delete") && role !== "ADMIN") throw new HttpsError("permission-denied", "只有系統管理員可以管理管理員帳號");
     if (opName === "paymentInfo.save" && role !== "ADMIN") throw new HttpsError("permission-denied", "只有系統管理員可以修改收款資訊");
     if ((opName === "replyTemplate.save" || opName === "replyTemplate.delete") && role !== "ADMIN") throw new HttpsError("permission-denied", "只有系統管理員可以管理客服回覆範本");
+    if (role === "VIEWER" && opName.startsWith("export.")) throw new HttpsError("permission-denied", EXPORT_DENIED);
     if (role === "VIEWER") throw new HttpsError("permission-denied", "你的角色是唯讀，無法儲存變更");
     if (!auth.token.email_verified && process.env.FUNCTIONS_EMULATOR !== "true" && admin.data()?.requireVerified) throw new HttpsError("permission-denied", "請先驗證 Email");
     const ctx: OpCtx = { db, actor: { userId: auth.uid, name: (admin.data()?.name as string) ?? auth.token.email ?? null, ip: req.rawRequest.ip ?? null }, readFile, auth: adminAuth };

@@ -13,6 +13,7 @@ import { useAuth } from "@/components/auth";
 import { DataTable } from "@/components/data-table";
 import { StatusBadge } from "@/components/status";
 import { Badge, LinkButton, Notice, PageHeader, Tabs } from "@/components/ui";
+import { ExportOrdersButton } from "./export-dialog";
 import { ReconcileList } from "./reconcile-list";
 
 export default function OrdersPage() {
@@ -40,7 +41,7 @@ export default function OrdersPage() {
   const active = pay === "unpaid" || pay === "pending" || pay === "overdue" ? pay : (ful ?? "all");
   return (
     <>
-      <PageHeader title="訂單管理" description="付款狀態與出貨狀態分開管理；建立訂單時即保留成品（庫存不足會先提醒）" actions={<><LinkButton href="/print/orders/?status=READY_TO_SHIP&type=picking" variant="outline">列印揀貨單</LinkButton><LinkButton href="/print/orders/?status=READY_TO_SHIP" variant="outline">列印可出貨訂單</LinkButton>{canWrite && <LinkButton href="/orders/new/">＋ 建立手動訂單</LinkButton>}</>} />
+      <PageHeader title="訂單管理" description="付款狀態與出貨狀態分開管理；建立訂單時即保留成品（庫存不足會先提醒）" actions={<><LinkButton href="/print/orders/?status=READY_TO_SHIP&type=picking" variant="outline">列印揀貨單</LinkButton><LinkButton href="/print/orders/?status=READY_TO_SHIP" variant="outline">列印可出貨訂單</LinkButton>{canWrite && <ExportOrdersButton />}{canWrite && <LinkButton href="/orders/new/">＋ 建立手動訂單</LinkButton>}</>} />
       <div className="-mx-1 overflow-x-auto px-1">
         <Tabs
           active={active}
