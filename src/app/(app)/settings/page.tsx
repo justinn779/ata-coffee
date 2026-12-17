@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { EmailAuthProvider, GoogleAuthProvider, linkWithPopup, reauthenticateWithCredential, unlink, updatePassword } from "firebase/auth";
 import { googleErrorMessage, googleProvider } from "@/lib/google-auth";
 import { NotifySettings } from "./notify";
@@ -22,41 +23,67 @@ import { DataTable } from "@/components/data-table";
 import { DeleteButton } from "@/components/delete-button";
 import { EntityForm } from "@/components/entity-form";
 import { toast } from "@/components/toast";
-import { Badge, Button, Card, CardBody, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, Tabs } from "@/components/ui";
+import { SETTING_GROUPS, SETTING_IDS, settingMeta } from "@/lib/settings-sections";
+import { Badge, Button, Card, CardBody, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, cn } from "@/components/ui";
 
 function useCanEdit() {
   const { admin } = useAuth();
   return admin?.role === "ADMIN" || admin?.role === "STAFF";
 }
 
-const SECTIONS = [
-  ["account", "個人帳號"],
-  ["roasters", "烘豆機"],
-  ["suppliers", "供應商"],
-  ["equipment", "沖煮器材"],
-  ["templates", "評分模板"],
-  ["materials", "包材品項"],
-  ["locations", "儲位"],
-  ["defaults", "系統預設與預警"],
-  ["notify", "通知"],
-  ["brand", "品牌素材"],
-  ["payment", "收款資訊"],
-  ["replies", "客服回覆範本"],
-  ["data", "匯出與備份"],
-  ["admins", "管理員"],
-  ["api", "前台 API"],
-  ["audit", "操作紀錄"],
-] as const;
 const s = (v: unknown) => (v == null ? "" : String(v));
 
 export default function SettingsPage() {
-  const sec = useQS("s") ?? "account";
-  const section = SECTIONS.some(([k]) => k === sec) ? sec : "account";
+  const asked = useQS("s") ?? "account";
+  const section = (SETTING_IDS as readonly string[]).includes(asked) ? asked : "account";
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [section]);
   return (
     <>
-      <PageHeader title="系統設定" description="管理員名單與角色：員工、唯讀、系統管理員。只有系統管理員可以新增、修改或刪除管理員" />
-      <Tabs active={section} tabs={SECTIONS.map(([key, label]) => ({ key, label, href: `/settings/?s=${key}` }))} />
+      <PageHeader title="系統設定" description={settingMeta(section).description} />
+      <SettingsNav section={section} open={open} onToggle={() => setOpen((value) => !value)} />
       <Section section={section} />
+    </>
+  );
+}
+
+function SettingsNav({ section, open, onToggle }: { section: string; open: boolean; onToggle: () => void }) {
+  return (
+    <>
+      <nav className="mb-5 hidden min-w-0 md:block" aria-label="設定分組">
+        {SETTING_GROUPS.map((group) => (
+          <div key={group.key} className="mb-3 min-w-0">
+            <p className="mb-1 text-[13px] text-muted">{group.label}</p>
+            <div className="flex flex-wrap gap-2">
+              {group.ids.map((id) => (
+                <Link key={id} href={`/settings/?s=${id}`} aria-current={id === section ? "page" : undefined} className={cn("inline-flex h-11 items-center rounded-full border px-3 text-sm", id === section ? "border-primary bg-primary-soft font-medium text-primary" : "border-border bg-surface text-fg")}>
+                  {settingMeta(id).label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
+      <div className="relative mb-5 md:hidden">
+        <button type="button" aria-expanded={open} aria-haspopup="listbox" onClick={onToggle} className="flex h-11 w-full items-center justify-between rounded-lg border border-border bg-surface px-3 text-sm">
+          <span>目前：{settingMeta(section).label}</span>
+          <span aria-hidden>▾</span>
+        </button>
+        {open && (
+          <div role="listbox" aria-label="設定分頁" className="absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-lg">
+            {SETTING_GROUPS.map((group) => (
+              <div key={group.key}>
+                <p className="px-2 pt-2 text-[13px] text-muted">{group.label}</p>
+                {group.ids.map((id) => (
+                  <Link key={id} href={`/settings/?s=${id}`} aria-current={id === section ? "true" : undefined} className={cn("flex h-11 items-center rounded-lg px-2 text-sm", id === section && "font-medium text-primary")}>
+                    {settingMeta(id).label}
+                  </Link>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </>
   );
 }

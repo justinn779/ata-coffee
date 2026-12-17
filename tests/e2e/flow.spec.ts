@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function pickSku(page: Page, sku: string) {
   const sel = page.locator('select[name="items.0.variantId"]');
   await expect(sel.locator("option", { hasText: sku })).toHaveCount(1);
-  await sel.selectOption((await sel.locator("option", { hasText: sku }).getAttribute("value"))!);
+  await sel.selectOption((await sel.locator("option", { hasText: sku }).getAttribute("value"))!, { force: true });
 }
 
 test("手動訂單 → 確認入帳（不重複）→ 出貨 → 批次追溯", async ({ page }) => {
@@ -34,7 +34,8 @@ test("手動訂單 → 確認入帳（不重複）→ 出貨 → 批次追溯", 
   await expect(ship.getByLabel("實際物流成本（7-11 交貨便）")).toHaveValue("60");
   await ship.getByRole("button", { name: "確認出貨" }).click();
   await expect(page.getByText("已出貨").first()).toBeVisible();
-  await expect(page.getByText("E2E-TRACK-1")).toBeVisible();
+  await expect(page.getByText("E2E-TRACK-1").first()).toBeVisible();
+  await page.getByText("管理資料", { exact: true }).click();
   await expect(page.getByText(/包裝 PK-/).first()).toBeVisible();
 });
 
@@ -93,6 +94,7 @@ test("出貨前修改訂單：改數量 → 重新保留，金額更新；付款
   await page.locator('input[name="items.0.quantity"]').fill("1");
   await page.getByRole("button", { name: "建立訂單並保留庫存" }).click();
   await expect(page).toHaveURL(/\/orders\/view\/\?id=/, { timeout: 60_000 });
+  await page.getByRole("button", { name: "更多動作" }).click();
   await page.getByRole("link", { name: "修改訂單" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("修改訂單 SO-");
   await expect(page.locator('input[name="items.0.quantity"]')).toHaveValue("1");
@@ -105,6 +107,7 @@ test("出貨前修改訂單：改數量 → 重新保留，金額更新；付款
   await page.getByRole("button", { name: "確認入帳" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "確認" }).click();
   await expect(page.getByText("待出貨").first()).toBeVisible();
+  await page.getByRole("button", { name: "更多動作" }).click();
   await page.getByRole("link", { name: "修改訂單" }).click();
   await page.locator('input[name="items.0.quantity"]').fill("2");
   await page.getByRole("button", { name: "儲存修改並重新保留庫存" }).click();

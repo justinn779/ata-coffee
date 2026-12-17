@@ -17,7 +17,7 @@ export interface IgCustomer {
   address?: string;
 }
 
-export type Option = { value: string; label: string };
+export type Option = { value: string; label: string; detail?: string };
 export interface FieldDef {
   name: string;
   label: string;
@@ -32,6 +32,8 @@ export interface FieldDef {
   wide?: boolean;
   /** 在兩欄版面佔滿一整列，手機上商品下拉才不會被切掉。 */
   full?: boolean;
+  /** 下拉改成兩行（名稱、品項編號），窄螢幕不會把編號切掉。原本的 select 仍留著給表單送出。 */
+  lines?: boolean;
   /** type=array 時的子欄位 */
   itemFields?: FieldDef[];
   addLabel?: string;
@@ -59,7 +61,7 @@ export type FormApi = {
 };
 
 const inputCls =
-  "h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg placeholder:text-muted/70 aria-[invalid=true]:border-danger";
+  "h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg placeholder:text-muted/70 aria-[invalid=true]:border-danger";
 
 /**
  * 設定驅動的表單：React Hook Form + 伺服器端 Zod 驗證。
@@ -84,6 +86,7 @@ export function EntityForm({
   readOnly,
   extras,
   validate,
+  stepStyle = "pills",
 }: {
   fields: FieldDef[];
   sections?: SectionDef[];
@@ -105,6 +108,8 @@ export function EntityForm({
   extras?: Partial<Record<string, (api: FormApi) => ReactNode>>;
   /** 送出前的額外檢查。有錯誤時停在該段，不呼叫 action。 */
   validate?: (values: Values) => { fieldErrors: Record<string, string>; sectionKey?: string } | null;
+  /** count：手機顯示「第 n 步／共 N 步」，不再橫向滑動切步驟。 */
+  stepStyle?: "pills" | "count";
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -303,11 +308,16 @@ export function EntityForm({
         </div>
       )}
 
-      {multi && (
+      {multi && stepStyle === "count" && (
+        <p className="text-sm font-medium md:hidden" aria-live="polite">
+          第 {step + 1} 步／共 {secs.length} 步：{secs[step]?.title}
+        </p>
+      )}
+      {multi && stepStyle === "pills" && (
         <ol className="flex gap-1 overflow-x-auto md:hidden" aria-label="填寫步驟">
           {secs.map((s, i) => (
             <li key={s.key}>
-              <button type="button" onClick={() => setStep(i)} className={cn("rounded-full px-3 py-1 text-xs whitespace-nowrap", i === step ? "bg-primary text-primary-fg" : "bg-surface-2 text-muted")}>
+              <button type="button" onClick={() => setStep(i)} className={cn("h-11 rounded-full px-3 text-sm whitespace-nowrap", i === step ? "bg-primary text-primary-fg" : "bg-surface-2 text-muted")}>
                 {i + 1}. {s.title}
               </button>
             </li>
@@ -323,7 +333,7 @@ export function EntityForm({
           {s.title && (
             <div className="mb-4">
               <h2 className="text-[15px] font-semibold">{s.title}</h2>
-              {s.description && <p className="mt-0.5 text-xs text-muted">{s.description}</p>}
+              {s.description && <p className="mt-0.5 text-[13px] text-muted">{s.description}</p>}
             </div>
           )}
           <div data-form-grid className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -427,7 +437,9 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
       input = <textarea rows={3} className={cn(inputCls, "h-auto py-2")} placeholder={f.placeholder} {...common} />;
       break;
     case "select":
-      input = (
+      input = f.lines ? (
+        <LineSelect id={id} field={f} register={register} control={control} rules={rules} disabled={disabled} />
+      ) : (
         <select className={inputCls} {...common}>
           {!f.required && <option value="">（未選擇）</option>}
           {f.required && <option value="">請選擇…</option>}
@@ -522,7 +534,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
           <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" {...register(f.name)} />
           <span className="min-w-0 flex-1 whitespace-normal leading-5">
             {f.label}
-            {f.hint && <span className="mt-0.5 block text-xs font-normal text-muted">（{f.hint}）</span>}
+            {f.hint && <span className="mt-0.5 block text-[13px] font-normal text-muted">（{f.hint}）</span>}
           </span>
         </label>
       );
@@ -543,21 +555,93 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
   }
   return (
     <div data-form-field={f.name} className={cn("min-w-0", (f.full || f.wide) && "col-span-full sm:col-span-2", f.wide && "lg:col-span-3", hidden && "hidden")} hidden={hidden}>
-      <label htmlFor={id} className="mb-1 block text-xs font-medium text-muted">
+      <label htmlFor={id} className="mb-1 block text-[13px] font-medium text-muted">
         {f.label}
         {f.required && <span className="text-danger"> *</span>}
       </label>
       {input}
       {err ? (
-        <p id={id + "-err"} className="mt-1 text-xs text-danger">
+        <p id={id + "-err"} className="mt-1 text-[13px] text-danger">
           {err}
         </p>
       ) : (
         f.hint && (
-          <p id={id + "-hint"} className="mt-1 text-xs text-muted">
+          <p id={id + "-hint"} className="mt-1 text-[13px] text-muted">
             {f.hint}
           </p>
         )
+      )}
+    </div>
+  );
+}
+
+function optionLines(option: Option) {
+  const detail = option.detail?.trim();
+  if (!detail) return { title: option.label, detail: "" };
+  const suffix = `（${detail}）`;
+  const title = option.label.endsWith(suffix) ? option.label.slice(0, -suffix.length).trim() : option.label;
+  return { title, detail };
+}
+
+/** 窄螢幕用的兩行選單。原生 select 保持在文件裡，測試與送出仍走原來的欄位。 */
+function LineSelect({ id, field, register, control, rules, disabled }: { id: string; field: FieldDef; register: UseFormRegister<Values>; control: Control<Values>; rules: { required: string | boolean }; disabled?: boolean }) {
+  const { ref: rhfRef, ...reg } = register(field.name, rules);
+  const box = useRef<HTMLSelectElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const current = useWatch({ control, name: field.name });
+  const selected = field.options?.find((option) => option.value === String(current ?? ""));
+  const shown = selected ? optionLines(selected) : null;
+  const placeholder = field.required ? "請選擇…" : "（未選擇）";
+  return (
+    <div className="relative">
+      <select
+        {...reg}
+        id={id}
+        disabled={disabled}
+        className="hidden"
+        ref={(node) => {
+          rhfRef(node);
+          box.current = node;
+        }}
+      >
+        <option value="">{placeholder}</option>
+        {field.options?.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={() => setOpen((value) => !value)} className="flex min-h-11 w-full flex-col items-start justify-center rounded-lg border border-border bg-bg px-3 py-1.5 text-left">
+        <span className="w-full text-sm break-words whitespace-normal text-fg">{shown?.title || placeholder}</span>
+        {shown?.detail && <span className="w-full font-mono text-[13px] break-all whitespace-normal text-muted">{shown.detail}</span>}
+      </button>
+      {open && (
+        <ul role="listbox" aria-label={field.label} className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-surface shadow-lg">
+          {(field.options ?? []).map((option) => {
+            const lines = optionLines(option);
+            return (
+              <li key={option.value}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === String(current ?? "")}
+                  className="flex min-h-11 w-full flex-col items-start px-3 py-2 text-left hover:bg-surface-2"
+                  onClick={() => {
+                    const node = box.current;
+                    if (node) {
+                      node.value = option.value;
+                      node.dispatchEvent(new Event("change", { bubbles: true }));
+                    }
+                    setOpen(false);
+                  }}
+                >
+                  <span className="w-full text-sm break-words whitespace-normal">{lines.title}</span>
+                  {lines.detail && <span className="w-full font-mono text-[13px] break-all whitespace-normal text-muted">{lines.detail}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );
@@ -572,12 +656,12 @@ function ArrayField({ f, register, errors, control }: { f: FieldDef; register: U
       <p className="mb-2 text-xs font-medium text-muted">{f.label}</p>
       <div className="space-y-2">
         {fields.map((row, i) => (
-          <div key={row.id} className="grid grid-cols-2 items-end gap-2 rounded-lg border border-border p-3 sm:grid-cols-[repeat(auto-fit,minmax(110px,1fr))_auto]">
+          <div key={row.id} className="grid grid-cols-1 items-end gap-2 rounded-lg border border-border p-3 sm:grid-cols-[repeat(auto-fit,minmax(140px,1fr))_auto]">
             {f.itemFields!.map((sf) => {
               if (sf.showIfRow && !sf.showIfRow(rows[i] ?? {})) return null;
               return <FieldInput key={sf.name} f={{ ...sf, name: `${f.name}.${i}.${sf.name}`, showIfRow: undefined }} register={register} errors={errors} control={control} />;
             })}
-            <button type="button" onClick={() => remove(i)} className="h-10 rounded-lg px-2 text-sm text-danger hover:bg-danger-soft" aria-label={`移除第 ${i + 1} 列`}>
+            <button type="button" onClick={() => remove(i)} className="h-11 rounded-lg px-2 text-sm text-danger hover:bg-danger-soft" aria-label={`移除第 ${i + 1} 列`}>
               移除
             </button>
           </div>
