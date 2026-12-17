@@ -23,6 +23,7 @@ import { DataTable } from "@/components/data-table";
 import { DeleteButton } from "@/components/delete-button";
 import { EntityForm } from "@/components/entity-form";
 import { toast } from "@/components/toast";
+import { ZhFileInput } from "@/components/zh-inputs";
 import { SETTING_GROUPS, SETTING_IDS, settingMeta } from "@/lib/settings-sections";
 import { Badge, Button, Card, CardBody, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, cn } from "@/components/ui";
 
@@ -306,7 +307,7 @@ function Defaults() {
       fields={[
         { name: "taxMode", label: "稅務處理方式", type: "select", required: true, options: [{ value: "INCLUSIVE", label: "售價含稅（內含）" }, { value: "EXCLUSIVE", label: "售價未稅（外加）" }, { value: "NONE", label: "不計稅" }], section: "a" },
         { name: "taxRate", label: "營業稅率（小數）", type: "number", hint: "5% 請填 0.05", section: "a" },
-        { name: "requirePaymentBeforeShip", label: "出貨前必須確認付款", type: "select", required: true, options: [{ value: "true", label: "是" }, { value: "false", label: "否（允許貨到付款等）" }], section: "a" },
+        { name: "requirePaymentBeforeShip", label: "出貨前必須確認入帳", type: "select", required: true, options: [{ value: "true", label: "是" }, { value: "false", label: "否（允許貨到付款等）" }], section: "a" },
         { name: "lowGreenG", label: "生豆預警（每品項）", type: "number", unit: "g", section: "b" },
         { name: "lowRoastedG", label: "熟豆預警（每品項）", type: "number", unit: "g", section: "b" },
         { name: "lowFinishedPcs", label: "成品預警（每品項）", type: "number", unit: "件", section: "b" },
@@ -371,7 +372,7 @@ function Brand() {
           >
             <label className="text-xs text-muted">類型<select name="kind" className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-2 text-sm text-fg"><option value="LOGO">Logo</option><option value="MASCOT_ATI">吉祥物 Ati</option><option value="MASCOT_ATO">吉祥物 Ato</option><option value="PACKAGING">包裝設計</option><option value="OTHER">其他</option></select></label>
             <label className="text-xs text-muted">名稱<input name="name" className="mt-1 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" /></label>
-            <label className="text-xs text-muted">圖片（5MB 內）<input name="file" type="file" accept=".jpg,.jpeg,.png,.webp" required disabled={!canEdit} className="mt-1 block w-full text-sm" /></label>
+            <label className="text-xs text-muted">圖片（5MB 內）<ZhFileInput name="file" accept=".jpg,.jpeg,.png,.webp" required disabled={!canEdit} className="mt-1" /></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isOfficial" className="accent-[var(--primary)]" /> 這是 ATA 正式官方素材</label>
             {canEdit ? <Button type="submit" disabled={pending}>{pending ? "上傳中…" : "上傳"}</Button> : <p className="text-sm text-muted">你的角色只能查看。</p>}
           </form>
@@ -410,7 +411,6 @@ function DataExport() {
     setBusy(null);
     if (!r.ok) {
       setError(r.error);
-      toast(r.error, "error");
       return;
     }
     if (done) toast(done);
@@ -420,7 +420,7 @@ function DataExport() {
     <div className="grid gap-6">
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <Card>
-        <CardHeader title="資料匯出（CSV，UTF-8 BOM，Excel 可直接開啟）" />
+        <CardHeader title="資料匯出（CSV，Excel 可直接開啟）" />
         <CardBody className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {EXPORTS.map(([k, l]) => (
             <Button key={k} variant="outline" size="sm" className={btn} disabled={busy != null} onClick={() => void run(k, "export.collection", { key: k })}>
@@ -430,7 +430,7 @@ function DataExport() {
         </CardBody>
       </Card>
       <Card>
-        <CardHeader title="完整備份（JSON）" description="下載所有集合的完整 JSON 快照，建議每週存到離線位置。正式環境另應啟用 Firestore 排程備份（見部署文件）。" />
+        <CardHeader title="完整備份" description="下載所有資料的完整備份檔，平常請另外保留雲端排程備份。" />
         <CardBody>
           <Button className={btn} disabled={busy != null} onClick={() => void run("all", "export.backup", {}, "備份檔已下載")}>
             {busy === "all" ? "產生中…" : "下載完整備份"}

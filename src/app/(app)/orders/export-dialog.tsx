@@ -4,8 +4,8 @@ import { useId, useState } from "react";
 import { downloadFromOp } from "@/lib/export-download";
 import { EXPORT_BASIS_HINT, EXPORT_PRIVACY } from "@/lib/export-copy";
 import { currentMonthTaipei, lastDayOfMonth } from "@/lib/time";
-import { toast } from "@/components/toast";
 import { Button } from "@/components/ui";
+import { ZhDateInput } from "@/components/zh-inputs";
 
 export function ExportOrdersButton() {
   const titleId = useId();
@@ -25,7 +25,6 @@ export function ExportOrdersButton() {
     setBusy(false);
     if (!r.ok) {
       setError(r.error);
-      toast(r.error, "error");
       return;
     }
     setOpen(false);
@@ -51,11 +50,11 @@ export function ExportOrdersButton() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-sm">
                     開始日期
-                    <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm" />
+                    <ZhDateInput type="date" value={from} onChange={(e) => { setFrom(e.target.value); setError(null); }} className="mt-1 h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm" />
                   </label>
                   <label className="text-sm">
                     結束日期
-                    <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm" />
+                    <ZhDateInput type="date" value={to} onChange={(e) => { setTo(e.target.value); setError(null); }} className="mt-1 h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm" />
                   </label>
                 </div>
                 <fieldset className="grid gap-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { callOp, opAction } from "@/lib/api";
 import { instagramKey } from "@/lib/instagram";
 import type { Row } from "@/lib/data";
@@ -75,9 +75,25 @@ function ActionControl({ id, order, emphasis, returnable }: { id: OrderActionId;
 
 function MoreMenu({ order, ids, returnable }: { order: Row; ids: OrderActionId[]; returnable: Row[] }) {
   const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (wrap.current && !wrap.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [open]);
   if (!ids.length) return null;
   return (
-    <span className="relative block md:inline-block">
+    <span ref={wrap} className="relative block md:inline-block">
       <button type="button" aria-label="更多動作" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((value) => !value)} className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium md:w-auto">
         ⋯ 更多
       </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
@@ -48,13 +48,9 @@ export default function Dashboard() {
   const notify = useDocument("settings", role === "ADMIN" ? "notify" : null);
   const report = useOp<MonthlyReport>(canSeeMoney ? "report.monthly" : null, { month });
   const [picked, setPicked] = useState<string[]>([]);
-  const [shotHold, setShotHold] = useState(false);
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("shot") === "loading") setShotHold(true);
-  }, []);
 
   const queues = todayQueues(orders.data, now);
-  const todosPending = shotHold || (orders.loading && orders.data.length === 0);
+  const todosPending = orders.loading && orders.data.length === 0;
   const active: QueueKey | null = QUEUE_KEYS.includes(asked as QueueKey) ? (asked as QueueKey) : firstOpenQueue(queues);
   const activeRows = active ? queues[active] : [];
   const allClear = QUEUE_KEYS.every((key) => queues[key].length === 0);
@@ -209,7 +205,7 @@ export default function Dashboard() {
           {notifyMissing && <Notice tone="warning">通知還沒設定，新訂單和匯款回報不會傳到手機。<A href="/settings/?s=notify"> 前往設定</A></Notice>}
           {repliesMissing && (
             <Notice tone="warning">
-              {canWrite ? <>還沒有回覆範本。<A href="/settings/?s=replies"> 新增範本</A></> : "還沒有回覆範本，請管理員建立。"}
+              {role === "ADMIN" ? <>還沒有回覆範本。<A href="/settings/?s=replies"> 新增範本</A></> : "還沒有回覆範本，請管理員建立。"}
             </Notice>
           )}
         </section>
@@ -220,7 +216,7 @@ export default function Dashboard() {
           <p className="min-w-0 text-sm">
             {report.data ? (
               <>
-                本月：營收 {fmtMoney(report.data.netSales)} · 毛利 {fmtMoney(report.data.grossProfit)}（{fmtPct(report.data.grossMarginPct)}）
+                本月：營收 {fmtMoney(report.data.netSales)} · 毛利 {fmtMoney(report.data.grossProfit)}（{report.data.grossMarginPct != null && D(report.data.grossMarginPct).isNegative() ? `虧損 ${fmtPct(D(report.data.grossMarginPct).abs())}` : fmtPct(report.data.grossMarginPct)}）
                 {report.data.belowFloor && <span className="ml-2 font-medium text-danger">低於 55% 底線</span>}
               </>
             ) : report.error ? (
@@ -257,5 +253,5 @@ function QueueAction({ queue, order, packId }: { queue: QueueKey; order: Row; pa
   }
   if (queue === "reconcile") return <ConfirmPaymentButton order={order} variant="outline" className="h-11 w-full sm:w-auto" />;
   if (queue === "ship") return <ShipButton order={order} variant="outline" className="h-11 w-full sm:w-auto" />;
-  return <PaymentCopyDialog order={order} label={QUEUE_ACTION[queue]} variant="outline" className="h-11 w-full sm:w-auto" />;
+  return <PaymentCopyDialog order={order} label={QUEUE_ACTION[queue]} preferCategory={queue === "overdue" ? "PAYMENT_REMINDER" : undefined} variant="outline" className="h-11 w-full sm:w-auto" />;
 }

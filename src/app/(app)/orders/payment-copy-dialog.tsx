@@ -8,12 +8,13 @@ import { useCol, useDocument, type Row } from "@/lib/data";
 import { REPLY_CATEGORY } from "@/lib/labels";
 import { fmtTaipeiClock } from "@/lib/payment-deadline";
 import { composeReplyPreview } from "@/lib/reply";
+import { buildCatalog, itemDetailText } from "@/lib/item-name";
 import { pickupStoreLabel } from "@/lib/shipping";
 import { toast } from "@/components/toast";
 import { Button, Notice, buttonClass, cn } from "@/components/ui";
 
 /** 選範本、複製、記錄已傳收款資訊，收成同一個對話框。 */
-export function PaymentCopyDialog({ order, label = "傳收款資訊", className, variant = "primary" }: { order: Row; label?: string; className?: string; variant?: "primary" | "outline" | "ghost" }) {
+export function PaymentCopyDialog({ order, label = "傳收款資訊", className, variant = "primary", preferCategory }: { order: Row; label?: string; className?: string; variant?: "primary" | "outline" | "ghost"; preferCategory?: string }) {
   const [open, setOpen] = useState(false);
   const [id, setId] = useState("");
   const [manual, setManual] = useState(false);
@@ -21,9 +22,15 @@ export function PaymentCopyDialog({ order, label = "傳收款資訊", className,
   const [busy, setBusy] = useState(false);
   const templates = useCol(open ? "replyTemplates" : null);
   const pay = useDocument("paymentInfo", open ? "default" : null);
+  const items = useCol(open ? "orderItems" : null, [["orderId", order.id]]);
+  const variants = useCol(open ? "variants" : null);
+  const products = useCol(open ? "products" : null);
+  const coffees = useCol(open ? "coffees" : null);
   const canRecord = order.paymentStatus === "UNPAID" && order.fulfillmentStatus !== "CANCELLED";
+  const replyOnly = label !== "傳收款資訊";
   const list = [...templates.data].sort((a, b) => Number(a.sort ?? 0) - Number(b.sort ?? 0) || String(a.title).localeCompare(String(b.title), "zh-Hant"));
   const tpl = list.find((item) => item.id === id);
+  const catalog = buildCatalog({ variants: variants.data, products: products.data, coffees: coffees.data });
   const preview = composeReplyPreview({
     template: tpl ? String(tpl.content ?? "") : null,
     payment: pay.data,
@@ -37,7 +44,14 @@ export function PaymentCopyDialog({ order, label = "傳收款資訊", className,
     expectedShipOn: order.expectedShipOn,
     trackingNo: order.shipment?.trackingNo,
     pickupStore: pickupStoreLabel(order.pickupStoreName, order.pickupStoreNo),
+    itemLines: itemDetailText(items.data, catalog),
+    itemsLoading: items.loading || variants.loading || products.loading || coffees.loading,
   });
+  useEffect(() => {
+    if (!open || id || !preferCategory) return;
+    const hit = templates.data.find((item) => item.category === preferCategory);
+    if (hit) setId(String(hit.id));
+  }, [open, id, preferCategory, templates.data]);
 
   const record = async () => {
     const result = await callOp<{ paymentInfoSentAt?: string; already?: boolean }>("order.markPaymentInfoSent", { orderId: order.id });
@@ -90,8 +104,8 @@ export function PaymentCopyDialog({ order, label = "傳收款資訊", className,
       {open && (
         <CopyFrame onClose={() => setOpen(false)}>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            <h2 className="text-base font-semibold">傳收款資訊</h2>
-            <p className="mt-1 text-sm text-muted">選範本後複製。複製成功才會開始 24 小時；已經記過的時間不會被覆寫。</p>
+            <h2 className="text-base font-semibold">{replyOnly ? "選範本複製回覆" : "傳收款資訊"}</h2>
+            <p className="mt-1 text-sm text-muted">{replyOnly ? "選範本後複製給顧客。這裡不會改訂單狀態。" : "選範本後複製。複製成功才會開始 24 小時；已經記過的時間不會被覆寫。"}</p>
             {templates.error && <div className="mt-3"><Notice tone="warning">{templates.error}</Notice></div>}
             {preview.warning && <div className="mt-3"><Notice tone="warning">{preview.warning}</Notice></div>}
             <label className="mt-4 block text-[13px] text-muted">
@@ -114,16 +128,16 @@ export function PaymentCopyDialog({ order, label = "傳收款資訊", className,
             {note && <p role="status" className="mt-3 text-sm text-fg">{note}</p>}
           </div>
           <div className="flex flex-col gap-2 border-t border-border p-4">
-            {canRecord && (
+            <Button type="button" variant="ghost" className="h-11 w-full" onClick={() => setOpen(false)}>
+              關閉
+            </Button>
+            {canRecord && !replyOnly && (
               <Button type="button" variant="outline" className="h-11 w-full" disabled={busy} onClick={recordOnly}>
                 只記錄時間
               </Button>
             )}
             <Button type="button" className="h-11 w-full" disabled={busy || !preview.canCopy} onClick={copyAndStart}>
-              {busy ? "處理中…" : canRecord ? "複製並開始計時" : "複製"}
-            </Button>
-            <Button type="button" variant="ghost" className="h-11 w-full" onClick={() => setOpen(false)}>
-              關閉
+              {busy ? "處理中…" : canRecord && !replyOnly ? "複製並開始計時" : "複製"}
             </Button>
           </div>
         </CopyFrame>

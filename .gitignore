@@ -49,6 +49,7 @@ storage-test/
 backups/
 tests/e2e/.auth/
 tests/e2e/b2-screens/
+tests/e2e/b3-screens/
 playwright-report/
 test-results/
 .claude/settings.local.json

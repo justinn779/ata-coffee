@@ -198,26 +198,33 @@ export async function exportMonthly(db: Firestore, actor: Actor, month: string):
   return { filename: `ata-monthly-${month.replace("-", "")}-${stamp()}.csv`, content, mime: "text/csv;charset=utf-8" };
 }
 
+const LEDGER_KIND: Record<string, string> = { GREEN: "生豆", ROASTED: "熟豆", FINISHED: "成品", MATERIAL: "包材" };
+const LEDGER_TYPE: Record<string, string> = { RECEIPT: "入庫", ROAST_ISSUE: "烘焙領料", ROAST_OUTPUT: "烘焙產出", CUPPING_USE: "杯測耗用", TASTING_USE: "試喝耗用", SAMPLE_GIFT: "樣品贈送", PACKAGING_ISSUE: "分裝耗用", PACKAGING_LOSS: "分裝損耗", PACKAGING_OUTPUT: "分裝產出", MATERIAL_ISSUE: "包材耗用", SCRAP: "報廢", ADJUSTMENT: "盤點調整", SHIPMENT_ISSUE: "出貨扣帳", RETURN_QUARANTINE: "退貨待檢", RETURN_RESTOCK_OUT: "退貨轉出待檢區", RETURN_RESTOCK_IN: "退貨重新入庫", REVERSAL: "沖銷" };
+
 export async function exportLedger(db: Firestore, actor: Actor): Promise<ExportFile> {
   const txs = await allDocs(db, C.txs);
-  const rows = txs.map((t) => ({
-    transactionId: t.id,
-    groupId: t.groupId,
-    occurredAt: t.occurredAt,
-    kind: t.kind,
-    item: t.itemName,
-    lot: t.lotCode,
-    type: t.type,
-    quantity: t.quantity,
-    unit: t.unit,
-    unitCost: t.unitCost,
-    balanceAfter: t.balanceAfter,
-    refType: t.refType,
-    refId: t.refId,
-    reversesId: t.reversesId,
-    actor: t.actorName,
-    note: t.note,
-  }));
+  const rows = txs.map((t) => [
+    t.id,
+    t.groupId,
+    t.occurredAt,
+    LEDGER_KIND[String(t.kind ?? "")] ?? t.kind,
+    t.itemName,
+    t.lotCode,
+    LEDGER_TYPE[String(t.type ?? "")] ?? t.type,
+    t.quantity,
+    t.unit,
+    t.unitCost,
+    t.balanceAfter,
+    t.refType,
+    t.refId,
+    t.reversesId,
+    t.actorName,
+    t.note,
+  ]);
   await writeAudit(db, actor, "各類資料", "庫存帳本");
-  return { filename: `ata-inventory-ledger-${stamp()}.csv`, content: toCsv(rows), mime: "text/csv;charset=utf-8" };
+  return {
+    filename: `ata-inventory-ledger-${stamp()}.csv`,
+    content: toCsvDocument(["異動編號", "群組編號", "時間", "種類", "品項", "批次", "異動類型", "數量", "單位", "單位成本", "異動後餘額", "參考類型", "參考編號", "沖銷編號", "操作人", "備註"], rows),
+    mime: "text/csv;charset=utf-8",
+  };
 }

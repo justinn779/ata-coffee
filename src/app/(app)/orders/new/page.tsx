@@ -1,22 +1,24 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useWatch, type Control } from "react-hook-form";
 import { opAction } from "@/lib/api";
 import { useCol, useDocument } from "@/lib/data";
 import { Guard, useQS, useVariantOptions } from "@/lib/page";
 import { useAuth } from "@/components/auth";
-import { EntityForm } from "@/components/entity-form";
+import { EntityForm, type FormApi } from "@/components/entity-form";
 import { OrderAmountFields, orderAmountIssues } from "@/components/order-amounts";
 import { Notice, PageHeader } from "@/components/ui";
 import { instagramKey } from "@/lib/instagram";
 import { GRIND_HINT } from "@/lib/grind";
 import { ORDER_CHANNEL, opts } from "@/lib/labels";
 import { moneyFieldValue, quoteOrderAmounts } from "@/lib/order-amounts";
+import { islandStoreWarning } from "@/lib/island-store";
 import { DELIVERY_METHOD } from "@/lib/shipping";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 
-/** 建立手動訂單；帶 ?edit=<id> 時為出貨前修改（限未確認付款） */
+/** 新增訂單；帶 ?edit=<id> 時為出貨前修改（限尚未確認入帳） */
 export default function NewOrderPage() {
   const { admin } = useAuth();
   const canWrite = admin?.role !== "VIEWER";
@@ -75,7 +77,7 @@ export default function NewOrderPage() {
         return (
           <>
             <PageHeader
-              title={x ? `修改訂單 ${x.orderNo}` : "建立手動訂單"}
+              title={x ? `修改訂單 ${x.orderNo}` : "新增訂單"}
               description={`價格與成本由系統讀取（不接受前端價格）；稅務方式：${mode === "INCLUSIVE" ? "售價含稅" : mode === "EXCLUSIVE" ? "售價外加稅" : "不計稅"}（稅率 ${Number(tax.data?.rate ?? 0.05) * 100}%）`}
               back={x ? { href: `/orders/view/?id=${x.id}`, label: `訂單 ${x.orderNo}` } : { href: "/orders/", label: "訂單管理" }}
             />
@@ -117,7 +119,6 @@ export default function NewOrderPage() {
                 { name: "customerEmail", label: "Email", type: "email", section: "a" },
                 { name: "channel", label: "通路", type: "select", required: true, options: opts(ORDER_CHANNEL), section: "a", wide: true },
                 { name: "instagram", label: "Instagram 帳號", type: "ig", section: "a", wide: true, showWhen: { field: "channel", equals: "INSTAGRAM" }, hint: "選填，例如 @ata_coffee。選了顧客會自動帶入。" },
-                { name: "shippingAddress", label: "收件地址", section: "a", wide: true },
                 { name: "items", label: "訂購品項", type: "array", section: "b", addLabel: "新增品項", newItem: { quantity: "1", grind: "NONE" }, itemFields: [{ name: "variantId", label: "商品品項", type: "select", required: true, full: true, lines: true, options: variants }, { name: "quantity", label: "數量", type: "number", required: true }, { name: "discount", label: "單品折扣", type: "number", unit: "TWD" }, { name: "grind", label: "研磨", type: "segment", full: true, options: [{ value: "NONE", label: "不磨" }, { value: "GROUND", label: "代磨" }], hint: GRIND_HINT, showIfRow: (row) => grindable.has(String(row.variantId ?? "")) }] },
                 { name: "pickupStoreName", label: "取貨門市（選填）", section: "c", hint: "顧客還沒給門市可以先空白，出貨前再補。" },
                 { name: "pickupStoreNo", label: "取貨門市店號（選填）", section: "c", hint: "選填。私訊通常只問店名。" },
@@ -127,7 +128,11 @@ export default function NewOrderPage() {
               igMode="order"
               igCustomers={igCustomers}
               customerLookup={customerLookup}
-              extras={{ b: (api) => <OrderAmountFields api={api} prices={prices} tax={taxInfo} /> }}
+              extras={{
+                a: (api) => <AddressFold api={api} />,
+                b: (api) => <OrderAmountFields api={api} prices={prices} tax={taxInfo} />,
+                c: (api) => <IslandHint control={api.control} />,
+              }}
               validate={(values) => {
                 const fieldErrors = orderAmountIssues(values, prices, taxInfo);
                 return Object.keys(fieldErrors).length ? { fieldErrors, sectionKey: "b" } : null;
@@ -147,5 +152,25 @@ export default function NewOrderPage() {
         );
       }}
     </Guard>
+  );
+}
+
+function AddressFold({ api }: { api: FormApi }) {
+  return (
+    <details className="rounded-lg border border-border bg-bg px-3 py-2 sm:col-span-2 lg:col-span-3">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm">收件地址（交貨便通常不用填）</summary>
+      <input {...api.register("shippingAddress")} aria-label="收件地址" className="mb-2 h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm" />
+    </details>
+  );
+}
+
+function IslandHint({ control }: { control: Control<Record<string, unknown>> }) {
+  const name = useWatch({ control, name: "pickupStoreName" });
+  const text = islandStoreWarning(typeof name === "string" ? name : "");
+  if (!text) return null;
+  return (
+    <p className="text-[13px] text-warning sm:col-span-2 lg:col-span-3" role="status">
+      {text}
+    </p>
   );
 }

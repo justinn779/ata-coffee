@@ -56,7 +56,7 @@ async function main() {
   await op("location.save", { code: "WH-B", name: "成品架" });
   const coffees: Array<{ id: string }> = [];
   for (const c of [
-    { code: "ETH-YRG-W", nameZh: "衣索比亞 耶加雪菲 水洗", nameEn: "Ethiopia Yirgacheffe Washed", country: "衣索比亞", region: "耶加雪菲", producer: "示範合作社", variety: "原生種", process: "水洗", altitude: "1900-2100m", grade: "G1", originFlavorNotes: "茉莉花、檸檬、紅茶", supplierId: s1.id, restStartDays: "5", peakFromDays: "7", peakToDays: "30", shelfLifeDays: "180" },
+    { code: "ETH-YRG-W", nameZh: "衣索比亞 耶加雪菲 水洗", nameEn: "Ethiopia Yirgacheffe Washed", brandName: "耶加雪菲", country: "衣索比亞", region: "耶加雪菲", producer: "示範合作社", variety: "原生種", process: "水洗", altitude: "1900-2100m", grade: "G1", originFlavorNotes: "茉莉花、檸檬、紅茶", supplierId: s1.id, restStartDays: "5", peakFromDays: "7", peakToDays: "30", shelfLifeDays: "180" },
     { code: "KEN-AA", nameZh: "肯亞 AA", nameEn: "Kenya AA", country: "肯亞", region: "涅里", variety: "SL28, SL34", process: "水洗", altitude: "1700m", grade: "AA", originFlavorNotes: "黑醋栗、番茄、莓果", supplierId: s1.id, restStartDays: "7", peakFromDays: "10", peakToDays: "35", shelfLifeDays: "180" },
     { code: "COL-HUI", nameZh: "哥倫比亞 薇拉", nameEn: "Colombia Huila", country: "哥倫比亞", region: "薇拉", variety: "卡杜拉", process: "水洗", altitude: "1750m", grade: "Supremo", originFlavorNotes: "焦糖、紅蘋果、可可", supplierId: s2.id, restStartDays: "4", peakFromDays: "6", peakToDays: "28", shelfLifeDays: "180" },
     { code: "GTM-ANT", nameZh: "瓜地馬拉 安提瓜", nameEn: "Guatemala Antigua", country: "瓜地馬拉", region: "安提瓜", variety: "波旁", process: "日曬", altitude: "1600m", grade: "SHB", originFlavorNotes: "黑巧克力、葡萄乾、堅果", supplierId: s2.id, restStartDays: "5", peakFromDays: "7", peakToDays: "30", shelfLifeDays: "180" },

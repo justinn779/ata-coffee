@@ -223,6 +223,22 @@ body {
 }
 /* 訂單明細：桌機展開工作區塊，手機仍用分段收合。
    新版 Chrome 用 ::details-content 把未展開內容藏起來，只改 display 不夠。 */
+.zh-date-input {
+  color: transparent;
+  caret-color: transparent;
+}
+.zh-date-input::-webkit-datetime-edit,
+.zh-date-input::-webkit-datetime-edit-fields-wrapper,
+.zh-date-input::-webkit-datetime-edit-text,
+.zh-date-input::-webkit-datetime-edit-month-field,
+.zh-date-input::-webkit-datetime-edit-day-field,
+.zh-date-input::-webkit-datetime-edit-year-field,
+.zh-date-input::-webkit-datetime-edit-hour-field,
+.zh-date-input::-webkit-datetime-edit-minute-field,
+.zh-date-input::-webkit-datetime-edit-ampm-field {
+  color: transparent;
+}
+
 @media (min-width: 768px) {
   details.desk-section > summary {
     display: none;

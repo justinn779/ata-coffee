@@ -10,7 +10,9 @@ import { useCol, useOp } from "@/lib/data";
 import { Guard, useQS } from "@/lib/page";
 import { downloadFromOp } from "@/lib/export-download";
 import { MARGIN_RECALC_NOTICE, MISSING_SHIPPING_LABEL, SKU_MARGIN_NOTE } from "@/lib/export-copy";
-import { MARGIN_FLOOR_LABEL } from "@/lib/margin";
+import { MARGIN_FLOOR_LABEL, marginRateText } from "@/lib/margin";
+import { ZhMonthField } from "@/components/zh-inputs";
+import { zhMonthLabel } from "@/lib/zh-date";
 import { useAuth } from "@/components/auth";
 import { ActionDialog } from "@/components/action-dialog";
 import { DeleteButton } from "@/components/delete-button";
@@ -29,12 +31,13 @@ type Sku = { sku: string; name: string; qty: number; revenue: string; cogs: stri
 type Loss = Record<string, string | number | null>;
 
 function MarginPct({ pct }: { pct: string | null }) {
-  if (pct == null) return <>毛利率 —</>;
-  const below = D(pct).lt(55);
+  const negative = pct != null && D(pct).isNegative();
+  const below = pct != null && D(pct).lt(55);
   return (
     <span className={below ? "font-medium text-danger" : undefined}>
-      毛利率 {fmtPct(pct)}
-      {below ? ` ${MARGIN_FLOOR_LABEL}` : ""}
+      {marginRateText(pct)}
+      {below && !negative ? ` ${MARGIN_FLOOR_LABEL}` : ""}
+      {negative ? ` ${MARGIN_FLOOR_LABEL}` : ""}
     </span>
   );
 }
@@ -67,7 +70,7 @@ export default function ReportsPage() {
         description="管理會計與營運報表，非正式稅務申報系統。營收於出貨月份認列，金額與成本採訂單快照。"
         actions={
           <>
-            <input type="month" value={month} onChange={(e) => router.push(`/reports/?month=${e.target.value}`)} aria-label="報表月份" className="h-11 w-full rounded-lg border border-border bg-surface px-2 text-sm sm:h-10 sm:w-auto" />
+            <ZhMonthField value={month} onChange={(value) => router.push(`/reports/?month=${value}`)} />
             {canExport && (
               <Button
                 variant="outline"
@@ -106,7 +109,7 @@ export default function ReportsPage() {
               )}
               <div className="mt-6 grid gap-6 lg:grid-cols-2">
                 <Card>
-                  <CardHeader title={`${month} 損益明細`} description="每一項均列出計算來源" />
+                  <CardHeader title={`${zhMonthLabel(month)} 損益明細`} description="每一項均列出計算來源" />
                   <SimpleTable
                     head={["項目", "金額", "計算來源"]}
                     rows={[
@@ -155,12 +158,12 @@ export default function ReportsPage() {
         }}
       </Guard>
       <Card className="mt-6">
-        <CardHeader title="品項銷售表現與毛利" description={`${month} 出貨。${SKU_MARGIN_NOTE}。`} />
-        <SimpleTable head={["品項編號", "商品", "數量", "銷售淨額（未稅）", "商品成本", "毛利", "毛利率"]} rows={(skus.data ?? []).map((s) => [s.sku, s.name, s.qty, fmtMoney(s.revenue), fmtMoney(s.cogs), fmtMoney(s.margin), fmtPct(s.marginPct)])} empty={skus.loading ? "計算中…" : "本月沒有出貨"} />
+        <CardHeader title="品項銷售表現與毛利" description={`${zhMonthLabel(month)} 出貨。${SKU_MARGIN_NOTE}。`} />
+        <SimpleTable head={["品項編號", "商品", "數量", "銷售淨額（未稅）", "商品成本", "毛利", "毛利率"]} wrap={[1, 5, 6]} rows={(skus.data ?? []).map((s) => [s.sku, s.name, s.qty, fmtMoney(s.revenue), fmtMoney(s.cogs), fmtMoney(s.margin), s.marginPct == null ? "—" : D(s.marginPct).isNegative() ? `虧損 ${fmtPct(D(s.marginPct).abs())}` : fmtPct(s.marginPct)])} empty={skus.loading ? "計算中…" : "本月沒有出貨"} />
       </Card>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="損耗統計" description={month} />
+          <CardHeader title="損耗統計" description={zhMonthLabel(month)} />
           {loss.data && (
             <SimpleTable
               head={["項目", "數值"]}

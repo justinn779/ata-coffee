@@ -31,7 +31,7 @@ const PAGES: Array<[string, RegExp]> = [
   ["brewing/new/", /新增手沖紀錄/],
   ["production/new/", /^分裝$/],
   ["products/new/", /新增商品/],
-  ["orders/new/", /建立手動訂單/],
+  ["orders/new/", /新增訂單/],
   ["customers/new/", /新增顧客/],
   ["research/new/", /新增研究專案/],
   ["series/new/", /新增品牌系列/],

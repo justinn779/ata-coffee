@@ -134,10 +134,6 @@ test("顧客手機卡片與首頁載入狀態", async ({ page }) => {
   await shot(page, "customers-390");
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("./?shot=loading");
-  await expect(page.getByText("待辦載入中…").first()).toBeVisible();
-  await expect(page.getByText("都處理完了")).toHaveCount(0);
-  await shot(page, "home-1280-loading");
   await page.goto("./");
   await expect(page.getByText("待辦載入中…")).toHaveCount(0);
   await shot(page, "home-1280");

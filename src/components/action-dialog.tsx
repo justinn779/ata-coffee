@@ -6,6 +6,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { digitsFieldValue } from "@/lib/remittance";
 import { toast } from "./toast";
 import { Button, buttonClass, cn } from "./ui";
+import { ZhDateInput } from "./zh-inputs";
 
 export interface DialogField {
   name: string;
@@ -27,6 +28,8 @@ export interface DialogField {
   /** 只有另一欄等於某值時才顯示（例如物流商選「其他」） */
   showWhen?: { field: string; equals: string };
   warnWhen?: { field: string; equals: string; text: string };
+  /** 依目前輸入內容顯示警示，不擋送出。 */
+  watchWarning?: (value: string) => string | null;
 }
 
 /**
@@ -162,12 +165,12 @@ export function ActionDialog({
               const dateMsg = f.maxError ?? `${f.label}不可晚於今天`;
               return (
                 <label key={f.name} className="block">
-                  <span className="mb-1 block text-xs font-medium text-muted">
+                  <span className="mb-1 block text-[13px] font-medium text-muted">
                     {f.label}
                     {f.required && <span className="text-danger"> *</span>}
                   </span>
                   {f.type === "select" ? (
-                    <select name={f.name} value={value} required={f.required} disabled={f.disabled} onChange={(e) => setField(f, e.target.value)} className="h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm disabled:bg-surface-2 disabled:text-muted">
+                    <select name={f.name} value={value} required={f.required} disabled={f.disabled} onChange={(e) => setField(f, e.target.value)} className="h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm disabled:bg-surface-2 disabled:text-muted">
                       {f.options?.map((o) => (
                         <option key={o.value} value={o.value}>
                           {o.label}
@@ -176,22 +179,33 @@ export function ActionDialog({
                     </select>
                   ) : f.type === "textarea" ? (
                     <textarea name={f.name} value={value} required={f.required} rows={3} onChange={(e) => setField(f, e.target.value)} className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm" />
-                  ) : (
-                    <input
+                  ) : f.type === "date" || f.type === "datetime" ? (
+                    <ZhDateInput
                       name={f.name}
-                      type={f.type === "datetime" ? "datetime-local" : f.type === "date" ? "date" : f.type === "password" ? "password" : "text"}
-                      inputMode={f.type === "digits" ? "numeric" : f.type === "number" ? "decimal" : undefined}
-                      autoComplete={f.type === "password" ? "new-password" : f.type === "digits" ? "off" : undefined}
-                      maxLength={f.type === "digits" ? undefined : f.maxLength}
+                      type={f.type === "datetime" ? "datetime-local" : "date"}
                       max={f.type === "date" ? f.max : undefined}
                       value={value}
                       required={f.required && !f.requiredMessage}
                       disabled={f.disabled}
                       onChange={(e) => setField(f, e.target.value)}
-                      className="h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm disabled:bg-surface-2 disabled:text-muted"
+                      className="h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm disabled:bg-surface-2 disabled:text-muted"
+                    />
+                  ) : (
+                    <input
+                      name={f.name}
+                      type={f.type === "password" ? "password" : "text"}
+                      inputMode={f.type === "digits" ? "numeric" : f.type === "number" ? "decimal" : undefined}
+                      autoComplete={f.type === "password" ? "new-password" : f.type === "digits" ? "off" : undefined}
+                      maxLength={f.type === "digits" ? undefined : f.maxLength}
+                      value={value}
+                      required={f.required && !f.requiredMessage}
+                      disabled={f.disabled}
+                      onChange={(e) => setField(f, e.target.value)}
+                      className="h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm disabled:bg-surface-2 disabled:text-muted"
                     />
                   )}
-                  {fieldMsg[f.name] ? <FieldAlert>{fieldMsg[f.name]}</FieldAlert> : dateLate ? <FieldAlert>{dateMsg}</FieldAlert> : f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
+                  {fieldMsg[f.name] ? <FieldAlert>{fieldMsg[f.name]}</FieldAlert> : dateLate ? <FieldAlert>{dateMsg}</FieldAlert> : f.hint && <span className="mt-1 block text-[13px] text-muted">{f.hint}</span>}
+                  {f.watchWarning?.(value) && <span className="mt-2 block rounded-lg bg-warning-soft px-3 py-2 text-[13px] text-warning">{f.watchWarning(value)}</span>}
                   {f.warnWhen && (live[f.warnWhen.field] ?? "") === f.warnWhen.equals && <span className="mt-2 block rounded-lg bg-caution-soft px-3 py-2 text-sm text-caution">{f.warnWhen.text}</span>}
                 </label>
               );

@@ -7,6 +7,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { duplicateCustomerMessage, instagramDisplay, instagramIssue, instagramKey, parseInstagram } from "@/lib/instagram";
 import { toast } from "./toast";
 import { Button, cn } from "./ui";
+import { ZhDateInput } from "./zh-inputs";
 
 export interface IgCustomer {
   id: string;
@@ -352,6 +353,7 @@ export function EntityForm({
         </p>
       )}
 
+      <div className="h-16 md:hidden" aria-hidden />
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-bg/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0">
         {multi && (
           <div className="flex gap-2 md:hidden">
@@ -524,6 +526,10 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
         </div>
       );
       break;
+    case "date":
+    case "datetime":
+      input = <ZhDateInput type={f.type === "datetime" ? "datetime-local" : "date"} className={inputCls} disabled={disabled} {...common} />;
+      break;
     case "checkbox":
       return (
         <label
@@ -542,7 +548,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
       input = (
         <div className="relative">
           <input
-            type={f.type === "number" ? "text" : f.type === "datetime" ? "datetime-local" : f.type === "mmss" ? "text" : (f.type ?? "text")}
+            type={f.type === "number" ? "text" : f.type === "mmss" ? "text" : (f.type ?? "text")}
             inputMode={f.type === "number" ? "decimal" : f.type === "mmss" ? "numeric" : undefined}
             placeholder={f.placeholder ?? (f.type === "mmss" ? "mm:ss" : undefined)}
             className={cn(inputCls, f.unit && "pr-12")}
@@ -587,13 +593,43 @@ function optionLines(option: Option) {
 function LineSelect({ id, field, register, control, rules, disabled }: { id: string; field: FieldDef; register: UseFormRegister<Values>; control: Control<Values>; rules: { required: string | boolean }; disabled?: boolean }) {
   const { ref: rhfRef, ...reg } = register(field.name, rules);
   const box = useRef<HTMLSelectElement | null>(null);
+  const wrap = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const current = useWatch({ control, name: field.name });
   const selected = field.options?.find((option) => option.value === String(current ?? ""));
   const shown = selected ? optionLines(selected) : null;
   const placeholder = field.required ? "請選擇…" : "（未選擇）";
+  const choose = (value: string) => {
+    const node = box.current;
+    if (node) {
+      node.value = value;
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      const options = field.options ?? [];
+      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Enter") setOpen(false);
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      const idx = options.findIndex((option) => option.value === String(current ?? ""));
+      const next = event.key === "ArrowDown" ? Math.min(options.length - 1, Math.max(0, idx) + (idx < 0 ? 0 : 1)) : Math.max(0, idx <= 0 ? 0 : idx - 1);
+      if (options[next]) choose(options[next].value);
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (wrap.current && !wrap.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [open, current, field.options]);
   return (
-    <div className="relative">
+    <div className="relative" ref={wrap}>
       <select
         {...reg}
         id={id}
@@ -627,11 +663,7 @@ function LineSelect({ id, field, register, control, rules, disabled }: { id: str
                   aria-selected={option.value === String(current ?? "")}
                   className="flex min-h-11 w-full flex-col items-start px-3 py-2 text-left hover:bg-surface-2"
                   onClick={() => {
-                    const node = box.current;
-                    if (node) {
-                      node.value = option.value;
-                      node.dispatchEvent(new Event("change", { bubbles: true }));
-                    }
+                    choose(option.value);
                     setOpen(false);
                   }}
                 >

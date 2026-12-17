@@ -31,10 +31,7 @@ export interface OrderActionSource extends OrderProgressInput {
 
 const NONE: OrderActionPlan = { primary: null, secondary: [], more: [] };
 
-/**
- * 每個進度只留 1 顆主要按鈕。取消、刪除收進「更多」。
- * 「已提供給顧客」留到下一支，這裡不排進去。
- */
+/** 每個進度只留 1 顆主要按鈕。取消、刪除收進「更多」。「已提供給顧客」在出貨資訊卡，不佔按鈕。 */
 export function orderActionPlan(order: OrderActionSource, now = Date.now()): OrderActionPlan {
   const progress = orderProgress(order, now);
   const pay = String(order.paymentStatus ?? "");
@@ -96,4 +93,15 @@ export function orderStepIndex(order: OrderProgressInput, now = Date.now()): num
   if (label === "待出貨") return 2;
   if (label === "待對帳" || order.paymentInfoSentAt) return 1;
   return 0;
+}
+
+export type DetailSection = "items" | "pay" | "ship" | "customer";
+
+/** 手機明細預設展開的段落。待出貨同時展開品項與出貨。 */
+export function detailOpenSections(order: OrderProgressInput, now = Date.now()): DetailSection[] {
+  const index = orderStepIndex(order, now);
+  if (index == null) return [order.fulfillmentStatus === "RETURN_PROCESSING" ? "items" : "customer"];
+  if (index <= 1) return ["pay"];
+  if (index === 2) return ["items", "ship"];
+  return ["ship"];
 }

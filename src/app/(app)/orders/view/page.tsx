@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { D, fmtMoney, fmtMoney2, fmtNum, fmtPct } from "@/lib/decimal";
-import { orderMargin } from "@/lib/margin";
+import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
+import { marginRateText, orderMargin } from "@/lib/margin";
 import { MISSING_SHIPPING_LABEL } from "@/lib/export-copy";
 import { fmtDate, fmtDateTime, fmtDbDate } from "@/lib/time";
 import { deadlineView, fmtTaipeiClock, fmtTaipeiMd, fmtTaipeiYmd } from "@/lib/payment-deadline";
-import { orderStepIndex } from "@/lib/order-actions";
+import { detailOpenSections, orderActionPlan, orderStepIndex } from "@/lib/order-actions";
+import { buildCatalog, liveItemName } from "@/lib/item-name";
+import { islandStoreWarning } from "@/lib/island-store";
+import { trackingProvidedActive } from "@/lib/tracking-provided";
 import { useNow } from "@/lib/use-now";
 import { COST_CATEGORY, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
 import { instagramDisplay } from "@/lib/instagram";
@@ -21,6 +24,7 @@ import { toast } from "@/components/toast";
 import { OrderProgressView } from "@/components/order-progress";
 import { StatusBadge } from "@/components/status";
 import { A, Badge, Button, Card, CardBody, CardHeader, KV, Notice, PageHeader, SimpleTable, cn, type Tone } from "@/components/ui";
+import { ZhDateInput } from "@/components/zh-inputs";
 import { OrderActions } from "../order-actions";
 import { PaymentCopyDialog } from "../payment-copy-dialog";
 
@@ -44,13 +48,19 @@ export default function OrderDetail() {
   const pos = useCol("productionOrders", [["orderId", id]]);
   const costs = useCol("costEntries", [["orderId", id]]);
   const logs = useCol(id ? "auditLogs" : null, [["entityId", id]]);
+  const variants = useCol("variants");
+  const products = useCol("products");
+  const coffees = useCol("coffees");
   const trace = useOp<Trace>(o.data ? "order.trace" : null, { orderId: id, v: `${o.data?.fulfillmentStatus}-${allocs.data.length}` });
   return (
     <Guard loading={o.loading || items.loading} error={o.error ?? items.error} missing={!o.data}>
       {() => {
         const x = o.data!;
         const progressLabel = x.fulfillmentStatus;
-        const focus = focusSection(x, now);
+        const openSections = detailOpenSections(x, now);
+        const catalog = buildCatalog({ variants: variants.data, products: products.data, coffees: coffees.data });
+        const copyLabel = orderActionPlan(x, now).primary === "sendPayment" ? null : "選範本複製回覆";
+        const itemName = (it: Row) => liveItemName(it, catalog);
         const returnable = allocs.data.filter((a) => a.status === "SHIPPED" && D(a.quantity).gt(a.returnedQty ?? 0));
         const cogs = items.data.reduce((s, it) => s.add(it.costSnapshot ?? 0), D(0));
         const direct = costs.data.reduce((s, c) => s.add(c.amount), D(0));
@@ -91,13 +101,13 @@ export default function OrderDetail() {
             )}
             <div className="grid min-w-0 gap-4 lg:grid-cols-3">
               <div className="grid min-w-0 gap-4 lg:col-span-2">
-                <DeskSection title="品項" initialOpen={focus === "items"}>
+                <DeskSection title="品項" initialOpen={openSections.includes("items")}>
                   <Card className="border-0">
                     <CardHeader title="品項與金額" description="單價與商品名稱是下單時的快照" action={reserved ? <Badge tone="warning">已保留</Badge> : undefined} />
                     <ul className="divide-y divide-border md:hidden">
                       {items.data.map((it) => (
                         <li key={it.id} className="px-5 py-3 text-sm">
-                          <p className="break-words">{it.nameSnapshot}</p>
+                          <p className="break-words">{itemName(it)}</p>
                           <p className="mt-1 text-[13px] text-muted">{it.skuSnapshot}</p>
                           <p className="mt-1 flex flex-wrap items-center gap-2 text-muted">
                             <span>數量 {it.quantity}</span>
@@ -109,16 +119,16 @@ export default function OrderDetail() {
                       {!items.data.length && <li className="px-5 py-6 text-sm text-muted">尚無品項</li>}
                     </ul>
                     <div className="hidden md:block">
-                      <SimpleTable wide head={["品項編號", "商品", "研磨", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "出貨方式"]} rows={items.data.map((it) => [it.skuSnapshot, <span key="n" className="inline-block min-w-48 whitespace-normal">{it.nameSnapshot}{grindMark(it.grind) && <b>{grindMark(it.grind)}</b>}</span>, it.grind === "GROUND" ? <Badge key="g" tone="info">代磨</Badge> : "—", it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} wrap={[1]} />
+                      <SimpleTable wide head={["品項編號", "商品", "研磨", "數量", "單價", "折扣", "小計", "稅額", "成本快照", "出貨方式"]} rows={items.data.map((it) => [it.skuSnapshot, <span key="n" className="inline-block min-w-48 whitespace-normal">{itemName(it)}{grindMark(it.grind) && <b>{grindMark(it.grind)}</b>}</span>, it.grind === "GROUND" ? <Badge key="g" tone="info">代磨</Badge> : "—", it.quantity, fmtMoney(it.unitPriceSnapshot), fmtMoney(it.discount), fmtMoney(it.lineTotal), fmtMoney2(it.taxAmount), fmtMoney2(it.costSnapshot), it.fulfillmentMode === "MADE_TO_ORDER" ? <Badge key="m" tone="warning">接單後分裝</Badge> : it.fulfillmentMode === "NOT_TRACKED" ? "不追蹤" : it.isBundle ? "套組現貨" : "現貨"])} wrap={[1]} />
                     </div>
                     <CardBody className="border-t border-border">
                       <KV cols={4} items={[["商品小計", fmtMoney(x.subtotal)], ["單品折扣合計", fmtMoney(x.discountTotal)], ["折抵", fmtMoney(x.orderDiscount ?? 0)], [`稅額（${x.taxMode === "INCLUSIVE" ? "內含" : x.taxMode === "EXCLUSIVE" ? "外加" : "不計"} ${fmtNum(D(x.taxRate).mul(100), 1)}%）`, fmtMoney2(x.taxTotal)], ["運費", fmtMoney(x.shippingFee)], ["應付總額", <b key="t">{fmtMoney(x.total)}</b>], ["已退款", fmtMoney(x.refundedTotal)]]} />
                     </CardBody>
                   </Card>
                 </DeskSection>
-                <DeskSection title="收款" initialOpen={focus === "pay"}>
+                <DeskSection title="收款" initialOpen={openSections.includes("pay")}>
                   <Card className="border-0">
-                    <CardHeader title="收款" action={canWrite ? <PaymentCopyDialog order={x} label="選範本複製" variant="outline" className="h-11" /> : undefined} />
+                    <CardHeader hideTitle title="收款" action={canWrite && copyLabel ? <PaymentCopyDialog order={x} label={copyLabel} variant="outline" className="h-11" /> : undefined} />
                     <CardBody className="grid gap-3">
                       <PaymentNote order={x} now={now} />
                       <KV cols={2} items={[["匯款後五碼", x.remittanceLast5 ? <span key="l" className="font-mono tracking-wide">{x.remittanceLast5}</span> : "—"], ["匯款日期", fmtTaipeiYmd(x.remittanceDate)], ...(x.paymentInfoSentAt ? [["已傳收款資訊", `${fmtTaipeiClock(String(x.paymentInfoSentAt))} · ${x.paymentInfoSentBy || "—"}`] as [string, string]] : [])]} />
@@ -126,13 +136,13 @@ export default function OrderDetail() {
                     </CardBody>
                   </Card>
                 </DeskSection>
-                <DeskSection title="出貨" initialOpen={focus === "ship"}>
+                <DeskSection title="出貨" initialOpen={openSections.includes("ship")}>
                   <ShipInfo order={x} canWrite={canWrite} missingShipping={missingShipping} />
                 </DeskSection>
               </div>
-              <DeskSection title="顧客" initialOpen={focus === "customer"}>
+              <DeskSection title="顧客" initialOpen={openSections.includes("customer")}>
                 <Card className="border-0">
-                  <CardHeader title="顧客與備註" />
+                  <CardHeader hideTitle title="顧客與備註" />
                   <CardBody>
                     <KV cols={2} items={[["顧客", x.customerId ? <A key="c" href={`/customers/view/?id=${x.customerId}`}>{x.customerName}</A> : x.customerName], ["電話", x.customerPhone], ["Email", x.customerEmail], ["Instagram", instagramDisplay(x.instagram) || "—"], ["地址", x.shippingAddress], ["通路", ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"], ["取貨門市", pickupStoreLabel(x.pickupStoreName, x.pickupStoreNo) ?? "—"], ["備註", <span key="n" className="whitespace-pre-line">{[x.note, x.cancelReason && `取消原因：${x.cancelReason}`].filter(Boolean).join("\n") || "—"}</span>]]} />
                   </CardBody>
@@ -157,7 +167,7 @@ export default function OrderDetail() {
                       ["滿額折抵（未稅）", `− ${fmtMoney2(margin.orderDiscount)}`],
                       ["退款（未稅）", `− ${fmtMoney2(margin.refunds)}`],
                       ["商品成本", fmtMoney2(margin.productCost)],
-                      [<b key="g">商品毛利（未稅）</b>, <b key="v" className={margin.belowFloor ? "text-danger" : undefined}>{fmtMoney2(margin.grossProfit)}{margin.grossMarginPct != null ? `　毛利率 ${fmtPct(margin.grossMarginPct)}` : ""}{margin.belowFloor ? "　低於 55% 底線" : ""}</b>],
+                      [<b key="g">商品毛利（未稅）</b>, <b key="v" className={margin.belowFloor || (margin.grossMarginPct != null && D(margin.grossMarginPct).isNegative()) ? "text-danger" : undefined}>{fmtMoney2(margin.grossProfit)}　{marginRateText(margin.grossMarginPct)}{margin.belowFloor ? "　低於 55% 底線" : ""}</b>],
                       ...(margin.shippingInclusiveProfit != null ? [["含運毛利（只算免運單）", fmtMoney2(margin.shippingInclusiveProfit)] as [string, string]] : []),
                       ["運費收入（未稅）", fmtMoney2(margin.shippingIncome)],
                       ...costs.data.map((c) => [`${COST_CATEGORY[c.category]}${c.isEstimate ? "（估計）" : ""}`, `− ${fmtMoney2(c.amount)}`]),
@@ -244,13 +254,6 @@ const FULFILL_LABEL: Record<string, [string, Tone]> = {
   RETURN_PROCESSING: ["退貨處理中", "warning"],
 };
 
-function focusSection(order: Row, now: number) {
-  const index = orderStepIndex(order, now);
-  if (index == null) return order.fulfillmentStatus === "RETURN_PROCESSING" ? "items" : "customer";
-  if (index <= 1) return "pay";
-  return "ship";
-}
-
 function DeskSection({ title, initialOpen, children }: { title: string; initialOpen: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(initialOpen);
   const [wide, setWide] = useState(false);
@@ -309,13 +312,16 @@ function ShipInfo({ order, canWrite, missingShipping }: { order: Row; canWrite: 
   const legacy = legacyShipmentText({ shippingMethod: order.shippingMethod, shipment: order.shipment });
   const [pending, setPending] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [storeName, setStoreName] = useState(String(order.pickupStoreName ?? ""));
+  const storeWarn = islandStoreWarning(storeName);
   return (
     <Card className="border-0">
-      <CardHeader title="出貨" description="新出貨一律使用 7-11 交貨便（店到店）。" />
+      <CardHeader hideTitle title="出貨" description="新出貨一律使用 7-11 交貨便（店到店）。" />
       <CardBody className="grid min-w-0 gap-3 text-sm [&>*]:min-w-0">
         <p>配送方式：{DELIVERY_METHOD}</p>
         {legacy && <p className="text-[13px] text-muted">原紀錄：{legacy}</p>}
         <p>取貨門市：{pickup ?? <span className="font-medium text-warning">未填</span>}</p>
+        {islandStoreWarning(order.pickupStoreName) && <p className="text-[13px] text-warning" role="status">{islandStoreWarning(order.pickupStoreName)}</p>}
         <p>預計出貨日：{order.expectedShipOn || "未設定"}</p>
         <p className="flex flex-wrap items-center gap-2">
           <span>實際出貨日：{actual || "—"}</span>
@@ -326,6 +332,7 @@ function ShipInfo({ order, canWrite, missingShipping }: { order: Row; canWrite: 
             7-11 交貨便編號：<span className="font-mono">{order.shipment.trackingNo}</span>
           </p>
         )}
+        {shipped && order.shipment?.trackingNo && <ProvidedCheck order={order} canWrite={canWrite} />}
         {shift && <p className="text-[13px] text-muted">{shift}</p>}
         {canWrite && !shipped && order.fulfillmentStatus !== "CANCELLED" && (
           <form
@@ -351,11 +358,12 @@ function ShipInfo({ order, canWrite, missingShipping }: { order: Row; canWrite: 
           >
             <label className="text-[13px] text-muted">
               預計出貨日（選填）
-              <input name="expectedShipOn" type="date" defaultValue={order.expectedShipOn ?? ""} className="mt-1 h-11 w-full min-w-0 rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
+              <ZhDateInput name="expectedShipOn" type="date" defaultValue={order.expectedShipOn ?? ""} className="mt-1 h-11 w-full min-w-0 rounded-lg border border-border bg-bg px-3 text-sm" />
             </label>
             <label className="text-[13px] text-muted">
               取貨門市名稱
-              <input name="pickupStoreName" defaultValue={order.pickupStoreName ?? ""} className="mt-1 h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
+              <input name="pickupStoreName" value={storeName} onChange={(event) => setStoreName(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg" />
+              {storeWarn && <span className="mt-1 block text-[13px] text-warning" role="status">{storeWarn}</span>}
             </label>
             <label className="text-[13px] text-muted">
               取貨門市店號（選填）
@@ -369,5 +377,30 @@ function ShipInfo({ order, canWrite, missingShipping }: { order: Row; canWrite: 
         )}
       </CardBody>
     </Card>
+  );
+}
+
+function ProvidedCheck({ order, canWrite }: { order: Row; canWrite: boolean }) {
+  const active = trackingProvidedActive(order);
+  const [pending, setPending] = useState(false);
+  return (
+    <label className="flex min-h-11 items-start gap-2">
+      <input
+        type="checkbox"
+        className="mt-0.5 h-5 w-5 accent-[var(--primary)]"
+        checked={active}
+        disabled={!canWrite || pending}
+        onChange={async (event) => {
+          setPending(true);
+          const result = await callOp("order.setTrackingProvided", { orderId: order.id, provided: event.target.checked });
+          setPending(false);
+          if (!result.ok) toast(result.error, "error");
+        }}
+      />
+      <span>
+        已提供給顧客
+        {active && order.trackingProvidedAt ? <span className="mt-0.5 block text-[13px] text-muted">{fmtDateTime(String(order.trackingProvidedAt))}{order.trackingProvidedBy ? ` · ${order.trackingProvidedBy}` : ""}</span> : null}
+      </span>
+    </label>
   );
 }

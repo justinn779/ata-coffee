@@ -1,13 +1,13 @@
 /**
- * 訂單 Domain（Firestore 版）。付款狀態與履約狀態分開。
+ * 訂單 Domain（Firestore 版）。付款狀態與出貨狀態分開。
  *  建立：價格由資料庫讀取；同一交易內依 FIFO 保留成品；可接單後分裝之 SKU 現貨不足時建立分裝單並預留單一熟豆批次。
- *  確認付款：冪等。出貨：消耗保留。取消：釋放保留、取消未完成分裝單。退貨：進入待檢批次。
+ *  確認入帳：冪等。出貨：消耗保留。取消：釋放保留、取消未完成分裝單。退貨：進入待檢批次。
  */
 import { createHash } from "node:crypto";
 import { D, money, toDb, type Num, Decimal } from "../../../src/lib/decimal";
 import { DomainError, InsufficientStockError, InvalidStateError } from "../../../src/lib/errors";
 import { settleOrderAmounts, type AmountMode } from "../../../src/lib/order-amounts";
-import { CARRIER_LABEL } from "../../../src/lib/labels";
+import { CARRIER_LABEL, COST_CATEGORY } from "../../../src/lib/labels";
 import { instagramWrite } from "../../../src/lib/instagram";
 import { LAST5_ERROR, normalizeLast5 } from "../../../src/lib/remittance";
 import { resolveGrind, type Grind } from "../../../src/lib/grind";
@@ -259,7 +259,7 @@ const taipeiNoon = (ymd: string) => parseTaipeiLocal(`${ymd}T12:00`).toISOString
 
 /**
  * 出貨前修改訂單（品項、數量、折扣、運費、收件資訊）。
- * 限制：尚未出貨、且尚未確認付款（未付款或待確認）。已付款請先取消並退款後重新建單。
+ * 限制：尚未出貨、且尚未確認入帳（未付款或待對帳）。已付款請先取消並退款後重新建單。
  * 作法（同一交易內）：釋放原保留量、取消未完成的接單後分裝單、刪除原明細 → 依新內容重新計價並保留庫存。
  * 原訂單已有的 SKU 沿用下單時單價；新加入的 SKU 使用目前售價。任何品項庫存不足時整筆修改失敗、原訂單不變。
  */
@@ -271,7 +271,7 @@ export async function updateOrder(tx: Tx, orderId: string, input: UpdateOrderInp
   const shipped = !["PENDING", "AWAITING_PACKAGING", "READY_TO_SHIP", "CANCELLED"].includes(o.fulfillmentStatus as string) || allocs.some((a) => a.status === "SHIPPED");
   if (shipped) return updateShippedOrderInfo(tx, o, oldItems, input, actor);
   if (o.fulfillmentStatus === "CANCELLED") confirmOr("這筆訂單已取消，修改後會重新保留庫存並回到待出貨。仍要修改嗎？");
-  if (!["UNPAID", "PENDING_CONFIRMATION"].includes(o.paymentStatus as string)) confirmOr("訂單已確認付款，修改內容後金額可能跟已收款不同，需要自行補收或退款。仍要修改嗎？");
+  if (!["UNPAID", "PENDING_CONFIRMATION"].includes(o.paymentStatus as string)) confirmOr("訂單已確認入帳，修改內容後金額可能跟已收款不同，需要自行補收或退款。仍要修改嗎？");
   const pos = (await tx.query(C.productionOrders, [["orderId", "==", orderId]])).filter((p) => p.status === "PLANNED");
 
   // 1) 釋放原保留、取消未完成的接單後分裝單、刪除原明細
@@ -455,7 +455,7 @@ export async function confirmPayment(tx: Tx, orderId: string, input: { method?: 
   const paidAt = input.paidAt ?? nowIso();
   tx.set(C.payments, `pay-${orderId}`, { orderId, orderNo: o.orderNo, type: "PAYMENT", method: input.method ?? "BANK_TRANSFER", amount: toDb(amount, 2), reference: input.reference ?? null, note: input.note ?? null, occurredAt: paidAt });
   const updated = await tx.update(C.orders, orderId, { paymentStatus: "PAID", paidAt, updatedAt: nowIso() });
-  audit(tx, actor, "order.confirmPayment", "SalesOrder", orderId, `確認付款 ${amount}（${input.reference ?? "無參考號"}）`);
+  audit(tx, actor, "order.confirmPayment", "SalesOrder", orderId, `確認入帳 ${amount}（${input.reference ?? "無參考號"}）`);
   return { order: updated, alreadyPaid: false };
 }
 
@@ -497,6 +497,18 @@ export async function shipOrder(tx: Tx, orderId: string, input: { method?: strin
   return updated;
 }
 
+/** 出貨後勾選「已提供給顧客」。編號之後若被改掉，這筆記錄會被清掉。 */
+export async function setTrackingProvided(tx: Tx, orderId: string, provided: boolean, actor: Actor) {
+  const o = await tx.must(C.orders, orderId, "訂單");
+  const trackingNo = normalizeTracking((o.shipment as { trackingNo?: string } | null)?.trackingNo);
+  if (provided && !trackingNo) throw new DomainError("請先填寫 7-11 交貨便編號");
+  const now = nowIso();
+  audit(tx, actor, "order.setTrackingProvided", "SalesOrder", orderId, provided ? `已提供交貨便編號給顧客 ${trackingNo}` : "取消已提供給顧客");
+  return tx.update(C.orders, orderId, provided
+    ? { trackingProvidedAt: now, trackingProvidedBy: actor.name ?? null, trackingProvidedNo: trackingNo, updatedAt: now }
+    : { trackingProvidedAt: null, trackingProvidedBy: null, trackingProvidedNo: null, updatedAt: now });
+}
+
 /** 出貨前可改預計出貨日與取貨門市。已出貨後預計日鎖定，避免覆寫當時的預購日。 */
 export async function setOrderPlan(tx: Tx, orderId: string, input: { expectedShipOn?: string | null; pickupStoreName?: string | null; pickupStoreNo?: string | null }, actor: Actor) {
   const o = await tx.must(C.orders, orderId, "訂單");
@@ -520,7 +532,7 @@ export async function completeOrder(tx: Tx, orderId: string, actor: Actor) {
 
 export async function recordRefund(tx: Tx, orderId: string, input: { amount: Num; method?: string; reference?: string | null; note?: string | null }, actor: Actor) {
   const o = await tx.must(C.orders, orderId, "訂單");
-  if (!["PAID", "PARTIALLY_REFUNDED"].includes(o.paymentStatus as string)) confirmOr("這筆訂單還沒確認付款，仍要記錄退款嗎？");
+  if (!["PAID", "PARTIALLY_REFUNDED"].includes(o.paymentStatus as string)) confirmOr("這筆訂單還沒確認入帳，仍要記錄退款嗎？");
   const amount = money(input.amount);
   if (amount.lte(0)) throw new DomainError("退款金額必須大於 0");
   const refunded = D(o.refundedTotal as string).add(amount);
@@ -606,7 +618,7 @@ export async function addOrderCost(tx: Tx, orderId: string, input: { category: s
   if (!["SHIPPING", "PLATFORM_FEE", "PAYMENT_FEE", "ORDER_OTHER"].includes(input.category)) throw new DomainError("此成本類別不屬於訂單直接成本");
   await tx.must(C.orders, orderId, "訂單");
   tx.create(C.costs, { category: input.category, target: "SALES_ORDER", amount: toDb(input.amount, 2), isEstimate: input.isEstimate ?? false, occurredOn: addDaysYmd(new Date(), 0), roastBatchId: null, productionOrderId: null, orderId, calcNote: input.calcNote ?? null, note: null, createdAt: nowIso() });
-  audit(tx, actor, "order.cost", "SalesOrder", orderId, `新增訂單成本 ${input.category} ${input.amount}`);
+  audit(tx, actor, "order.cost", "SalesOrder", orderId, `新增訂單成本 ${COST_CATEGORY[input.category] ?? input.category} ${input.amount}`);
 }
 
 /**

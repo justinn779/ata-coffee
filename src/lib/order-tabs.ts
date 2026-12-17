@@ -93,6 +93,10 @@ export function remitInRange(ymd: string | null | undefined, preset: string, now
   return true;
 }
 
+export function excludedPrintNotice(count: number): string {
+  return `已排除 ${count} 筆未付款或待對帳的訂單。`;
+}
+
 export function printSelection<T extends OrderProgressInput & { id: string }>(orders: T[]) {
   const printable = orders.filter((order) => !excludedFromShipPrint(order));
   return { ids: printable.map((order) => order.id), excluded: orders.length - printable.length };

@@ -11,6 +11,7 @@ import { DomainError } from "../../src/lib/errors";
 import { duplicateCustomerMessage, instagramKey, instagramWrite } from "../../src/lib/instagram";
 import { LAST5_ERROR, normalizeLast5 } from "../../src/lib/remittance";
 import { ACTUAL_SHIP_FUTURE, normalizeTracking } from "../../src/lib/shipping";
+import { clearedTrackingFields } from "../../src/lib/tracking-provided";
 import { parseTaipeiLocal, todayTaipei } from "../../src/lib/time";
 import { bool, boolStr, docId, enumList, isoDate, isoDateTime, optDec, optDocId, optEmail, optInt, optIsoDate, optMmSs, optStr, reqDec, reqInt, reqStr } from "../../src/lib/zod";
 import { runTx, nowIso, type Tx } from "./tx";
@@ -21,7 +22,7 @@ import { MANUAL_TX_TYPES, manualAdjust, reverseTransaction, reconcile } from "./
 import { correctGreenCost, receiveGreenPurchase , updateGreenPurchase, deleteGreenPurchase} from "./domain/green";
 import { createRoastBatch, deleteRoastBatch, updateRoastBatch, type RoastExtraCost } from "./domain/roasting";
 import { cancelProductionOrder, completeProductionOrder, createProductionOrder , updateProductionOrder, reopenProductionOrder, deleteProductionOrder } from "./domain/production";
-import { addOrderCost, cancelOrder, completeOrder, confirmPayment, correctPaymentInfoSentAt, createOrder, createReturn, inspectReturnItem, markPaymentInfoSent, markPaymentPending, recordRefund, setOrderPlan, setRemittance, shipOrder, updateOrder , deleteOrder } from "./domain/orders";
+import { addOrderCost, cancelOrder, completeOrder, confirmPayment, correctPaymentInfoSentAt, createOrder, createReturn, inspectReturnItem, markPaymentInfoSent, markPaymentPending, recordRefund, setOrderPlan, setRemittance, setTrackingProvided, shipOrder, updateOrder , deleteOrder } from "./domain/orders";
 import { createBrew, createCupping, deleteBrew, deleteCupping, saveRecipeFromBrew, updateBrew, updateCupping } from "./domain/lab";
 import { lossStats, monthlyReport, skuPerformance } from "./domain/reports";
 import { exportBackup, exportCollection, exportLedger, exportMonthly, exportOrders, exportPayments } from "./domain/export-data";
@@ -665,7 +666,9 @@ export const OPS = {
           if (trackingNo !== undefined) shipment = { ...shipment, trackingNo: normalizeTracking(trackingNo) };
           if (shippedOn) shipment = { ...shipment, shippedOn, shippedAt: parseTaipeiLocal(`${shippedOn}T12:00`).toISOString() };
         }
-        const patch: Record<string, unknown> = { ...d };
+        const nextTracking = trackingNo !== undefined ? normalizeTracking(trackingNo) : normalizeTracking((o.shipment as { trackingNo?: string } | null)?.trackingNo);
+        const cleared = clearedTrackingFields(o as { trackingProvidedAt?: string | null; trackingProvidedNo?: string | null }, nextTracking);
+        const patch: Record<string, unknown> = { ...d, ...cleared };
         if (instagram !== undefined) patch.instagram = instagramWrite(instagram);
         if (shippingMethod?.trim()) patch.shippingMethod = shippingMethod.trim();
         if (pickupStoreName !== undefined) patch.pickupStoreName = pickupStoreName?.trim() || null;
@@ -717,6 +720,10 @@ export const OPS = {
     return { message: r.alreadyPaid ? "此訂單先前已確認入帳，未重複記錄" : `${r.order.orderNo} 已確認入帳`, alreadyPaid: r.alreadyPaid };
   }),
   "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("實際物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500), pickupStoreName: keepStr(80), pickupStoreNo: keepStr(40) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
+  "order.setTrackingProvided": op(
+    z.object({ orderId: docId("訂單"), provided: z.boolean() }),
+    ({ orderId, provided }, ctx) => tx(ctx, (t) => setTrackingProvided(t, orderId, provided, ctx.actor)).then(() => ({ message: provided ? "已記為提供給顧客" : "已取消提供紀錄" })),
+  ),
   "order.setPlan": op(z.object({ orderId: docId("訂單"), expectedShipOn: optIsoDate(), pickupStoreName: optStr(80), pickupStoreNo: optStr(40) }), (i, ctx) => tx(ctx, (t) => setOrderPlan(t, i.orderId, i, ctx.actor)).then(() => ({ message: "已更新出貨資訊" }))),
   "order.complete": op(z.object({ orderId: docId("訂單") }), (i, ctx) => tx(ctx, (t) => completeOrder(t, i.orderId, ctx.actor)).then(() => ({ message: "訂單已完成" }))),
   "order.delete": op(id, ({ id }, ctx) => tx(ctx, (t) => deleteOrder(t, id, ctx.actor)).then(() => ({ message: "已刪除訂單，保留的庫存已釋放" }))),

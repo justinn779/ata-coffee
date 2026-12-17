@@ -157,7 +157,7 @@ function LoginScreen() {
           </button>
         </form>
       </div>
-      <p className="mt-6 text-center text-xs text-muted">ATA Coffee Management System</p>
+      <p className="mt-6 text-center text-xs text-muted">ATA Coffee 管理後台</p>
     </FullScreen>
   );
 }

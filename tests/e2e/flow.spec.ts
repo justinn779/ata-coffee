@@ -112,7 +112,7 @@ test("出貨前修改訂單：改數量 → 重新保留，金額更新；付款
   await page.locator('input[name="items.0.quantity"]').fill("2");
   await page.getByRole("button", { name: "儲存修改並重新保留庫存" }).click();
   const ask = page.getByRole("dialog", { name: "⚠ 提醒" });
-  await expect(ask).toContainText("已確認付款", { timeout: 60_000 });
+  await expect(ask).toContainText("已確認入帳", { timeout: 60_000 });
   await ask.getByRole("button", { name: "仍要繼續" }).click();
   await expect(page).toHaveURL(/\/orders\/view\/\?id=/, { timeout: 60_000 });
   await expect(page.getByText(/跟已收款不同/).first()).toBeVisible();
