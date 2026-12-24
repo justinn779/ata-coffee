@@ -4,6 +4,7 @@
  */
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { D, money, toDb } from "../../../src/lib/decimal";
+import { fmtDbDate } from "../../../src/lib/time";
 import { nowIso, type Doc, type Tx } from "../tx";
 import { C, type Actor, type InvLot } from "../types";
 import { audit, getSettings, nextNumber } from "../domain/core";
@@ -461,7 +462,7 @@ export async function delayPreorder(tx: Tx, campaignId: string, shipDate: string
     if (String(st.estShipDate) < shipDate) await patchStore(tx, o.id, { estShipDate: shipDate });
     await enqueue(tx, `preorder-delay-${o.id}-${shipDate}`, { to: o.customerEmail as string, template: "PREORDER_DELAYED", orderId: o.id, data: { shipDate, note } });
   }
-  audit(tx, actor, "store.preorder.delay", "PreorderCampaign", c.id, `預購延期：${c.shipDate} → ${shipDate}（影響 ${orders.length} 筆訂單）`);
+  audit(tx, actor, "store.preorder.delay", "PreorderCampaign", c.id, `預購延期：${fmtDbDate(String(c.shipDate))} → ${fmtDbDate(shipDate)}（影響 ${orders.length} 筆訂單）`);
   return orders.length;
 }
 

@@ -5,6 +5,7 @@ import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
 import { marginRateText, orderMargin } from "@/lib/margin";
 import { MISSING_SHIPPING_LABEL } from "@/lib/export-copy";
 import { fmtDate, fmtDateTime, fmtDbDate } from "@/lib/time";
+import { displayAuditSummary } from "@/lib/audit-summary";
 import { deadlineView, fmtTaipeiClock, fmtTaipeiYmd } from "@/lib/payment-deadline";
 import { detailOpenSections, orderActionPlan, orderStepIndex } from "@/lib/order-actions";
 import { buildCatalog, liveItemName } from "@/lib/item-name";
@@ -239,7 +240,7 @@ export default function OrderDetail() {
                 )}
                 <Card>
                   <CardHeader title="操作紀錄" />
-                  <SimpleTable head={["時間", "誰", "摘要"]} rows={logs.data.slice(0, 12).map((log) => [fmtDateTime(log.createdAt), log.actorName ?? "—", log.summary ?? log.action])} empty={logs.loading ? "載入中…" : "尚無操作紀錄"} />
+                  <SimpleTable head={["時間", "誰", "摘要"]} rows={logs.data.slice(0, 12).map((log) => [fmtDateTime(log.createdAt), log.actorName ?? "—", displayAuditSummary(log.summary, log.action)])} empty={logs.loading ? "載入中…" : "尚無操作紀錄"} />
                 </Card>
               </div>
             </details>

@@ -12,7 +12,7 @@ import { instagramWrite } from "../../../src/lib/instagram";
 import { LAST5_ERROR, normalizeLast5 } from "../../../src/lib/remittance";
 import { resolveGrind, type Grind } from "../../../src/lib/grind";
 import { ACTUAL_SHIP_FUTURE, DELIVERY_METHOD, PICKUP_STORE_REQUIRED, TRACKING_REQUIRED, normalizeTracking } from "../../../src/lib/shipping";
-import { addDaysYmd, parseTaipeiLocal, todayTaipei } from "../../../src/lib/time";
+import { addDaysYmd, fmtDateTime, fmtDbDate, parseTaipeiLocal, todayTaipei } from "../../../src/lib/time";
 import { newId, nowIso, type Tx } from "../tx";
 import { confirmOr, warn } from "../soft";
 import { C, type Actor, type InvLot } from "../types";
@@ -428,7 +428,7 @@ export async function markPaymentInfoSent(tx: Tx, orderId: string, actor: Actor)
   if (o.paymentStatus !== "UNPAID") throw new DomainError("只有未付款的訂單可以記錄已傳收款資訊");
   if (o.paymentInfoSentAt) return { order: o, already: true as const };
   const at = nowIso();
-  audit(tx, actor, "order.markPaymentInfoSent", "SalesOrder", orderId, `已傳收款資訊 ${at}`, { paymentInfoSentAt: at });
+  audit(tx, actor, "order.markPaymentInfoSent", "SalesOrder", orderId, `已傳收款資訊 ${fmtDateTime(at)}`, { paymentInfoSentAt: at });
   const order = await tx.update(C.orders, orderId, { paymentInfoSentAt: at, paymentInfoSentBy: actor.name ?? null, updatedAt: at });
   return { order, already: false as const };
 }
@@ -444,7 +444,7 @@ export async function correctPaymentInfoSentAt(tx: Tx, orderId: string, sentAt: 
   if (at.getTime() > Date.now()) throw new DomainError("更正時間不能晚於現在");
   if (o.orderedAt && at.getTime() < Date.parse(String(o.orderedAt))) warn("這個時間早於建單時間。若是先私訊、後建單，可以照這個時間記。");
   const prev = String(o.paymentInfoSentAt);
-  audit(tx, actor, "order.correctPaymentInfoSentAt", "SalesOrder", orderId, `更正已傳收款資訊時間 ${prev} → ${sentAt}`, { from: prev, to: sentAt });
+  audit(tx, actor, "order.correctPaymentInfoSentAt", "SalesOrder", orderId, `更正已傳收款資訊時間 ${fmtDateTime(prev)} → ${fmtDateTime(sentAt)}`, { from: prev, to: sentAt });
   return tx.update(C.orders, orderId, { paymentInfoSentAt: sentAt, paymentInfoSentBy: actor.name ?? null, updatedAt: nowIso() });
 }
 
@@ -456,7 +456,7 @@ export async function setRemittance(tx: Tx, orderId: string, input: { remittance
   assertNotFutureYmd(input.remittanceDate, "匯款日期");
   const last5 = parseLast5(input.remittanceLast5);
   const date = input.remittanceDate ?? null;
-  audit(tx, actor, "order.setRemittance", "SalesOrder", orderId, `登錄匯款資料 ${last5 ?? "（無後五碼）"} ${date ?? ""}`);
+  audit(tx, actor, "order.setRemittance", "SalesOrder", orderId, `登錄匯款資料 ${last5 ?? "（無後五碼）"} ${date ? fmtDbDate(date) : ""}`);
   return tx.update(C.orders, orderId, { remittanceLast5: last5, remittanceDate: date, updatedAt: nowIso() });
 }
 
@@ -532,7 +532,7 @@ export async function setOrderPlan(tx: Tx, orderId: string, input: { expectedShi
   const o = await tx.must(C.orders, orderId, "訂單");
   if (["SHIPPED", "COMPLETED"].includes(o.fulfillmentStatus as string)) throw new DomainError("已出貨，預計出貨日不能再改");
   if (o.fulfillmentStatus === "CANCELLED") throw new DomainError("已取消的訂單不能修改出貨資訊");
-  audit(tx, actor, "order.setPlan", "SalesOrder", orderId, `更新預計出貨 ${input.expectedShipOn ?? "未設定"}`);
+  audit(tx, actor, "order.setPlan", "SalesOrder", orderId, `更新預計出貨 ${input.expectedShipOn ? fmtDbDate(input.expectedShipOn) : "未設定"}`);
   return tx.update(C.orders, orderId, {
     expectedShipOn: input.expectedShipOn ?? null,
     pickupStoreName: input.pickupStoreName?.trim() || null,

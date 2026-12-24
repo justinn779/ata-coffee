@@ -10,6 +10,7 @@ import { getBlob, ref, uploadBytes } from "firebase/storage";
 import { fmtNum } from "@/lib/decimal";
 import { auditActionLabel, auditEntityLabel } from "@/lib/audit-labels";
 import { fmtDateTime } from "@/lib/time";
+import { displayAuditSummary } from "@/lib/audit-summary";
 import { EQUIPMENT_TYPE, MATERIAL_CATEGORY, ADMIN_ROLE_ORDER, adminRoleLabel } from "@/lib/labels";
 import { callOp, opAction } from "@/lib/api";
 import { fb } from "@/lib/firebase";
@@ -568,7 +569,8 @@ function Audit() {
       rows={logs.data.map((l) => {
         const action = String(l.action ?? "");
         const entity = String(l.entityType ?? "");
-        return { id: l.id, search: [action, auditActionLabel(action), entity, auditEntityLabel(entity), l.summary, l.actorName].join(" "), filters: { entity: l.entityType }, sort: { time: l.createdAt }, cells: { time: fmtDateTime(l.createdAt), actor: l.actorName ?? "系統", action: auditActionLabel(action) || action, entity: auditEntityLabel(entity) || entity, summary: l.summary ?? "—" } };
+        const summary = displayAuditSummary(l.summary);
+        return { id: l.id, search: [action, auditActionLabel(action), entity, auditEntityLabel(entity), l.summary, summary, l.actorName].join(" "), filters: { entity: l.entityType }, sort: { time: l.createdAt }, cells: { time: fmtDateTime(l.createdAt), actor: l.actorName ?? "系統", action: auditActionLabel(action) || action, entity: auditEntityLabel(entity) || entity, summary } };
       })}
     />
   );

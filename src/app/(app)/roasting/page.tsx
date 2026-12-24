@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { fmtGrams, fmtPct } from "@/lib/decimal";
 import { fmtDateTime, fmtIsoDateTime, fmtSec } from "@/lib/time";
+import { zhMonthLabel } from "@/lib/zh-date";
 import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { DataTable } from "@/components/data-table";
@@ -65,7 +66,7 @@ export default function RoastingPage() {
             filters={[
               { key: "coffee", label: "豆款", options: [...new Map(b.data.map((x) => [x.coffeeId, x.coffeeName])).entries()].map(([value, label]) => ({ value, label })) },
               { key: "roaster", label: "烘豆機", options: roasters.data.map((r) => ({ value: r.id, label: r.name })) },
-              { key: "month", label: "月份", options: [...new Set(b.data.map((x) => fmtIsoDateTime(x.roastedAt).slice(0, 7)))].map((m) => ({ value: m, label: m })) },
+              { key: "month", label: "月份", options: [...new Set(b.data.map((x) => fmtIsoDateTime(x.roastedAt).slice(0, 7)))].map((m) => ({ value: m, label: zhMonthLabel(m) })) },
             ]}
             rows={b.data.map((x) => ({
               id: x.id,
