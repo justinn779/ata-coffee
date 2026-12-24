@@ -98,6 +98,7 @@ test("B-3 後續：對話框、日期、離島提醒、操作紀錄", async ({ p
   await page.goto("settings/?s=audit");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("系統設定");
   await expect(page.getByRole("columnheader", { name: "動作" })).toBeVisible();
+  await page.getByRole("textbox", { name: "搜尋" }).fill("建立訂單");
   await expect(page.getByText("建立訂單").first()).toBeVisible();
   await expect(page.locator("code", { hasText: "order.create" })).toHaveCount(0);
   await expect(page.getByLabel("對象類型")).toBeVisible();

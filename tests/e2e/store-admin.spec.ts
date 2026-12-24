@@ -20,10 +20,11 @@ test("商城後台各頁可開啟", async ({ page }) => {
 
 test("付款對帳：待對帳的示範訂單可確認收款", async ({ page }) => {
   await page.goto("store/payments/");
-  await expect(page.getByText("01234").first()).toBeVisible();
-  await page.getByRole("button", { name: "確認收款" }).first().click();
+  const row = page.getByRole("row", { name: /01234/ });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "確認收款" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "確認" }).click();
-  await expect(page.getByText(/已確認(收款|付款)/).first()).toBeVisible();
+  await expect(page.getByText(/已確認入帳/).first()).toBeVisible();
 });
 
 test("後台修改首頁主視覺標題並發布後，前台更新", async ({ page }) => {
