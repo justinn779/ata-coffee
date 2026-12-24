@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useState, type ComponentProps } from "react";
+import { forwardRef, useLayoutEffect, useRef, useState, type ComponentProps, type MutableRefObject } from "react";
 import { formatInputDate, formatInputDateTime, zhMonthLabel } from "@/lib/zh-date";
 import { cn } from "./ui";
 
@@ -9,22 +9,37 @@ export { formatInputDate, formatInputDateTime, zhMonthLabel };
 /** 原生日期選擇器上疊中文「2026/12/18」。點擊仍開系統選擇器。 */
 export const ZhDateInput = forwardRef<HTMLInputElement, ComponentProps<"input">>(function ZhDateInput({ className, value, defaultValue, onChange, type = "date", ...rest }, ref) {
   const dateTime = type === "datetime-local";
+  const innerRef = useRef<HTMLInputElement | null>(null);
   const [text, setText] = useState(() => String(value ?? defaultValue ?? ""));
-  useEffect(() => {
-    if (value !== undefined) setText(String(value ?? ""));
-  }, [value]);
+  const assignRef = (node: HTMLInputElement | null) => {
+    innerRef.current = node;
+    if (typeof ref === "function") ref(node);
+    else if (ref) (ref as MutableRefObject<HTMLInputElement | null>).current = node;
+  };
+  // 顯示層跟著輸入框實際值：react-hook-form 的 register 不會傳 value／defaultValue，值是後來寫進 DOM 的。
+  useLayoutEffect(() => {
+    if (value !== undefined) {
+      setText(String(value ?? ""));
+      return;
+    }
+    const el = innerRef.current;
+    if (el && el.value !== text) setText(el.value);
+  }, [value, text]);
   const shown = dateTime ? formatInputDateTime(text) : formatInputDate(text);
   return (
     <span className="relative block">
       <input
         {...rest}
-        ref={ref}
+        ref={assignRef}
         type={type}
         value={value}
         defaultValue={value === undefined ? defaultValue : undefined}
         onChange={(event) => {
           setText(event.target.value);
           onChange?.(event);
+        }}
+        onInput={(event) => {
+          setText(event.currentTarget.value);
         }}
         className={cn(className, "zh-date-input")}
       />

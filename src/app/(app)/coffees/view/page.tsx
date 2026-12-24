@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Boxes, Coffee, Flame, FlaskConical, Info, Package, ShoppingBasket, type LucideIcon } from "lucide-react";
 import { D, fmtGrams, fmtMoney2, fmtNum, fmtPct } from "@/lib/decimal";
 import { fmtDate, fmtDbDate } from "@/lib/time";
@@ -14,6 +14,7 @@ import { ActionDialog } from "@/components/action-dialog";
 import { DeleteButton } from "@/components/delete-button";
 import { StatusBadge } from "@/components/status";
 import { A, Badge, Card, CardBody, CardHeader, KV, LinkButton, PageHeader, SimpleTable, cn } from "@/components/ui";
+import { loadLive } from "../../roasting/live-draft";
 
 type StepKey = "info" | "green" | "roast" | "cup" | "brew" | "pack" | "stock";
 const STEPS: Array<{ key: StepKey; no?: number; label: string; icon: LucideIcon }> = [
@@ -62,6 +63,17 @@ export default function CoffeeHub() {
   const scored = cups.data.filter((x) => x.totalScore != null);
   const avgScore = scored.length ? scored.reduce((s, x) => s.add(x.totalScore), D(0)).div(scored.length) : null;
   const liveLots = lots.data.filter((l) => !D(l.onHand).isZero() || D(l.reserved).gt(0));
+  const [liveLabel, setLiveLabel] = useState("平板即時紀錄");
+  useEffect(() => {
+    const sync = () => setLiveLabel(loadLive() ? "繼續上次紀錄" : "平板即時紀錄");
+    sync();
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
 
   return (
     <Guard loading={c.loading} error={c.error} missing={!c.data}>
@@ -100,7 +112,7 @@ export default function CoffeeHub() {
             title: "烘豆",
             add: (
               <>
-                <LinkButton size="sm" variant="outline" href="/roasting/live/">平板即時紀錄</LinkButton>
+                <LinkButton size="sm" variant="outline" href="/roasting/live/">{liveLabel}</LinkButton>
                 <LinkButton size="sm" href={go(`/roasting/new/?coffee=${x.id}`)}>＋ 烘豆</LinkButton>
               </>
             ),

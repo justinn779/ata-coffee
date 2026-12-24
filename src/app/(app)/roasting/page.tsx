@@ -1,17 +1,30 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { fmtGrams, fmtPct } from "@/lib/decimal";
 import { fmtDateTime, fmtIsoDateTime, fmtSec } from "@/lib/time";
 import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { DataTable } from "@/components/data-table";
 import { LinkButton, PageHeader } from "@/components/ui";
+import { loadLive } from "./live-draft";
 
 export default function RoastingPage() {
   const b = useCol("roastBatches", [], "roastedAt");
   const roasters = useCol("roasters");
   const curves = useCol("roastCurves");
   const last = b.data[0];
+  const [liveLabel, setLiveLabel] = useState("平板即時紀錄");
+  useEffect(() => {
+    const sync = () => setLiveLabel(loadLive() ? "繼續上次紀錄" : "平板即時紀錄");
+    sync();
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
   return (
     <>
       <PageHeader
@@ -30,7 +43,7 @@ export default function RoastingPage() {
             <LinkButton href="/roasting/new/" variant="outline">
               ＋ 手動輸入一批
             </LinkButton>
-            <LinkButton href="/roasting/live/">平板即時紀錄</LinkButton>
+            <LinkButton href="/roasting/live/">{liveLabel}</LinkButton>
           </>
         }
       />

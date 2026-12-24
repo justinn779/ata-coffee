@@ -257,3 +257,122 @@ body {
     grid-template-areas: "top top" "pad ctl" "pad log";
   }
 }
+.roast-live > [data-area="warn"] { grid-area: warn; }
+.roast-live.has-warn {
+  grid-template-areas: "top" "warn" "ctl" "pad" "log";
+}
+@media (min-width: 700px) and (min-height: 560px) {
+  .roast-live.has-warn {
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+}
+@media (min-width: 700px) and (min-height: 560px) and (orientation: portrait) {
+  .roast-live.has-warn {
+    grid-template-areas: "top top" "warn warn" "ctl ctl" "pad log";
+  }
+}
+@media (min-width: 700px) and (min-height: 560px) and (orientation: landscape) {
+  .roast-live.has-warn {
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "top top" "warn warn" "pad ctl" "pad log";
+  }
+}
+/* 下豆後：拿掉數字鍵盤，把空間還給曲線與紀錄表 */
+.roast-live.is-dropped {
+  grid-template-areas: "top" "ctl" "log";
+}
+.roast-live.is-dropped.has-warn {
+  grid-template-areas: "top" "warn" "ctl" "log";
+}
+@media (min-width: 700px) and (min-height: 560px) {
+  .roast-live.is-dropped {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .roast-live.is-dropped.has-warn {
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+}
+@media (min-width: 700px) and (min-height: 560px) and (orientation: portrait) {
+  .roast-live.is-dropped {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "top" "ctl" "log";
+  }
+  .roast-live.is-dropped.has-warn {
+    grid-template-areas: "top" "warn" "ctl" "log";
+  }
+}
+@media (min-width: 700px) and (min-height: 560px) and (orientation: landscape) {
+  .roast-live.is-dropped {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "top top" "log ctl";
+  }
+  .roast-live.is-dropped.has-warn {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "top top" "warn warn" "log ctl";
+  }
+}
+
+/* 平板設定畫面：全螢幕，高度用 dvh，內容自己放得下 */
+.roast-setup-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+}
+.roast-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  box-sizing: border-box;
+  height: 100dvh;
+  padding: 0.75rem;
+}
+.roast-setup-back {
+  display: flex;
+  height: 48px;
+  min-height: 48px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  align-self: flex-start;
+  border-radius: 0.75rem;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.roast-setup-grid {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  gap: 0.75rem;
+}
+.roast-setup-start {
+  height: clamp(64px, 8dvh, 80px);
+  min-height: 64px;
+  width: 100%;
+  flex-shrink: 0;
+  border-radius: 1rem;
+  background: var(--primary);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--primary-fg);
+}
+.roast-setup-note {
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+@media (min-width: 700px) and (min-height: 560px) and (orientation: landscape) {
+  .roast-setup-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: start;
+  }
+}
+@media (min-width: 700px) and (max-height: 720px) {
+  .roast-setup-note { display: none; }
+}

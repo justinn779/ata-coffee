@@ -45,6 +45,8 @@ export interface FieldDef {
   showIfRow?: (row: Record<string, unknown>) => boolean;
   /** 依目前輸入內容顯示警示，不擋送出。 */
   watchWarning?: (value: string) => string | null;
+  /** 進入頁面時讓這個欄位取得焦點 */
+  autoFocus?: boolean;
 }
 export interface SectionDef {
   key: string;
@@ -90,6 +92,7 @@ export function EntityForm({
   extras,
   validate,
   stepStyle = "pills",
+  pinSubmit = false,
 }: {
   fields: FieldDef[];
   sections?: SectionDef[];
@@ -113,6 +116,8 @@ export function EntityForm({
   validate?: (values: Values) => { fieldErrors: Record<string, string>; sectionKey?: string } | null;
   /** count：手機顯示「第 n 步／共 N 步」，不再橫向滑動切步驟。 */
   stepStyle?: "pills" | "count";
+  /** 只讓這張表單在所有寬度把送出列固定在畫面底部（例如平板過帳）。其他表單維持 768px 以上不固定。 */
+  pinSubmit?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -355,8 +360,10 @@ export function EntityForm({
         </p>
       )}
 
-      <div className="h-16 md:hidden" aria-hidden />
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-bg/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0">
+      <div className={pinSubmit ? "h-20" : "h-16 md:hidden"} aria-hidden />
+      {/* pinSubmit 用 fixed：sticky 只在送出列原本的位置附近生效，長表單捲到上方時按鈕會離開畫面。
+          !my-0 蓋過表單 space-y-5 的邊距；後面還有 dialog，否則固定列會離畫面底部 20px。 */}
+      <div className={cn("z-10 flex flex-wrap items-center gap-2 border-t border-border bg-bg/95 py-3 backdrop-blur", pinSubmit ? "fixed inset-x-0 bottom-0 !my-0 px-4 md:px-8" : "sticky bottom-0 -mx-4 px-4 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0")}>
         {multi && (
           <div className="flex gap-2 md:hidden">
             <Button type="button" variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>
@@ -436,7 +443,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
   if (f.type === "hidden") return <input type="hidden" {...register(f.name)} />;
   if (f.type === "array") return <ArrayField f={f} register={register} errors={errors} control={control} />;
   const rules = { required: f.required ? `請填寫${f.label}` : false };
-  const common = { id, "aria-invalid": !!err, "aria-describedby": err ? id + "-err" : f.hint ? id + "-hint" : undefined, ...register(f.name, rules) };
+  const common = { id, "aria-invalid": !!err, "aria-describedby": err ? id + "-err" : f.hint ? id + "-hint" : undefined, autoFocus: f.autoFocus, ...register(f.name, rules) };
   let input: ReactNode;
   switch (f.type) {
     case "textarea":
