@@ -5,6 +5,7 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { z } from "zod";
 import { D } from "../../../src/lib/decimal";
+import { fmtDbDate } from "../../../src/lib/time";
 import { DomainError } from "../../../src/lib/errors";
 import { runTx, nowIso, type Tx } from "../tx";
 import { C, type Actor } from "../types";
@@ -139,7 +140,7 @@ export const STORE_ADMIN_OPS = {
           if (i.status === "ACTIVE" && (await t.query(C.preorders, [["variantId", "==", v.id], ["status", "==", "ACTIVE"]])).length) throw new DomainError("這個規格已有進行中的預購活動");
           t.create(C.preorders, { ...data, reservedQty: 0, confirmedQty: 0, originalShipDate: i.shipDate, createdAt: nowIso() });
         }
-        audit(t, ctx.actor, "store.preorder", "PreorderCampaign", i.id ?? null, `預購活動 ${data.name}：上限 ${i.cap}，出貨 ${i.shipDate}`);
+        audit(t, ctx.actor, "store.preorder", "PreorderCampaign", i.id ?? null, `預購活動 ${data.name}：上限 ${i.cap}，出貨 ${fmtDbDate(i.shipDate)}`);
         return { message: "已儲存預購活動" };
       }),
   ),

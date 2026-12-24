@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { buildDailySummary } from "../../functions/src/notify/notify";
 import { C } from "../../functions/src/types";
+import { fmtDateTime } from "../../src/lib/time";
 import { baseFixture, db, docs, op, orderDoc, resetDb } from "../helpers";
 
 beforeEach(async () => {
@@ -34,9 +35,10 @@ describe("已傳收款資訊", () => {
     const audits = await docs(C.audit, "entityId", created.id);
     const marked = audits.find((a) => a.action === "order.markPaymentInfoSent");
     const fixed = audits.find((a) => a.action === "order.correctPaymentInfoSentAt");
-    expect(marked?.summary).toContain(first.paymentInfoSentAt);
-    expect(String(fixed?.summary)).toContain(first.paymentInfoSentAt);
-    expect(String(fixed?.summary)).toContain(corrected);
+    expect(marked?.summary).toBe(`已傳收款資訊 ${fmtDateTime(first.paymentInfoSentAt)}`);
+    expect(String(fixed?.summary)).toBe(`更正已傳收款資訊時間 ${fmtDateTime(first.paymentInfoSentAt)} → ${fmtDateTime(corrected)}`);
+    expect(String(marked?.summary)).not.toMatch(/T\d{2}:|Z/);
+    expect(String(fixed?.summary)).not.toMatch(/T\d{2}:|Z/);
     expect(audits.filter((a) => a.action === "order.markPaymentInfoSent")).toHaveLength(1);
 
     await op("order.confirmPayment", { orderId: created.id });

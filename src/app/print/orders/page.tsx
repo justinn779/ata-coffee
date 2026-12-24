@@ -4,7 +4,8 @@ import Link from "next/link";
 import { D, fmtMoney } from "@/lib/decimal";
 import { componentGrind, grindMark } from "@/lib/grind";
 import { excludedFromShipPrint, isToShipQueue } from "@/lib/order-progress";
-import { buildCatalog, liveItemName, type NamedLine } from "@/lib/item-name";
+import { buildCatalog, type NamedLine } from "@/lib/item-name";
+import { printLineName } from "@/lib/print-item-name";
 import { excludedPrintNotice } from "@/lib/order-tabs";
 import { pickupStoreLabel } from "@/lib/shipping";
 import { fmtDate, fmtDateTime, fmtDbDate } from "@/lib/time";
@@ -55,7 +56,7 @@ export default function PrintOrders() {
         const catalog = buildCatalog({ variants: variants.data, products: products.data, coffees: coffees.data });
         const vname = new Map(variants.data.map((v) => [v.id, `${v.productName}｜${v.name}`]));
         const grindable = new Map(variants.data.map((v) => [v.id, !!v.grindable]));
-        const named = (line: NamedLine) => liveItemName({ ...line, nameSnapshot: String(line.nameSnapshot || vname.get(String(line.variantId ?? "")) || line.variantId || "") }, catalog);
+        const named = (line: NamedLine & { sku?: string | null }) => printLineName(line, catalog, vname);
         return (
           <>
             <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-neutral-200 bg-white px-4 py-3 text-sm print:hidden">
@@ -220,7 +221,7 @@ function PickingList({ orders, items, allocs, named, grindable }: { orders: Row[
     r.orders.set(no.get(orderId) ?? "", (r.orders.get(no.get(orderId) ?? "") ?? 0) + qty);
     rows.set(k, r);
   };
-  for (const a of allocs) add(a.sku, named({ variantId: a.variantId }), a.lotCode, Number(a.quantity), a.orderId, grindOf(a.orderItemId, String(a.variantId)));
+  for (const a of allocs) add(a.sku, named({ variantId: a.variantId, sku: a.sku }), a.lotCode, Number(a.quantity), a.orderId, grindOf(a.orderItemId, String(a.variantId)));
   for (const it of items.filter((i) => i.fulfillmentMode === "NOT_TRACKED")) add(it.skuSnapshot, named(it), "—", Number(it.quantity), it.orderId, grindOf(it.id, String(it.variantId)));
   for (const it of items.filter((i) => i.fulfillmentMode !== "NOT_TRACKED" && !i.isBundle)) {
     const got = allocs.filter((a) => a.orderItemId === it.id).reduce((s, a) => s + Number(a.quantity), 0);

@@ -1,6 +1,6 @@
 import { D, toDb, type Num } from "../../../src/lib/decimal";
 import { DomainError } from "../../../src/lib/errors";
-import { restDays } from "../../../src/lib/time";
+import { fmtDate, restDays } from "../../../src/lib/time";
 import { nowIso, type Doc, type Tx } from "../tx";
 import { warn } from "../soft";
 import { C, type Actor } from "../types";
@@ -169,7 +169,7 @@ export async function deleteCupping(tx: Tx, id: string, actor: Actor) {
   if (rb) await syncStock(tx, cur, { lotId: rb.invLotId as string, type: "CUPPING_USE", qty: null, note: `杯測 ${id.slice(0, 8)}`, actor });
   else await syncLabStock(tx, cur, { rb: null, coffeeId: "", coffeeName: "", batchNo: "", roastedAt: null }, { type: "CUPPING_USE", qty: null, note: `杯測 ${id.slice(0, 8)}`, actor });
   await tx.delete(C.cuppings, id);
-  audit(tx, actor, "cupping.delete", "CuppingSession", id, `刪除杯測 ${cur.batchNo}（${String(cur.cuppedAt).slice(0, 10)}）`);
+  audit(tx, actor, "cupping.delete", "CuppingSession", id, `刪除杯測 ${cur.batchNo}（${fmtDate(String(cur.cuppedAt))}）`);
 }
 
 export interface BrewInput extends BeanSource {
@@ -278,7 +278,7 @@ export async function deleteBrew(tx: Tx, id: string, actor: Actor) {
   if (rb) await syncStock(tx, cur, { lotId: rb.invLotId as string, type: "TASTING_USE", qty: null, note: `手沖試喝 ${id.slice(0, 8)}`, actor });
   else await syncLabStock(tx, cur, { rb: null, coffeeId: "", coffeeName: "", batchNo: "", roastedAt: null }, { type: "TASTING_USE", qty: null, note: `手沖試喝 ${id.slice(0, 8)}`, actor });
   await tx.delete(C.brews, id);
-  audit(tx, actor, "brew.delete", "BrewSession", id, `刪除手沖 ${cur.batchNo}（${String(cur.brewedAt).slice(0, 10)}）`);
+  audit(tx, actor, "brew.delete", "BrewSession", id, `刪除手沖 ${cur.batchNo}（${fmtDate(String(cur.brewedAt))}）`);
 }
 
 export async function saveRecipeFromBrew(tx: Tx, brewId: string, name: string, actor: Actor) {

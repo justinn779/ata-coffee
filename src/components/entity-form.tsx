@@ -8,6 +8,7 @@ import { duplicateCustomerMessage, instagramDisplay, instagramIssue, instagramKe
 import { toast } from "./toast";
 import { Button, cn } from "./ui";
 import { ZhDateInput } from "./zh-inputs";
+import { fieldDescribedBy } from "@/lib/field-describedby";
 
 export interface IgCustomer {
   id: string;
@@ -443,7 +444,8 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
   if (f.type === "hidden") return <input type="hidden" {...register(f.name)} />;
   if (f.type === "array") return <ArrayField f={f} register={register} errors={errors} control={control} />;
   const rules = { required: f.required ? `請填寫${f.label}` : false };
-  const common = { id, "aria-invalid": !!err, "aria-describedby": err ? id + "-err" : f.hint ? id + "-hint" : undefined, autoFocus: f.autoFocus, ...register(f.name, rules) };
+  const describedBy = fieldDescribedBy(id, { err: !!err, hint: !!f.hint, warning: !!warning });
+  const common = { id, "aria-invalid": !!err, "aria-describedby": describedBy, autoFocus: f.autoFocus, ...register(f.name, rules) };
   let input: ReactNode;
   switch (f.type) {
     case "textarea":
@@ -451,7 +453,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
       break;
     case "select":
       input = f.lines ? (
-        <LineSelect id={id} field={f} register={register} control={control} rules={rules} disabled={disabled} />
+        <LineSelect id={id} field={f} register={register} control={control} rules={rules} disabled={disabled} describedBy={describedBy} invalid={!!err} />
       ) : (
         <select className={inputCls} {...common}>
           {!f.required && <option value="">（未選擇）</option>}
@@ -480,7 +482,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
             spellCheck={false}
             inputMode="text"
             aria-invalid={!!err}
-            aria-describedby={err ? id + "-err" : f.hint ? id + "-hint" : undefined}
+            aria-describedby={describedBy}
             className={cn(inputCls, "pl-7")}
             onChange={(e) => {
               const el = e.target;
@@ -589,7 +591,7 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
         )
       )}
       {warning && (
-        <p className="mt-1 text-[13px] text-warning" role="status">
+        <p id={id + "-warn"} className="mt-1 text-[13px] text-warning" role="status">
           {warning}
         </p>
       )}
@@ -606,7 +608,7 @@ function optionLines(option: Option) {
 }
 
 /** 窄螢幕用的兩行選單。原生 select 保持在文件裡，測試與送出仍走原來的欄位。 */
-function LineSelect({ id, field, register, control, rules, disabled }: { id: string; field: FieldDef; register: UseFormRegister<Values>; control: Control<Values>; rules: { required: string | boolean }; disabled?: boolean }) {
+function LineSelect({ id, field, register, control, rules, disabled, describedBy, invalid }: { id: string; field: FieldDef; register: UseFormRegister<Values>; control: Control<Values>; rules: { required: string | boolean }; disabled?: boolean; describedBy?: string; invalid?: boolean }) {
   const { ref: rhfRef, ...reg } = register(field.name, rules);
   const box = useRef<HTMLSelectElement | null>(null);
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -650,6 +652,8 @@ function LineSelect({ id, field, register, control, rules, disabled }: { id: str
         {...reg}
         id={id}
         disabled={disabled}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
         className="hidden"
         ref={(node) => {
           rhfRef(node);
