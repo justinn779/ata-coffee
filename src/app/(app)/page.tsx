@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
@@ -18,6 +18,7 @@ import { A, LinkButton, Notice } from "@/components/ui";
 import { ConfirmPaymentButton } from "./orders/confirm-payment";
 import { PaymentCopyDialog } from "./orders/payment-copy-dialog";
 import { ShipButton } from "./orders/ship-dialog";
+import { loadLive } from "./roasting/live-draft";
 import type { MonthlyReport } from "../../../functions/src/domain/reports";
 
 const QUEUE_TONE: Record<QueueKey, string> = {
@@ -48,6 +49,17 @@ export default function Dashboard() {
   const notify = useDocument("settings", role === "ADMIN" ? "notify" : null);
   const report = useOp<MonthlyReport>(canSeeMoney ? "report.monthly" : null, { month });
   const [picked, setPicked] = useState<string[]>([]);
+  const [liveHomeLabel, setLiveHomeLabel] = useState("平板烘豆");
+  useEffect(() => {
+    const sync = () => setLiveHomeLabel(loadLive() ? "繼續上次紀錄" : "平板烘豆");
+    sync();
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
 
   const queues = todayQueues(orders.data, now);
   const todosPending = orders.loading && orders.data.length === 0;
@@ -96,9 +108,14 @@ export default function Dashboard() {
           <p className="mt-1 text-sm text-muted">{fmtTaipeiYmd(format(z, "yyyy-MM-dd"))}</p>
         </div>
         {canWrite && (
-          <LinkButton href="/orders/new/" className="h-11 w-full sm:w-auto">
-            ＋ 新增訂單
-          </LinkButton>
+          <div className="flex w-full shrink-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <LinkButton href="/roasting/live/" variant="outline" className="h-11 w-full whitespace-nowrap sm:w-auto">
+              {liveHomeLabel}
+            </LinkButton>
+            <LinkButton href="/orders/new/" className="h-11 w-full sm:w-auto">
+              ＋ 新增訂單
+            </LinkButton>
+          </div>
         )}
       </header>
 
