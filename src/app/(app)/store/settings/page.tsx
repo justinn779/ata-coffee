@@ -40,6 +40,8 @@ const DEFAULT = {
 };
 type S = typeof DEFAULT;
 const WD = ["日", "一", "二", "三", "四", "五", "六"];
+/** 正式網站建置連到 ata-coffee；本機模擬器建置會帶 NEXT_PUBLIC_USE_EMULATORS=1。 */
+const productionStore = process.env.NEXT_PUBLIC_USE_EMULATORS !== "1" && (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "ata-coffee") === "ata-coffee";
 
 export default function StoreSettings() {
   const doc = useDocument("settings", "store");
@@ -49,6 +51,8 @@ export default function StoreSettings() {
     if (doc.loading || s) return;
     const d = (doc.data ?? {}) as Partial<S>;
     const m: S = { ...DEFAULT, ...d, bank: { ...DEFAULT.bank, ...d.bank }, shipping: { ...DEFAULT.shipping, ...d.shipping }, service: { ...DEFAULT.service, ...d.service }, social: { ...DEFAULT.social, ...d.social }, business: { ...DEFAULT.business, ...d.business } } as S;
+    // 正式環境沒有 settings/store，或文件沒寫 open: true，都視為尚未明確開啟。
+    if (productionStore && d.open !== true) m.open = false;
     setS(m);
     setDates((m.nonShipDates ?? []).join("\n"));
   }, [doc.loading, doc.data, s]);
@@ -81,6 +85,9 @@ export default function StoreSettings() {
         <Card>
           <CardHeader title="營業狀態" />
           <CardBody className="grid gap-3">
+            {productionStore && (!s.open || s.bank.isDemo) && (
+              <Notice tone="warning">正式環境在收款帳戶仍是示範、或尚未勾選並儲存「開放接單」前，商城前台會顯示維護中，也不接受新訂單。填好正式帳戶不會自動開放。</Notice>
+            )}
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={s.open} onChange={(e) => up("open", e.target.checked)} className="accent-[var(--primary)]" />
               開放接單（關閉後顧客仍可瀏覽，但無法下單）

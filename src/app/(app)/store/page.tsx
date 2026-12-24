@@ -33,6 +33,7 @@ export default function StoreHome() {
       />
       <div className="grid gap-4">
         {demo && <Notice tone="warning">收款帳戶或運費仍是「示範設定」。正式上線前請到「商城設定」填入正式資料。</Notice>}
+        {(!st.bank || st.bank?.isDemo || st.open !== true) && <Notice tone="warning">正式環境在還沒有商城設定、帳戶仍是示範，或尚未明確開放接單前，顧客看到的是維護中，不能下單。商城後台仍可設定。</Notice>}
         {missingBiz && <Notice tone="warning">業者名稱、地址尚未填寫（法規必要揭露），商城頁尾會顯示「待補」。</Notice>}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <StatCard label="待對帳" value={toConfirm.length} href="/store/payments/" tone={toConfirm.length ? "warning" : undefined} tip="顧客已回報末五碼，等你確認收款" />

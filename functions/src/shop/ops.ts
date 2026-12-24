@@ -13,7 +13,7 @@ import { C, type Actor } from "../types";
 import { ConfirmError } from "../soft";
 import { dbReader, listProducts, loadModel, publicProduct } from "./catalog";
 import { buildQuote, lineKey, publicQuote } from "./pricing";
-import { storeSettingsDb, type StoreSettings } from "./settings";
+import { storefrontAccess, storeSettingsDb, storeSettingsStateDb } from "./settings";
 import { authorizeOrder, createStoreOrder, customerCancel, reportPayment, requestCode, verifyCode, sha } from "./orders";
 import { publicOrder } from "./view";
 import { homeView, pageView } from "./content";
@@ -52,11 +52,13 @@ const lines = z.array(lineSchema).max(50);
 const orderRef = { token: z.string().max(100).nullable().optional(), orderId: z.string().max(200).nullable().optional() };
 const actorOf = (ctx: ShopCtx): Actor => ({ userId: ctx.who.uid, name: ctx.who.uid ? `顧客 ${ctx.who.email ?? ctx.who.uid}` : "訪客", ip: ctx.ip });
 
-function publicSettings(s: StoreSettings) {
+function publicSettings(state: Awaited<ReturnType<typeof storeSettingsStateDb>>) {
+  const s = state.settings;
+  const access = storefrontAccess(state);
   return {
-    open: s.open && !s.maintenance,
-    maintenance: s.maintenance,
-    maintenanceMessage: s.maintenanceMessage,
+    open: access.open,
+    maintenance: access.maintenance,
+    maintenanceMessage: access.maintenanceMessage,
     pickupChannels: s.pickupChannels.filter((c) => c.enabled).map((c) => ({ key: c.key, label: c.label })),
     grindOptions: s.grindOptions.filter((g) => g.enabled).map((g) => ({ key: g.key, label: g.label })),
     shippingFee: s.shipping.fee,
@@ -85,11 +87,11 @@ async function flush(ctx: ShopCtx, prefix: string) {
 }
 
 export const SHOP_OPS = {
-  "store.boot": op("public", 120, z.object({}), async (_i, ctx) => ({ settings: publicSettings(await storeSettingsDb(ctx.db)) })),
+  "store.boot": op("public", 120, z.object({}), async (_i, ctx) => ({ settings: publicSettings(await storeSettingsStateDb(ctx.db)) })),
 
   home: op("public", 120, z.object({}), async (_i, ctx) => {
-    const { s, m } = await model(ctx);
-    return { settings: publicSettings(s), ...(await homeView(dbReader(ctx.db), m)) };
+    const { m } = await model(ctx);
+    return { settings: publicSettings(await storeSettingsStateDb(ctx.db)), ...(await homeView(dbReader(ctx.db), m)) };
   }),
 
   "products.list": op("public", 120, z.object({ category: z.enum(["beans", "drip", "gift", "other"]).nullable().optional() }), async (i, ctx) => {
@@ -104,7 +106,7 @@ export const SHOP_OPS = {
     return { product: publicProduct(m, p, { detail: true }), grindOptions: s.grindOptions.filter((g) => g.enabled).map((g) => ({ key: g.key, label: g.label })) };
   }),
 
-  "page.get": op("public", 120, z.object({ key: z.enum(["story", "guide", "privacy", "terms", "contact", "returns"]) }), async (i, ctx) => ({ page: await pageView(dbReader(ctx.db), i.key), settings: publicSettings(await storeSettingsDb(ctx.db)) })),
+  "page.get": op("public", 120, z.object({ key: z.enum(["story", "guide", "privacy", "terms", "contact", "returns"]) }), async (i, ctx) => ({ page: await pageView(dbReader(ctx.db), i.key), settings: publicSettings(await storeSettingsStateDb(ctx.db)) })),
 
   "cart.quote": op("public", 120, z.object({ lines, couponCode: z.string().max(40).nullable().optional(), email: z.string().max(200).nullable().optional() }), async (i, ctx) => {
     const { m } = await model(ctx);

@@ -13,7 +13,7 @@ import { createProductionOrder } from "../domain/production";
 import { cancelOrder, orderHooks, statusEvent } from "../domain/orders";
 import { loadModel, lotUsable, type Reader } from "./catalog";
 import { buildQuote, publicQuote, quoteSignature, type CartLineInput, type PricedLine } from "./pricing";
-import { storeSettings, type StoreSettings } from "./settings";
+import { storefrontAccess, storeSettings, storeSettingsState, type StoreSettings } from "./settings";
 import { ShopError } from "./errors";
 import { enqueue } from "./outbox";
 
@@ -96,8 +96,10 @@ export async function createStoreOrder(tx: Tx, input: CreateStoreOrderInput, who
     const o = await tx.must(C.orders, idem.orderId as string, "訂單");
     return { order: o, token: issueAccess(tx, o.id, "LINK", 60), duplicate: true };
   }
-  const s = await storeSettings(tx);
-  if (!s.open || s.maintenance) throw new ShopError("STORE_CLOSED", s.maintenanceMessage || "商城暫停接單，請稍後再來");
+  const state = await storeSettingsState(tx);
+  const s = state.settings;
+  const access = storefrontAccess(state);
+  if (!access.open || access.maintenance) throw new ShopError("STORE_CLOSED", access.maintenanceMessage || "商城暫停接單，請稍後再來");
   const pickup = validatePickup(s, input.pickup);
   const email = input.contact.email.trim().toLowerCase();
   const cKey = customerKey(who, email);
