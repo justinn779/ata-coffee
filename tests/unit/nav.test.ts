@@ -3,11 +3,11 @@ import { NAV, findNav, primaryLinks } from "../../src/components/nav";
 
 const SETTINGS = ["account", "roasters", "suppliers", "equipment", "templates", "materials", "locations", "defaults", "notify", "brand", "payment", "replies", "data", "admins", "api", "audit"];
 
-describe("功能選單 6 群", () => {
+describe("功能選單", () => {
   it("順序與收進更多的項目跟規格一致", () => {
-    expect(NAV.map((group) => group.label)).toEqual(["今日", "訂單", "商品與庫存", "烘焙與品質", "報表", "設定"]);
+    expect(NAV.map((group) => group.label)).toEqual(["今日", "訂單", "商品與庫存", "官方商城", "烘焙與品質", "報表", "設定"]);
     const more = NAV.flatMap((group) => group.more.map((link) => `${group.label}/${link.label}`));
-    expect(more).toEqual(["商品與庫存/品牌系列與履歷", "烘焙與品質/風味描述", "烘焙與品質/研究專案", "設定/前台 API"]);
+    expect(more).toEqual(["商品與庫存/品牌系列與履歷", "官方商城/電商報表", "烘焙與品質/風味描述", "烘焙與品質/研究專案", "設定/前台 API"]);
     for (const group of NAV) {
       if (group.key !== "settings") expect(primaryLinks(group).length).toBeLessThanOrEqual(7);
     }
@@ -29,6 +29,14 @@ describe("功能選單 6 群", () => {
       ["/inventory/lot/", "", "商品與庫存", false],
       ["/series/", "", "商品與庫存", true],
       ["/series/view/", "", "商品與庫存", true],
+      ["/store/", "", "官方商城", false],
+      ["/store/payments/", "", "官方商城", false],
+      ["/store/products/", "", "官方商城", false],
+      ["/store/preorders/", "", "官方商城", false],
+      ["/store/promotions/", "", "官方商城", false],
+      ["/store/content/", "", "官方商城", false],
+      ["/store/settings/", "", "官方商城", false],
+      ["/store/reports/", "", "官方商城", true],
       ["/green/", "", "烘焙與品質", false],
       ["/green/new/", "", "烘焙與品質", false],
       ["/roasting/", "", "烘焙與品質", false],

@@ -16,6 +16,7 @@ import { withComputedRor, type CurvePoint } from "../functions/src/curves/parse"
 import { monthlyReport } from "../functions/src/domain/reports";
 import { currentMonthTaipei, toTaipeiLocalInput } from "../src/lib/time";
 import { SAMPLE_REPLY_TEMPLATES } from "./reply-templates";
+import { seedStore } from "./seed-store";
 
 if (process.argv.includes("--emulator")) {
   process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
@@ -208,6 +209,7 @@ async function main() {
   const demoReport = await monthlyReport(db, currentMonthTaipei());
   console.log(`示範月報 ${demoReport.month}：毛利率 ${demoReport.grossMarginPct ?? "—"}、低於底線 ${demoReport.belowFloor}、物流成本未登錄 ${demoReport.missingShippingCount} 筆`);
   await op("settings.save", { taxMode: "INCLUSIVE", taxRate: "0.05", requirePaymentBeforeShip: "true", lowGreenG: "3000", lowRoastedG: "500", lowFinishedPcs: "5", expiryWarnDays: "14" });
+  await seedStore(db, op, { coffees, mats, roastLots: roasts.map((r) => r.lotId), pYrg: pYrg.id, pCol: pCol.id, pDrip: pDrip.id, pSet: pSet.id, pGift: pGift.id, yrg100: yrg100.id, yrg200: yrg200.id, col100: col100.id, drip1: drip1.id, set5: set5.id, gift1: gift.id });
   console.log("示範資料建立完成：admin@ata.local ／ ata-demo-2026（僅限本機模擬器）");
 }
 

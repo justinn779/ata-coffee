@@ -127,10 +127,12 @@ describe("收款對話框與操作紀錄標籤", () => {
 
   it("操作紀錄有中文就顯示中文，沒有對照就顯示原代碼", () => {
     expect(auditActionLabel("order.create")).toBe("建立訂單");
+    expect(auditActionLabel("store.order.create")).toBe("建立商城訂單");
     expect(auditActionLabel("coffees.create")).toBe("新增咖啡豆");
     expect(auditActionLabel("unknown.customAction")).toBe("unknown.customAction");
     expect(auditActionLabel("")).toBe("");
     expect(auditEntityLabel("SalesOrder")).toBe("訂單");
+    expect(auditEntityLabel("StoreSettings")).toBe("商城設定");
     expect(auditEntityLabel("MysteryType")).toBe("MysteryType");
     expect(auditEntityLabel("")).toBe("");
   });
