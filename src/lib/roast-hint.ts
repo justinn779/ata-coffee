@@ -1,4 +1,4 @@
-import { fmtTaipeiMd } from "./payment-deadline";
+import { fmtDate } from "./time";
 
 export interface RoastHintBatch {
   roastedAt?: string | null;
@@ -15,5 +15,5 @@ export function latestRoastHint(batches: RoastHintBatch[], freshnessNote?: strin
   const latest = [...dated].sort((a, b) => String(b.roastedAt).localeCompare(String(a.roastedAt)))[0];
   const level = String(latest.roastLevel ?? "").trim();
   if (!level) return { roast: "最近一批沒有填烘焙程度。", note };
-  return { roast: `最近一批烘焙程度：${level}（${latest.batchNo}，${fmtTaipeiMd(latest.roastedAt)}）`, note };
+  return { roast: `最近一批烘焙程度：${level}（${latest.batchNo}，${fmtDate(latest.roastedAt)}）`, note };
 }

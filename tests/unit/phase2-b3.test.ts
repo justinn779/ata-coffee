@@ -7,6 +7,9 @@ import { detailOpenSections } from "../../src/lib/order-actions";
 import { latestRoastHint } from "../../src/lib/roast-hint";
 import { clearedTrackingFields, trackingProvidedActive } from "../../src/lib/tracking-provided";
 import { fillReplyTemplate } from "../../src/lib/reply";
+import { auditActionLabel, auditEntityLabel } from "../../src/lib/audit-labels";
+import { paymentCopyView } from "../../src/lib/payment-copy";
+import { fmtDate, fmtDateTime, fmtDbDate, fmtIsoDate, fmtIsoDateTime } from "../../src/lib/time";
 import { formatInputDate, formatInputDateTime, zhMonthLabel } from "../../src/lib/zh-date";
 
 const catalog = buildCatalog({
@@ -23,6 +26,18 @@ describe("品牌名與商品明細", () => {
     expect(liveItemName({ nameSnapshot: "舊名稱", variantId: "v" }, catalog)).toBe("耶加雪菲・100g 咖啡豆");
     expect(liveItemName({ nameSnapshot: "舊名稱", variantId: "missing" }, catalog)).toBe("舊名稱");
     expect(liveItemName({ nameSnapshot: "套組名", variantId: "v", isBundle: true, productName: "套組名" }, catalog)).toBe("ATA 001 晨光");
+  });
+
+  it("揀貨單沒有品牌名時沿用商品名｜規格，不把 SKU 當品名", () => {
+    const noBrand = buildCatalog({
+      products: [{ id: "p", name: "ATA 001 晨光", coffeeId: "c" }],
+      variants: [{ id: "v", name: "100g 咖啡豆", productName: "ATA 001 晨光", productId: "p", coffeeId: "c" }],
+      coffees: [{ id: "c", brandName: "" }],
+    });
+    const original = "ATA 001 晨光｜100g 咖啡豆";
+    expect(liveItemName({ variantId: "v", nameSnapshot: original }, noBrand)).toBe(original);
+    expect(liveItemName({ variantId: "v", nameSnapshot: "ATA001-YRG-100" }, noBrand)).toBe("ATA001-YRG-100");
+    expect(liveItemName({ variantId: "v", nameSnapshot: original }, catalog)).toBe("耶加雪菲・100g 咖啡豆");
   });
 
   it("商品明細一行一個，不磨不加代磨", () => {
@@ -87,8 +102,36 @@ describe("日期與匯出錯誤", () => {
     expect(zhMonthLabel("2026-12")).toBe("2026 年 12 月");
   });
 
+  it("畫面日期用斜線，匯出仍用 ISO", () => {
+    const at = "2026-12-18T05:24:00.000Z";
+    expect(fmtDate(at)).toBe("2026/12/18");
+    expect(fmtDateTime(at)).toBe("2026/12/18 13:24");
+    expect(fmtDbDate("2026-12-18")).toBe("2026/12/18");
+    expect(fmtIsoDate(at)).toBe("2026-12-18");
+    expect(fmtIsoDateTime(at)).toBe("2026-12-18 13:24");
+  });
+
   it("日期顛倒優先於沒有資料", () => {
     expect(presentExportError(`${EXPORT_RANGE} ${EXPORT_EMPTY}`)).toBe(EXPORT_RANGE);
     expect(presentExportError(EXPORT_EMPTY)).toBe(EXPORT_EMPTY);
+  });
+});
+
+describe("收款對話框與操作紀錄標籤", () => {
+  it("再傳一次與選範本各自有標題，且都只複製", () => {
+    expect(paymentCopyView("send")).toMatchObject({ title: "傳收款資訊", copyOnly: false });
+    expect(paymentCopyView("resend")).toMatchObject({ title: "再傳一次收款資訊", copyOnly: true });
+    expect(paymentCopyView("reply")).toMatchObject({ title: "選範本複製回覆", copyOnly: true });
+    expect(paymentCopyView("resend").description).toContain("不會改已傳時間");
+  });
+
+  it("操作紀錄有中文就顯示中文，沒有對照就顯示原代碼", () => {
+    expect(auditActionLabel("order.create")).toBe("建立訂單");
+    expect(auditActionLabel("coffees.create")).toBe("新增咖啡豆");
+    expect(auditActionLabel("unknown.customAction")).toBe("unknown.customAction");
+    expect(auditActionLabel("")).toBe("");
+    expect(auditEntityLabel("SalesOrder")).toBe("訂單");
+    expect(auditEntityLabel("MysteryType")).toBe("MysteryType");
+    expect(auditEntityLabel("")).toBe("");
   });
 });

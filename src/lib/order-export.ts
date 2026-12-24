@@ -8,7 +8,7 @@ import { EXPORT_BASIS_HINT } from "./export-copy";
 import { instagramDisplay } from "./instagram";
 import { ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD } from "./labels";
 import { lineNet, orderMargin } from "./margin";
-import { fmtDate, fmtDateTime } from "./time";
+import { fmtIsoDate, fmtIsoDateTime } from "./time";
 
 export const ORDER_DETAIL_COLUMNS = [
   "訂單編號",
@@ -129,7 +129,7 @@ export type DateBasis = "ordered" | "shipped";
 
 const ymdOf = (v: string | null | undefined) => {
   if (!v) return "";
-  const d = fmtDate(v);
+  const d = fmtIsoDate(v);
   return d === "—" ? "" : d;
 };
 
@@ -153,7 +153,7 @@ function slashDate(ymd: string | null | undefined): string {
 
 function slashDateTime(iso: string | null | undefined): string {
   if (!iso) return "";
-  const d = fmtDateTime(iso);
+  const d = fmtIsoDateTime(iso);
   if (d === "—") return "";
   return d.replace(/^(\d{4})-(\d{2})-(\d{2})/, "$1/$2/$3");
 }

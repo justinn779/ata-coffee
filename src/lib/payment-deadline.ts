@@ -5,7 +5,6 @@ import { TZ } from "./time";
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
-const WEEK = "日一二三四五六";
 
 export type DeadlineTone = "neutral" | "warning" | "danger";
 
@@ -41,12 +40,11 @@ export function deadlineView(sentAt: string, now: number): DeadlineView {
   return { text: `已逾期 ${Math.floor(late / MIN)} 分鐘`, tone: "danger", overdue: true, dueAt };
 }
 
-/** 匯款日期 12/14（一）。只吃 YYYY-MM-DD，用台北中午算星期，避免 UTC 午夜把日期往前推。 */
+/** 畫面顯示日期 2026/12/18。只吃 YYYY-MM-DD。 */
 export function fmtTaipeiYmd(ymd: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd ?? "");
   if (!m) return "—";
-  const z = new TZDate(new Date(`${m[1]}-${m[2]}-${m[3]}T12:00:00+08:00`), TZ);
-  return `${Number(m[2])}/${Number(m[3])}（${WEEK[z.getDay()]}）`;
+  return `${m[1]}/${m[2]}/${m[3]}`;
 }
 
 export function isOverdueUnpaid(order: { paymentStatus?: string | null; fulfillmentStatus?: string | null; paymentInfoSentAt?: string | null }, now: number): boolean {
@@ -54,11 +52,10 @@ export function isOverdueUnpaid(order: { paymentStatus?: string | null; fulfillm
   return paymentDueAt(order.paymentInfoSentAt) <= now;
 }
 
-/** 12/16（三）14:30，臺北時間。傳入的是 UTC 時間點。 */
+/** 畫面顯示日期時間 2026/12/18 13:24，臺北時間、24 小時。傳入的是 UTC 時間點。 */
 export function fmtTaipeiClock(d: Date | string | number | null | undefined): string {
   if (d == null || d === "") return "—";
-  const z = new TZDate(new Date(d), TZ);
-  return `${format(z, "M/d")}（${WEEK[z.getDay()]}）${format(z, "HH:mm")}`;
+  return format(new TZDate(new Date(d), TZ), "yyyy/MM/dd HH:mm");
 }
 
 /** 12/16，臺北時間。 */

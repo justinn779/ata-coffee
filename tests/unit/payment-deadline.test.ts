@@ -9,11 +9,11 @@ const afternoon = "2026-12-15T07:43:00.000Z";
 describe("匯款期限", () => {
   it("從已傳收款資訊起算 24 小時，日期用台北時間", () => {
     expect(paymentDueAt(sent)).toBe(Date.parse("2026-12-17T06:30:00.000Z"));
-    expect(fmtTaipeiClock(sent)).toBe("12/16（三）14:30");
-    expect(fmtTaipeiClock(paymentDueAt(sent))).toBe("12/17（四）14:30");
-    expect(fmtTaipeiClock(afternoon)).toBe("12/15（二）15:43");
-    expect(fmtTaipeiClock(paymentDueAt(afternoon))).toBe("12/16（三）15:43");
-    expect(fmtTaipeiYmd("2026-12-14")).toBe("12/14（一）");
+    expect(fmtTaipeiClock(sent)).toBe("2026/12/16 14:30");
+    expect(fmtTaipeiClock(paymentDueAt(sent))).toBe("2026/12/17 14:30");
+    expect(fmtTaipeiClock(afternoon)).toBe("2026/12/15 15:43");
+    expect(fmtTaipeiClock(paymentDueAt(afternoon))).toBe("2026/12/16 15:43");
+    expect(fmtTaipeiYmd("2026-12-14")).toBe("2026/12/14");
   });
 
   it("滿 1 小時無條件捨去；不到 1 小時改成分鐘，也不會超過 24 小時", () => {
@@ -43,8 +43,8 @@ describe("匯款期限", () => {
 
   it("把時間改到 12/1 才會逾期 13 天；正好到期是 0 分鐘，不會是 13 天或 25 小時", () => {
     const backdated = "2026-12-01T02:00:00.000Z";
-    expect(fmtTaipeiClock(backdated)).toBe("12/1（二）10:00");
-    expect(fmtTaipeiClock(paymentDueAt(backdated))).toBe("12/2（三）10:00");
+    expect(fmtTaipeiClock(backdated)).toBe("2026/12/01 10:00");
+    expect(fmtTaipeiClock(paymentDueAt(backdated))).toBe("2026/12/02 10:00");
     expect(deadlineView(backdated, Date.parse("2026-12-15T07:43:00.000Z")).text).toBe("已逾期 13 天");
     expect(deadlineView(afternoon, Date.parse("2026-12-16T07:43:00.000Z")).text).toBe("已逾期 0 分鐘");
     expect(deadlineView(afternoon, Date.parse("2026-12-17T07:43:00.000Z")).text).toBe("已逾期 1 天");

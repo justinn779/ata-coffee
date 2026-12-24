@@ -5,7 +5,7 @@ import { D, fmtMoney, fmtMoney2, fmtNum } from "@/lib/decimal";
 import { marginRateText, orderMargin } from "@/lib/margin";
 import { MISSING_SHIPPING_LABEL } from "@/lib/export-copy";
 import { fmtDate, fmtDateTime, fmtDbDate } from "@/lib/time";
-import { deadlineView, fmtTaipeiClock, fmtTaipeiMd, fmtTaipeiYmd } from "@/lib/payment-deadline";
+import { deadlineView, fmtTaipeiClock, fmtTaipeiYmd } from "@/lib/payment-deadline";
 import { detailOpenSections, orderActionPlan, orderStepIndex } from "@/lib/order-actions";
 import { buildCatalog, liveItemName } from "@/lib/item-name";
 import { islandStoreWarning } from "@/lib/island-store";
@@ -103,7 +103,7 @@ export default function OrderDetail() {
               <div className="grid min-w-0 gap-4 lg:col-span-2">
                 <DeskSection title="品項" initialOpen={openSections.includes("items")}>
                   <Card className="border-0">
-                    <CardHeader title="品項與金額" description="單價與商品名稱是下單時的快照" action={reserved ? <Badge tone="warning">已保留</Badge> : undefined} />
+                    <CardHeader title="品項與金額" description="單價是下單時的快照" action={reserved ? <Badge tone="warning">已保留</Badge> : undefined} />
                     <ul className="divide-y divide-border md:hidden">
                       {items.data.map((it) => (
                         <li key={it.id} className="px-5 py-3 text-sm">
@@ -128,7 +128,7 @@ export default function OrderDetail() {
                 </DeskSection>
                 <DeskSection title="收款" initialOpen={openSections.includes("pay")}>
                   <Card className="border-0">
-                    <CardHeader hideTitle title="收款" action={canWrite && copyLabel ? <PaymentCopyDialog order={x} label={copyLabel} variant="outline" className="h-11" /> : undefined} />
+                    <CardHeader hideTitle title="收款" action={canWrite && copyLabel ? <PaymentCopyDialog order={x} label={copyLabel} mode="reply" variant="outline" className="h-11" /> : undefined} />
                     <CardBody className="grid gap-3">
                       <PaymentNote order={x} now={now} />
                       <KV cols={2} items={[["匯款後五碼", x.remittanceLast5 ? <span key="l" className="font-mono tracking-wide">{x.remittanceLast5}</span> : "—"], ["匯款日期", fmtTaipeiYmd(x.remittanceDate)], ...(x.paymentInfoSentAt ? [["已傳收款資訊", `${fmtTaipeiClock(String(x.paymentInfoSentAt))} · ${x.paymentInfoSentBy || "—"}`] as [string, string]] : [])]} />
@@ -296,7 +296,7 @@ function OrderSteps({ order, now }: { order: Row; now: number }) {
 
 function PaymentNote({ order, now }: { order: Row; now: number }) {
   if (order.fulfillmentStatus === "CANCELLED" || !["UNPAID", "PENDING_CONFIRMATION"].includes(String(order.paymentStatus))) return null;
-  if (order.paymentStatus === "PENDING_CONFIRMATION") return <Notice>顧客已回報匯款{order.paymentReportedAt ? `（${fmtTaipeiMd(String(order.paymentReportedAt))}）` : ""}。倒數已停止，請對照網銀後確認入帳。</Notice>;
+  if (order.paymentStatus === "PENDING_CONFIRMATION") return <Notice>顧客已回報匯款{order.paymentReportedAt ? `（${fmtDateTime(String(order.paymentReportedAt))}）` : ""}。倒數已停止，請對照網銀後確認入帳。</Notice>;
   if (!order.paymentInfoSentAt) return <Notice>還沒記錄傳送收款資訊。複製收款資訊給顧客後，按「複製並開始計時」，24 小時從這裡開始算。</Notice>;
   const view = deadlineView(String(order.paymentInfoSentAt), now);
   const due = fmtTaipeiClock(view.dueAt);
@@ -307,7 +307,7 @@ function PaymentNote({ order, now }: { order: Row; now: number }) {
 function ShipInfo({ order, canWrite, missingShipping }: { order: Row; canWrite: boolean; missingShipping: boolean }) {
   const shipped = ["SHIPPED", "COMPLETED"].includes(String(order.fulfillmentStatus));
   const pickup = pickupStoreLabel(order.pickupStoreName, order.pickupStoreNo);
-  const actual = order.shipment?.shippedOn ?? (order.shipment?.shippedAt ? fmtDate(order.shipment.shippedAt) : "");
+  const actual = order.shipment?.shippedOn ? fmtDbDate(order.shipment.shippedOn) : order.shipment?.shippedAt ? fmtDate(order.shipment.shippedAt) : "";
   const shift = shipDateShift(order.expectedShipOn, order.shipment?.shippedOn);
   const legacy = legacyShipmentText({ shippingMethod: order.shippingMethod, shipment: order.shipment });
   const [pending, setPending] = useState(false);
@@ -322,7 +322,7 @@ function ShipInfo({ order, canWrite, missingShipping }: { order: Row; canWrite: 
         {legacy && <p className="text-[13px] text-muted">原紀錄：{legacy}</p>}
         <p>取貨門市：{pickup ?? <span className="font-medium text-warning">未填</span>}</p>
         {islandStoreWarning(order.pickupStoreName) && <p className="text-[13px] text-warning" role="status">{islandStoreWarning(order.pickupStoreName)}</p>}
-        <p>預計出貨日：{order.expectedShipOn || "未設定"}</p>
+        <p>預計出貨日：{order.expectedShipOn ? fmtDbDate(order.expectedShipOn) : "未設定"}</p>
         <p className="flex flex-wrap items-center gap-2">
           <span>實際出貨日：{actual || "—"}</span>
           {missingShipping && <Badge tone="warning">{MISSING_SHIPPING_LABEL}</Badge>}
