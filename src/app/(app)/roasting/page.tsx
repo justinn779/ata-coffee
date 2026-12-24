@@ -16,7 +16,14 @@ export default function RoastingPage() {
   const last = b.data[0];
   const [liveLabel, setLiveLabel] = useState("平板即時紀錄");
   useEffect(() => {
-    setLiveLabel(loadLive() ? "繼續上次紀錄" : "平板即時紀錄");
+    const sync = () => setLiveLabel(loadLive() ? "繼續上次紀錄" : "平板即時紀錄");
+    sync();
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("focus", sync);
+    };
   }, []);
   return (
     <>
