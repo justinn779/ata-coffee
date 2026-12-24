@@ -1,7 +1,7 @@
 "use client";
 
 import { fmtGrams, fmtPct } from "@/lib/decimal";
-import { fmtDateTime, fmtSec } from "@/lib/time";
+import { fmtDateTime, fmtIsoDateTime, fmtSec } from "@/lib/time";
 import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { DataTable } from "@/components/data-table";
@@ -52,13 +52,13 @@ export default function RoastingPage() {
             filters={[
               { key: "coffee", label: "豆款", options: [...new Map(b.data.map((x) => [x.coffeeId, x.coffeeName])).entries()].map(([value, label]) => ({ value, label })) },
               { key: "roaster", label: "烘豆機", options: roasters.data.map((r) => ({ value: r.id, label: r.name })) },
-              { key: "month", label: "月份", options: [...new Set(b.data.map((x) => fmtDateTime(x.roastedAt).slice(0, 7)))].map((m) => ({ value: m, label: m })) },
+              { key: "month", label: "月份", options: [...new Set(b.data.map((x) => fmtIsoDateTime(x.roastedAt).slice(0, 7)))].map((m) => ({ value: m, label: m })) },
             ]}
             rows={b.data.map((x) => ({
               id: x.id,
               href: `/roasting/view/?id=${x.id}`,
               search: [x.batchNo, x.coffeeName, x.greenLotCode, x.roastLevel, x.roasterName, x.note].join(" "),
-              filters: { coffee: x.coffeeId, roaster: x.roasterId, month: fmtDateTime(x.roastedAt).slice(0, 7) },
+              filters: { coffee: x.coffeeId, roaster: x.roasterId, month: fmtIsoDateTime(x.roastedAt).slice(0, 7) },
               sort: { no: x.batchNo, date: x.roastedAt, loss: Number(x.weightLossPercent), time: x.totalTimeSec, dtr: x.dtrPercent == null ? null : Number(x.dtrPercent) },
               cells: {
                 no: x.batchNo,

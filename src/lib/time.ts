@@ -5,12 +5,22 @@ export const TZ = "Asia/Taipei";
 
 const inTz = (d: Date | string) => new TZDate(new Date(d), TZ);
 
-export const fmtDate = (d: Date | string | null | undefined) => (d ? format(inTz(d), "yyyy-MM-dd") : "—");
-export const fmtTime = (d: Date | string | null | undefined) => (d ? format(inTz(d), "HH:mm") : "—");
-export const fmtDateTime = (d: Date | string | null | undefined) => (d ? format(inTz(d), "yyyy-MM-dd HH:mm") : "—");
+/** 匯出、日期區間與輸入預設用的 ISO 日期。畫面顯示請用 fmtDate。 */
+export const fmtIsoDate = (d: Date | string | null | undefined) => (d ? format(inTz(d), "yyyy-MM-dd") : "—");
+export const fmtIsoDateTime = (d: Date | string | null | undefined) => (d ? format(inTz(d), "yyyy-MM-dd HH:mm") : "—");
 
-/** @db.Date 欄位（無時區的日期）以 UTC 午夜儲存，直接以 UTC 取日期字串 */
-export const fmtDbDate = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
+/** 畫面顯示日期：2026/12/18 */
+export const fmtDate = (d: Date | string | null | undefined) => (d ? format(inTz(d), "yyyy/MM/dd") : "—");
+export const fmtTime = (d: Date | string | null | undefined) => (d ? format(inTz(d), "HH:mm") : "—");
+/** 畫面顯示日期時間：2026/12/18 13:24（24 小時） */
+export const fmtDateTime = (d: Date | string | null | undefined) => (d ? format(inTz(d), "yyyy/MM/dd HH:mm") : "—");
+
+/** @db.Date 欄位（無時區的日期）以 UTC 午夜儲存，直接以 UTC 取日期後改成畫面格式 */
+export const fmtDbDate = (d: Date | string | null | undefined) => {
+  if (!d) return "—";
+  const ymd = typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : new Date(d).toISOString().slice(0, 10);
+  return ymd.replaceAll("-", "/");
+};
 
 /** 秒數 → mm:ss */
 export const fmtSec = (s: number | null | undefined) => {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useWatch, type Control } from "react-hook-form";
 import { opAction } from "@/lib/api";
 import { useCol, useDocument } from "@/lib/data";
 import { Guard, useQS, useVariantOptions } from "@/lib/page";
@@ -120,7 +119,7 @@ export default function NewOrderPage() {
                 { name: "channel", label: "通路", type: "select", required: true, options: opts(ORDER_CHANNEL), section: "a", wide: true },
                 { name: "instagram", label: "Instagram 帳號", type: "ig", section: "a", wide: true, showWhen: { field: "channel", equals: "INSTAGRAM" }, hint: "選填，例如 @ata_coffee。選了顧客會自動帶入。" },
                 { name: "items", label: "訂購品項", type: "array", section: "b", addLabel: "新增品項", newItem: { quantity: "1", grind: "NONE" }, itemFields: [{ name: "variantId", label: "商品品項", type: "select", required: true, full: true, lines: true, options: variants }, { name: "quantity", label: "數量", type: "number", required: true }, { name: "discount", label: "單品折扣", type: "number", unit: "TWD" }, { name: "grind", label: "研磨", type: "segment", full: true, options: [{ value: "NONE", label: "不磨" }, { value: "GROUND", label: "代磨" }], hint: GRIND_HINT, showIfRow: (row) => grindable.has(String(row.variantId ?? "")) }] },
-                { name: "pickupStoreName", label: "取貨門市（選填）", section: "c", hint: "顧客還沒給門市可以先空白，出貨前再補。" },
+                { name: "pickupStoreName", label: "取貨門市（選填）", section: "c", hint: "顧客還沒給門市可以先空白，出貨前再補。", watchWarning: islandStoreWarning },
                 { name: "pickupStoreNo", label: "取貨門市店號（選填）", section: "c", hint: "選填。私訊通常只問店名。" },
                 { name: "expectedShipOn", label: "預計出貨日（選填）", type: "date", section: "c", wide: true, hint: "預購商品請填大約出貨日" },
                 { name: "note", label: "訂單備註", type: "textarea", wide: true, section: "c" },
@@ -131,7 +130,6 @@ export default function NewOrderPage() {
               extras={{
                 a: (api) => <AddressFold api={api} />,
                 b: (api) => <OrderAmountFields api={api} prices={prices} tax={taxInfo} />,
-                c: (api) => <IslandHint control={api.control} />,
               }}
               validate={(values) => {
                 const fieldErrors = orderAmountIssues(values, prices, taxInfo);
@@ -164,13 +162,3 @@ function AddressFold({ api }: { api: FormApi }) {
   );
 }
 
-function IslandHint({ control }: { control: Control<Record<string, unknown>> }) {
-  const name = useWatch({ control, name: "pickupStoreName" });
-  const text = islandStoreWarning(typeof name === "string" ? name : "");
-  if (!text) return null;
-  return (
-    <p className="text-[13px] text-warning sm:col-span-2 lg:col-span-3" role="status">
-      {text}
-    </p>
-  );
-}

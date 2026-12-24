@@ -7,7 +7,7 @@ import { excludedFromShipPrint, isToShipQueue } from "@/lib/order-progress";
 import { buildCatalog, liveItemName, type NamedLine } from "@/lib/item-name";
 import { excludedPrintNotice } from "@/lib/order-tabs";
 import { pickupStoreLabel } from "@/lib/shipping";
-import { fmtDate, fmtDateTime } from "@/lib/time";
+import { fmtDate, fmtDateTime, fmtDbDate } from "@/lib/time";
 import { useCol, useWhereIn, type Row } from "@/lib/data";
 import { Guard, useQS, useQSList } from "@/lib/page";
 
@@ -126,7 +126,7 @@ function PackingSlip({ order: o, items, allocs, showPrice, named, grindable }: {
         </div>
         <Field k="配送方式" v={o.shipment?.method ?? o.shippingMethod ?? "—"} />
         <Field k="取貨門市" v={pickupStoreLabel(o.pickupStoreName, o.pickupStoreNo) ?? "—"} />
-        <Field k="出貨日期" v={o.shipment?.shippedOn ?? (o.shippedAt ? fmtDate(o.shippedAt) : "—")} />
+        <Field k="出貨日期" v={o.shipment?.shippedOn ? fmtDbDate(o.shipment.shippedOn) : o.shippedAt ? fmtDate(o.shippedAt) : "—"} />
         <Field k="7-11 交貨便編號" v={o.shipment?.trackingNo ?? "＿＿＿＿＿＿＿＿"} />
       </div>
       <table className="w-full border-collapse">
@@ -220,7 +220,7 @@ function PickingList({ orders, items, allocs, named, grindable }: { orders: Row[
     r.orders.set(no.get(orderId) ?? "", (r.orders.get(no.get(orderId) ?? "") ?? 0) + qty);
     rows.set(k, r);
   };
-  for (const a of allocs) add(a.sku, named({ variantId: a.variantId, nameSnapshot: a.sku }), a.lotCode, Number(a.quantity), a.orderId, grindOf(a.orderItemId, String(a.variantId)));
+  for (const a of allocs) add(a.sku, named({ variantId: a.variantId }), a.lotCode, Number(a.quantity), a.orderId, grindOf(a.orderItemId, String(a.variantId)));
   for (const it of items.filter((i) => i.fulfillmentMode === "NOT_TRACKED")) add(it.skuSnapshot, named(it), "—", Number(it.quantity), it.orderId, grindOf(it.id, String(it.variantId)));
   for (const it of items.filter((i) => i.fulfillmentMode !== "NOT_TRACKED" && !i.isBundle)) {
     const got = allocs.filter((a) => a.orderItemId === it.id).reduce((s, a) => s + Number(a.quantity), 0);

@@ -5,7 +5,7 @@ import { callOp, opAction } from "@/lib/api";
 import { instagramKey } from "@/lib/instagram";
 import type { Row } from "@/lib/data";
 import { orderActionPlan, type OrderActionId } from "@/lib/order-actions";
-import { fmtDate, nowTaipeiLocal, toTaipeiLocalInput, todayTaipei } from "@/lib/time";
+import { fmtIsoDate, nowTaipeiLocal, toTaipeiLocalInput, todayTaipei } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { ActionDialog } from "@/components/action-dialog";
 import { DeleteButton } from "@/components/delete-button";
@@ -53,7 +53,7 @@ function ActionControl({ id, order, emphasis, returnable }: { id: OrderActionId;
   const wide = emphasis === "more" ? "h-11 w-full justify-start" : "h-11 w-full md:w-auto";
   const variant = emphasis === "primary" ? "primary" : emphasis === "secondary" ? "outline" : "ghost";
   const control = (() => {
-    if (id === "sendPayment" || id === "resendPayment") return <PaymentCopyDialog order={order} label={id === "sendPayment" ? "傳收款資訊" : "再傳一次收款資訊"} variant={variant} className={wide} />;
+    if (id === "sendPayment" || id === "resendPayment") return <PaymentCopyDialog order={order} label={id === "sendPayment" ? "傳收款資訊" : "再傳一次收款資訊"} mode={id === "sendPayment" ? "send" : "resend"} variant={variant} className={wide} />;
     if (id === "confirmPayment") return <ConfirmPaymentButton order={order} className={wide} variant={variant} />;
     if (id === "ship") return <ShipButton order={order} className={wide} variant={variant} />;
     if (id === "copyTracking" && order.shipment?.trackingNo) return <CopyTrackingButton value={String(order.shipment.trackingNo)} className={wide} />;
@@ -203,7 +203,7 @@ function EditInfoButton({ order, className }: { order: Row; className?: string }
         ...(order.shipment
           ? [
               { name: "trackingNo", label: "7-11 交貨便編號", normalize: "upper" as const, defaultValue: order.shipment.trackingNo ?? "" },
-              { name: "shippedOn", label: "實際出貨日", type: "date" as const, defaultValue: order.shipment.shippedOn ?? fmtDate(order.shipment.shippedAt).replace("—", ""), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
+              { name: "shippedOn", label: "實際出貨日", type: "date" as const, defaultValue: order.shipment.shippedOn ?? fmtIsoDate(order.shipment.shippedAt).replace("—", ""), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },
             ]
           : []),
         { name: "note", label: "備註", type: "textarea", defaultValue: order.note ?? "" },

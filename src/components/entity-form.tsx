@@ -43,6 +43,8 @@ export interface FieldDef {
   showWhen?: { field: string; equals: string };
   /** 陣列子欄位：依該列的值決定要不要顯示（例如只有可代磨的品項才顯示研磨）。 */
   showIfRow?: (row: Record<string, unknown>) => boolean;
+  /** 依目前輸入內容顯示警示，不擋送出。 */
+  watchWarning?: (value: string) => string | null;
 }
 export interface SectionDef {
   key: string;
@@ -429,6 +431,8 @@ function getErr(errors: FieldErrors<Values>, name: string): string | undefined {
 function FieldInput({ f, register, errors, control, hidden, disabled, setError, clearErrors }: { f: FieldDef; register: UseFormRegister<Values>; errors: FieldErrors<Values>; control: Control<Values>; hidden?: boolean; disabled?: boolean; setError?: (name: string, error: { type?: string; message: string }) => void; clearErrors?: (name?: string) => void }) {
   const err = getErr(errors, f.name);
   const id = "f-" + f.name.replaceAll(".", "-");
+  const live = useWatch({ control, name: f.name });
+  const warning = f.watchWarning?.(live == null ? "" : String(live)) ?? null;
   if (f.type === "hidden") return <input type="hidden" {...register(f.name)} />;
   if (f.type === "array") return <ArrayField f={f} register={register} errors={errors} control={control} />;
   const rules = { required: f.required ? `請填寫${f.label}` : false };
@@ -576,6 +580,11 @@ function FieldInput({ f, register, errors, control, hidden, disabled, setError, 
             {f.hint}
           </p>
         )
+      )}
+      {warning && (
+        <p className="mt-1 text-[13px] text-warning" role="status">
+          {warning}
+        </p>
       )}
     </div>
   );

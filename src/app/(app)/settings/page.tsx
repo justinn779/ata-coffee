@@ -8,6 +8,7 @@ import { NotifySettings } from "./notify";
 import { PaymentInfoCard, ReplyTemplatesCard } from "./service";
 import { getBlob, ref, uploadBytes } from "firebase/storage";
 import { fmtNum } from "@/lib/decimal";
+import { auditActionLabel, auditEntityLabel } from "@/lib/audit-labels";
 import { fmtDateTime } from "@/lib/time";
 import { EQUIPMENT_TYPE, MATERIAL_CATEGORY, ADMIN_ROLE_ORDER, adminRoleLabel } from "@/lib/labels";
 import { callOp, opAction } from "@/lib/api";
@@ -563,8 +564,12 @@ function Audit() {
         { key: "entity", label: "對象", hideOnMobile: true },
         { key: "summary", label: "摘要" },
       ]}
-      filters={[{ key: "entity", label: "對象類型", options: [...new Set(logs.data.map((l) => l.entityType as string))].map((v) => ({ value: v, label: v })) }]}
-      rows={logs.data.map((l) => ({ id: l.id, search: [l.action, l.entityType, l.summary, l.actorName].join(" "), filters: { entity: l.entityType }, sort: { time: l.createdAt }, cells: { time: fmtDateTime(l.createdAt), actor: l.actorName ?? "系統", action: <code className="text-xs">{l.action}</code>, entity: l.entityType, summary: l.summary ?? "—" } }))}
+      filters={[{ key: "entity", label: "對象類型", options: [...new Set(logs.data.map((l) => l.entityType as string))].map((v) => ({ value: v, label: auditEntityLabel(v) || v })) }]}
+      rows={logs.data.map((l) => {
+        const action = String(l.action ?? "");
+        const entity = String(l.entityType ?? "");
+        return { id: l.id, search: [action, auditActionLabel(action), entity, auditEntityLabel(entity), l.summary, l.actorName].join(" "), filters: { entity: l.entityType }, sort: { time: l.createdAt }, cells: { time: fmtDateTime(l.createdAt), actor: l.actorName ?? "系統", action: auditActionLabel(action) || action, entity: auditEntityLabel(entity) || entity, summary: l.summary ?? "—" } };
+      })}
     />
   );
 }
