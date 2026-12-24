@@ -7,20 +7,16 @@ import { basePath } from "@/lib/firebase-lite";
 import { md, nt, STATE_LABEL, type PublicProduct, type PublicVariant } from "@/lib/shop";
 
 /**
- * Ati & Ato 吉祥物。專案目前沒有正式角色素材，顯示明確的佔位圖（不冒充正式角色）。
+ * Ati & Ato 吉祥物。正式角色圖放入前只顯示圓圈與名字，不對外寫內部佔位字樣。
  * 取得正式素材後放到 public/brand/mascot/ati.png、ato.png，並把 OFFICIAL_MASCOT 改為 true。
  */
 const OFFICIAL_MASCOT = false;
 export function Mascot({ name, label }: { name: "ati" | "ato"; label?: string }) {
-  if (OFFICIAL_MASCOT) return <img src={`${basePath}/brand/mascot/${name}.png`} alt={name === "ati" ? "Ati" : "Ato"} width={120} height={120} className="h-28 w-28 object-contain" />;
+  const display = name === "ati" ? "Ati" : "Ato";
+  if (OFFICIAL_MASCOT) return <img src={`${basePath}/brand/mascot/${name}.png`} alt={display} width={120} height={120} className="h-28 w-28 object-contain" />;
   return (
-    <div role="img" aria-label={`${name === "ati" ? "Ati" : "Ato"} 角色佔位圖${label ? `（${label}）` : ""}`} className="flex h-28 w-28 flex-col items-center justify-center rounded-full border border-dashed border-[var(--s-accent)] text-center">
-      <span className="serif text-base text-[var(--s-brand)]">{name === "ati" ? "Ati" : "Ato"}</span>
-      <span className="mt-1 text-[10px] leading-tight text-[var(--s-muted)]">
-        角色素材
-        <br />
-        待替換
-      </span>
+    <div role="img" aria-label={label ? `${display}（${label}）` : display} className="flex h-28 w-28 flex-col items-center justify-center rounded-full border border-dashed border-[var(--s-accent)] text-center">
+      <span className="serif text-base text-[var(--s-brand)]">{display}</span>
     </div>
   );
 }

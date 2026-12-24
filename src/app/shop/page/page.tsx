@@ -9,7 +9,7 @@ import { Img, Loading } from "../_ui";
 const KEYS = { story: "品牌故事", guide: "購物須知", privacy: "隱私權政策", terms: "服務條款", contact: "聯絡我們", returns: "退換貨" } as const;
 type Key = keyof typeof KEYS;
 
-/** 靜態內容頁：內容由後台「首頁與內容」管理；沒有內容時顯示待補說明（不自行編造法規文字） */
+/** 靜態內容頁：內容由後台「首頁與內容」管理；沒有內容時顯示「內容準備中」，不自行編造法規文字 */
 function ContentPage() {
   const sp = useSearchParams();
   const k = (sp.get("k") ?? "") as Key;

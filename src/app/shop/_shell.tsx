@@ -204,6 +204,8 @@ function Footer() {
   const { settings } = useShop();
   const s = settings;
   const b = s?.business;
+  const identity = [b?.name, b?.taxId ? `統一編號 ${b.taxId}` : "", b?.foodRegNo ? `食品業者登錄字號 ${b.foodRegNo}` : ""].filter(Boolean);
+  const contact = [b?.address, s?.service.phone, s?.service.email].filter(Boolean);
   return (
     <footer className="mt-24 border-t border-[var(--s-line)] text-[13px] text-[var(--s-muted)]">
       <div className="s-wrap grid gap-8 py-12 md:grid-cols-[1fr_auto]">
@@ -216,16 +218,13 @@ function Footer() {
             <Link href="/shop/page/?k=contact">聯絡我們</Link>
             <Link href="/shop/lookup/">訂單查詢</Link>
           </nav>
-          {/* 業者資訊（法規揭露）：未設定時標示待補 */}
-          <p className="leading-relaxed">
-            {b?.name || "業者名稱（待補）"}
-            {b?.taxId ? `｜統一編號 ${b.taxId}` : ""}
-            {b?.foodRegNo ? `｜食品業者登錄字號 ${b.foodRegNo}` : ""}
-            <br />
-            {b?.address || "營業地址（待補）"}
-            {s?.service.phone ? `｜${s.service.phone}` : ""}
-            {s?.service.email ? `｜${s.service.email}` : ""}
-          </p>
+          {(identity.length > 0 || contact.length > 0) && (
+            <p className="leading-relaxed">
+              {identity.join("｜")}
+              {identity.length > 0 && contact.length > 0 && <br />}
+              {contact.join("｜")}
+            </p>
+          )}
         </div>
         <div className="flex items-start gap-1 md:justify-end">
           {s?.social.instagram && (
