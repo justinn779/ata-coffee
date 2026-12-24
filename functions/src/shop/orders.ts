@@ -129,6 +129,8 @@ export async function createStoreOrder(tx: Tx, input: CreateStoreOrderInput, who
     customerEmail: email,
     shippingAddress: `${pickup.carrierLabel} ${pickup.storeName}門市（${pickup.storeId}）`,
     shippingMethod: `${pickup.carrierLabel} 取貨`,
+    pickupStoreName: pickup.storeName,
+    pickupStoreNo: pickup.storeId,
     orderedAt: now,
     paymentStatus: "UNPAID",
     fulfillmentStatus: "PENDING",
