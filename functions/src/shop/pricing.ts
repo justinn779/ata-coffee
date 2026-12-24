@@ -223,7 +223,9 @@ function evaluate(set: PromoDoc[], lines: PricedLine[], shippingFee: Decimal, fr
   const remain = new Map(lines.map((l) => [l.key, l.gross]));
   const perLine = new Map(lines.map((l) => [l.key, D(0)]));
   const applied: AppliedPromo[] = [];
-  const sorted = [...set].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.id.localeCompare(b.id));
+  // 同優先序時先算百分比再算金額，避免文件 ID 順序讓 9 折＋折 50 變成 129 或 134。
+  const typeRank = (p: PromoDoc) => (p.type === "PERCENT" ? 0 : p.type === "AMOUNT" ? 1 : 2);
+  const sorted = [...set].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || typeRank(a) - typeRank(b) || a.id.localeCompare(b.id));
   const apply = (p: PromoDoc, ls: PricedLine[]) => {
     const base = ls.reduce((s, l) => s.add(remain.get(l.key)!), D(0));
     let d = D(0);
