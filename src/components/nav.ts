@@ -1,4 +1,4 @@
-import { BarChart3, Bean, House, Settings, ShoppingBag, Tag, type LucideIcon } from "lucide-react";
+import { BarChart3, Bean, House, Settings, ShoppingBag, Store, Tag, type LucideIcon } from "lucide-react";
 
 export type NavLink = { href: string; label: string };
 export type NavSection = { title?: string; links: NavLink[] };
@@ -10,7 +10,7 @@ export type NavGroup = {
   more: NavLink[];
 };
 
-/** 選單依每天的工作分成 6 群。網址維持原樣，舊書籤仍指向同一頁。 */
+/** 選單依每天的工作分群。網址維持原樣，舊書籤仍指向同一頁。 */
 export const NAV: NavGroup[] = [
   {
     key: "today",
@@ -41,6 +41,21 @@ export const NAV: NavGroup[] = [
       { href: "/inventory/ledger/", label: "庫存帳本" },
     ] }],
     more: [{ href: "/series/", label: "品牌系列與履歷" }],
+  },
+  {
+    key: "store",
+    label: "官方商城",
+    icon: Store,
+    sections: [{ links: [
+      { href: "/store/", label: "商城總覽" },
+      { href: "/store/payments/", label: "付款對帳" },
+      { href: "/store/products/", label: "商城商品" },
+      { href: "/store/preorders/", label: "預購" },
+      { href: "/store/promotions/", label: "優惠" },
+      { href: "/store/content/", label: "首頁與內容" },
+      { href: "/store/settings/", label: "商城設定" },
+    ] }],
+    more: [{ href: "/store/reports/", label: "電商報表" }],
   },
   {
     key: "craft",

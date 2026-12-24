@@ -22,6 +22,7 @@ import { useAuth } from "@/components/auth";
 import { ActionDialog } from "@/components/action-dialog";
 import { toast } from "@/components/toast";
 import { OrderProgressView } from "@/components/order-progress";
+import { StorePanel } from "./store-panel";
 import { StatusBadge } from "@/components/status";
 import { A, Badge, Button, Card, CardBody, CardHeader, KV, Notice, PageHeader, SimpleTable, cn, type Tone } from "@/components/ui";
 import { ZhDateInput } from "@/components/zh-inputs";
@@ -89,6 +90,11 @@ export default function OrderDetail() {
               </div>
               <OrderSteps order={x} now={now} />
             </div>
+            {x.channel === "STORE" && (
+              <div className="mb-4">
+                <StorePanel order={x} />
+              </div>
+            )}
             <div className="mb-4 md:hidden">
               <OrderActions order={x} canWrite={canWrite} mode="secondary" canReturn={returnable.length > 0} returnable={returnable} />
             </div>
@@ -249,6 +255,10 @@ const FULFILL_LABEL: Record<string, [string, Tone]> = {
   AWAITING_PACKAGING: ["待分裝", "warning"],
   READY_TO_SHIP: ["已備妥", "info"],
   SHIPPED: ["已出貨", "sage"],
+  ARRIVED: ["已到店", "info"],
+  PICKED_UP: ["已取貨", "sage"],
+  LOGISTICS_ISSUE: ["物流異常", "danger"],
+  RETURNED_UNCLAIMED: ["未取退回", "danger"],
   COMPLETED: ["已完成", "sage"],
   CANCELLED: ["已取消", "neutral"],
   RETURN_PROCESSING: ["退貨處理中", "warning"],
