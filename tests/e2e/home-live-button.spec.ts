@@ -218,6 +218,7 @@ test("首頁平板烘豆：唯讀看不到，員工看得到", async ({ page }) 
 
   await page.getByRole("button", { name: "帳號選單" }).click();
   await page.getByRole("menuitem", { name: "登出" }).click();
+  await expect(page.getByLabel("電子郵件")).toBeVisible();
   await login(page, "staff-home@ata.local");
   await expect(page.getByRole("link", { name: "＋ 新增訂單", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "平板烘豆", exact: true })).toBeVisible();
