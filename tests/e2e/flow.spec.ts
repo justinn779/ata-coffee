@@ -187,7 +187,7 @@ test("系統設定 → 通知：顯示 Telegram 與 Gmail 設定步驟", async (
 test("平板烘豆即時紀錄：每 30 秒記錄 → 下豆 → 過帳並存成曲線", async ({ page }) => {
   await page.clock.install();
   await page.goto("roasting/live/");
-  await expect(page.getByRole("heading", { name: "烘豆即時紀錄" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "入豆・開始計時" })).toBeVisible();
   await page.getByLabel("生豆批次（也可以下豆後再選）").selectOption({ index: 1 });
   await page.getByLabel("投入生豆重量（g）").fill("300");
   await page.getByLabel("入豆溫（°C）").fill("200");

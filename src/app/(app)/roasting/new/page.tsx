@@ -126,14 +126,16 @@ export default function NewRoastPage() {
                   { key: "d", title: "成本", description: "可區分估計成本與實際成本" },
                   { key: "e", title: "操作紀錄與賞味覆寫" },
                 ]}
+                pinSubmit={fromLive}
                 fields={[
                   { name: "copiedFromId", label: "", type: "hidden" },
+                  ...(fromLive ? [{ name: "roastedWeightG", label: "出爐熟豆重量", type: "number" as const, unit: "g", required: true, section: "a", autoFocus: true }] : []),
                   { name: "greenLotId", label: "生豆批次", type: "select", options: [{ value: "", label: "沒有生豆採購（直接選下面的咖啡豆）" }, ...greens], section: "a", wide: true, hint: "選了生豆會扣生豆庫存並計算成本；庫存不夠時存檔前會提醒" },
                   { name: "coffeeId", label: "咖啡豆（沒選生豆批次時）", type: "select", options: [{ value: "", label: "請選擇" }, ...coffees], section: "a", wide: true, hint: "有選生豆批次時，以生豆批次的咖啡豆為準" },
                   { name: "roasterId", label: "烘豆機", type: "select", required: true, options: roasters.data.map((r) => ({ value: r.id, label: r.name })), section: "a" },
                   { name: "roastedAt", label: "烘焙日期時間", type: "datetime", required: true, section: "a" },
                   { name: "greenWeightG", label: "投入生豆重量", type: "number", unit: "g", required: true, section: "a" },
-                  { name: "roastedWeightG", label: "出爐熟豆重量", type: "number", unit: "g", required: true, section: "a" },
+                  ...(!fromLive ? [{ name: "roastedWeightG", label: "出爐熟豆重量", type: "number" as const, unit: "g", required: true, section: "a" }] : []),
                   { name: "chargeTempC", label: "入豆溫", type: "number", unit: "°C", section: "b" },
                   { name: "turningPointSec", label: "轉折點時間", type: "mmss", section: "b" },
                   { name: "turningPointTempC", label: "轉折點溫度", type: "number", unit: "°C", section: "b" },

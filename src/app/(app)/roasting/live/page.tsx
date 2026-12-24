@@ -8,7 +8,26 @@ import { fmtSec, nowTaipeiLocal } from "@/lib/time";
 import { useCol } from "@/lib/data";
 import { useGreenLotOptions } from "@/lib/page";
 import { Card, Notice, PageHeader, cn } from "@/components/ui";
-import { EVENT_LABEL, STEP, clearLive, loadLive, loadPrefs, rorAt, saveLive, savePrefs, sortedRows, type Ctl, type EventKey, type LiveDraft } from "../live-draft";
+import {
+  EVENT_LABEL,
+  STEP,
+  clearLive,
+  isLiveDraftStale,
+  loadLive,
+  loadPrefs,
+  rorAt,
+  saveLive,
+  savePrefs,
+  sortedRows,
+  staleLiveSummary,
+  withoutDropEvent,
+  type Ctl,
+  type EventKey,
+  type LiveDraft,
+} from "../live-draft";
+
+const SAVE_FAIL_TEXT = "這台平板沒辦法保存紀錄。請不要關閉或重新整理這個畫面，烘完後直接過帳。";
+const LEAVE_ASK_TEXT = "要離開計時畫面嗎？紀錄會保留，回來可以繼續。";
 
 /**
  * 烘豆即時紀錄（平板）：入豆後開始計時，每 30 秒一個紀錄點，記錄豆溫、火力、風門、鍋速。
@@ -16,41 +35,80 @@ import { EVENT_LABEL, STEP, clearLive, loadLive, loadPrefs, rorAt, saveLive, sav
  */
 export default function RoastLivePage() {
   const [d, setD] = useState<LiveDraft | null>(null);
+  const [stale, setStale] = useState<LiveDraft | null>(null);
   const [ready, setReady] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const tablet = useTabletLive();
   useEffect(() => {
-    setD(loadLive());
+    const loaded = loadLive();
+    if (loaded && isLiveDraftStale(loaded)) setStale(loaded);
+    else setD(loaded);
     setReady(true);
   }, []);
+  const persist = (next: LiveDraft) => {
+    setSaveFailed(!saveLive(next));
+  };
   const update = (fn: (x: LiveDraft) => LiveDraft) =>
     setD((prev) => {
       if (!prev) return prev;
       const next = fn(prev);
-      saveLive(next);
+      persist(next);
       return next;
     });
   if (!ready) return null;
+  if (stale) {
+    return (
+      <StaleChoice
+        d={stale}
+        onContinue={() => {
+          setD(stale);
+          setStale(null);
+        }}
+        onNewBatch={() => {
+          clearLive();
+          setStale(null);
+          setD(null);
+        }}
+      />
+    );
+  }
   return (
     <>
-      {!d && <PageHeader title="烘豆即時紀錄" description="平板邊烘邊記：每 30 秒一個紀錄點，記錄豆溫、火力、風門、鍋速" back={{ href: "/roasting/", label: "烘豆紀錄" }} />}
+      {!d && !tablet && <PageHeader title="烘豆即時紀錄" description="平板邊烘邊記：每 30 秒一個紀錄點，記錄豆溫、火力、風門、鍋速" back={{ href: "/roasting/", label: "烘豆紀錄" }} />}
       {d ? (
         <Running
           d={d}
+          saveFailed={saveFailed}
           update={update}
           onDiscard={() => {
             clearLive();
             setD(null);
+            setSaveFailed(false);
           }}
         />
       ) : (
         <Setup
+          tablet={tablet}
           onStart={(nd) => {
-            saveLive(nd);
+            persist(nd);
             setD(nd);
           }}
         />
       )}
     </>
   );
+}
+
+function useTabletLive() {
+  const [on, setOn] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 700px) and (min-height: 560px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 700px) and (min-height: 560px)");
+    const sync = () => setOn(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  return on;
 }
 
 // ───────────── 提示音、螢幕常亮 ─────────────
@@ -92,6 +150,77 @@ function useWakeLock(on: boolean) {
   }, [on]);
 }
 
+function SaveFailBanner() {
+  return (
+    <div data-area="warn" role="alert" className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning">
+      {SAVE_FAIL_TEXT}
+    </div>
+  );
+}
+
+function ConfirmDialog({
+  text,
+  cancelLabel,
+  confirmLabel,
+  onCancel,
+  onConfirm,
+}: {
+  text: string;
+  cancelLabel: string;
+  confirmLabel: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    cancelRef.current?.focus();
+  }, []);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl border border-border bg-surface p-5 text-fg shadow-lg">
+        <p className="text-base leading-relaxed">{text}</p>
+        <div className="mt-4 grid gap-2">
+          <button ref={cancelRef} type="button" onClick={onCancel} className="h-12 rounded-xl bg-primary text-base font-semibold text-primary-fg">
+            {cancelLabel}
+          </button>
+          <button type="button" onClick={onConfirm} className="h-12 rounded-xl border border-border-strong text-base">
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StaleChoice({ d, onContinue, onNewBatch }: { d: LiveDraft; onContinue: () => void; onNewBatch: () => void }) {
+  const [askDelete, setAskDelete] = useState(false);
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center overflow-hidden bg-bg p-4 text-fg">
+      <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6">
+        <h1 className="text-2xl font-semibold">有一筆未完成的紀錄</h1>
+        <p className="mt-3 text-base text-muted">{staleLiveSummary(d)}</p>
+        <div className="mt-6 grid gap-2">
+          <button type="button" onClick={onContinue} className="h-14 rounded-2xl bg-primary text-lg font-semibold text-primary-fg">
+            繼續上次紀錄
+          </button>
+          <button type="button" onClick={() => setAskDelete(true)} className="h-14 rounded-2xl border border-border-strong text-lg">
+            開新批次
+          </button>
+        </div>
+      </div>
+      {askDelete && (
+        <ConfirmDialog
+          text="開新批次會刪除上次未完成的紀錄，無法復原。"
+          cancelLabel="保留上次紀錄"
+          confirmLabel="刪除並開新批次"
+          onCancel={() => setAskDelete(false)}
+          onConfirm={onNewBatch}
+        />
+      )}
+    </div>
+  );
+}
+
 // ───────────── 開始前設定 ─────────────
 
 const field = "h-14 w-full rounded-xl border border-border bg-surface px-4 text-lg text-fg";
@@ -102,7 +231,7 @@ const CTL: Array<[keyof Ctl, string]> = [
 ];
 const numOrNull = (v: string) => (v.trim() === "" || isNaN(Number(v)) ? null : Number(v));
 
-function Setup({ onStart }: { onStart: (d: LiveDraft) => void }) {
+function Setup({ tablet, onStart }: { tablet: boolean; onStart: (d: LiveDraft) => void }) {
   const greens = useGreenLotOptions();
   const roasters = useCol("roasters", [], "name", false);
   const [prefs] = useState(() => loadPrefs());
@@ -130,55 +259,106 @@ function Setup({ onStart }: { onStart: (d: LiveDraft) => void }) {
       beep: beepOn,
     });
   };
+
+  const greenField = (
+    <label className="grid gap-1.5">
+      <span className="text-sm text-muted">生豆批次（也可以下豆後再選）</span>
+      <select className={field} value={f.greenLotId} onChange={(e) => setF({ ...f, greenLotId: e.target.value })}>
+        <option value="">（未選擇）</option>
+        {greens.map((g) => (
+          <option key={g.value} value={g.value}>
+            {g.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const roasterField = (
+    <label className="grid gap-1.5">
+      <span className="text-sm text-muted">烘豆機</span>
+      <select className={field} value={roasterId} onChange={(e) => setF({ ...f, roasterId: e.target.value })}>
+        {roasters.data.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const weightField = (
+    <label className="grid gap-1.5">
+      <span className="text-sm text-muted">投入生豆重量（g）</span>
+      <input className={field} inputMode="decimal" value={f.greenWeightG} onChange={(e) => setF({ ...f, greenWeightG: e.target.value })} />
+    </label>
+  );
+  const chargeField = (
+    <label className="grid gap-1.5">
+      <span className="text-sm text-muted">入豆溫（°C）</span>
+      <input className={field} inputMode="decimal" value={f.chargeTempC} onChange={(e) => setF({ ...f, chargeTempC: e.target.value })} />
+    </label>
+  );
+  const ctlCards = (
+    <div className="grid grid-cols-3 gap-3">
+      {CTL.map(([k, label]) => (
+        <div key={k} className="grid gap-2 rounded-xl border border-border p-3">
+          <span className="font-medium">{label}</span>
+          <label className="grid gap-1">
+            <span className="text-xs text-muted">起始值</span>
+            <input aria-label={`${label}起始值`} className={cn(field, "h-12")} inputMode="decimal" value={ctl[k]} onChange={(e) => setCtl({ ...ctl, [k]: e.target.value })} />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs text-muted">每按一次加減</span>
+            <input aria-label={`${label}每次加減`} className={cn(field, "h-12")} inputMode="decimal" value={steps[k]} onChange={(e) => setSteps({ ...steps, [k]: e.target.value })} />
+          </label>
+        </div>
+      ))}
+    </div>
+  );
+
+  if (tablet) {
+    return (
+      <div className="roast-setup-shell">
+        <div className="roast-setup">
+          <Link href="/roasting/" className="roast-setup-back hover:bg-surface-2">
+            <ChevronLeft size={22} />
+            返回烘豆紀錄
+          </Link>
+          <div className="roast-setup-grid">
+            <div className="grid content-start gap-3 landscape:gap-3">
+              {greenField}
+              <div className="grid grid-cols-2 gap-3">
+                {roasterField}
+                {weightField}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {chargeField}
+                <div />
+              </div>
+            </div>
+            <div className="grid content-start gap-2">
+              <h2 className="text-sm font-medium">起始設定與每次加減量</h2>
+              {ctlCards}
+            </div>
+          </div>
+          <button type="button" onClick={start} className="roast-setup-start active:opacity-80">
+            入豆・開始計時
+          </button>
+          <p className="roast-setup-note">紀錄存在這台平板，重新整理或螢幕關閉都不會遺失；計時中會盡量保持螢幕常亮。</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <Card className="p-5 md:p-6">
       <div className="grid gap-5 md:grid-cols-2">
-        <label className="grid gap-1.5 md:col-span-2">
-          <span className="text-sm text-muted">生豆批次（也可以下豆後再選）</span>
-          <select className={field} value={f.greenLotId} onChange={(e) => setF({ ...f, greenLotId: e.target.value })}>
-            <option value="">（未選擇）</option>
-            {greens.map((g) => (
-              <option key={g.value} value={g.value}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1.5">
-          <span className="text-sm text-muted">烘豆機</span>
-          <select className={field} value={roasterId} onChange={(e) => setF({ ...f, roasterId: e.target.value })}>
-            {roasters.data.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1.5">
-          <span className="text-sm text-muted">投入生豆重量（g）</span>
-          <input className={field} inputMode="decimal" value={f.greenWeightG} onChange={(e) => setF({ ...f, greenWeightG: e.target.value })} />
-        </label>
-        <label className="grid gap-1.5">
-          <span className="text-sm text-muted">入豆溫（°C）</span>
-          <input className={field} inputMode="decimal" value={f.chargeTempC} onChange={(e) => setF({ ...f, chargeTempC: e.target.value })} />
-        </label>
+        <div className="md:col-span-2">{greenField}</div>
+        {roasterField}
+        {weightField}
+        {chargeField}
       </div>
       <h2 className="mt-6 mb-2 text-sm font-medium">起始設定與每次加減量</h2>
-      <div className="grid grid-cols-3 gap-3">
-        {CTL.map(([k, label]) => (
-          <div key={k} className="grid gap-2 rounded-xl border border-border p-3">
-            <span className="font-medium">{label}</span>
-            <label className="grid gap-1">
-              <span className="text-xs text-muted">起始值</span>
-              <input aria-label={`${label}起始值`} className={cn(field, "h-12")} inputMode="decimal" value={ctl[k]} onChange={(e) => setCtl({ ...ctl, [k]: e.target.value })} />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-xs text-muted">每按一次加減</span>
-              <input aria-label={`${label}每次加減`} className={cn(field, "h-12")} inputMode="decimal" value={steps[k]} onChange={(e) => setSteps({ ...steps, [k]: e.target.value })} />
-            </label>
-          </div>
-        ))}
-      </div>
+      {ctlCards}
       <button type="button" onClick={start} className="mt-6 h-20 w-full rounded-2xl bg-primary text-2xl font-semibold text-primary-fg active:opacity-80">
         入豆・開始計時
       </button>
@@ -194,16 +374,30 @@ const show = (v: number | null | undefined) => (v == null ? "—" : String(v));
 /** 與手機／平板數字鍵盤相同：1 2 3 在上，最下排是 小數點、0、刪除 */
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"];
 
-function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: LiveDraft) => LiveDraft) => void; onDiscard: () => void }) {
+function Running({ d, saveFailed, update, onDiscard }: { d: LiveDraft; saveFailed: boolean; update: (fn: (x: LiveDraft) => LiveDraft) => void; onDiscard: () => void }) {
   const router = useRouter();
   const live = d.droppedAt == null;
   const [now, setNow] = useState(() => Date.now());
+  const [leaveAsk, setLeaveAsk] = useState(false);
   useEffect(() => {
     if (!live) return;
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, [live]);
   useWakeLock(live);
+
+  // 計時中攔截瀏覽器上一頁／邊緣滑動返回，改走同一套離開確認。不改畫面。
+  useEffect(() => {
+    if (!live) return;
+    const marker = { roastLiveGuard: true };
+    if (!(history.state && (history.state as { roastLiveGuard?: boolean }).roastLiveGuard)) history.pushState(marker, "");
+    const onPop = () => {
+      history.pushState(marker, "");
+      setLeaveAsk(true);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [live]);
 
   const elapsed = d.droppedAt ?? Math.max(0, Math.floor((now - d.startedAt) / 1000));
   const nearest = Math.round(elapsed / STEP) * STEP;
@@ -230,6 +424,7 @@ function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: Live
 
   const curCtl = editing != null ? editCtl : d.ctl;
   const changeCtl = (k: keyof Ctl, dir: 1 | -1) => {
+    if (!live) return;
     const step = d.steps[k] ?? 1;
     const v = round2((curCtl[k] ?? 0) + dir * step);
     if (editing != null) return setEditCtl({ ...editCtl, [k]: v });
@@ -237,6 +432,7 @@ function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: Live
     update((x) => ({ ...x, ctl: { ...x.ctl, [k]: v }, rows: { ...x.rows, [nearest]: { bt: x.rows[nearest]?.bt ?? null, ...x.ctl, [k]: v } } }));
   };
   const record = () => {
+    if (!live) return;
     const bt = entry === "" ? (d.rows[mark]?.bt ?? null) : Number(entry);
     if (entry !== "" && isNaN(bt as number)) return;
     const c = editing != null ? editCtl : d.ctl;
@@ -245,6 +441,7 @@ function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: Live
     setEditing(null);
   };
   const startEdit = (t: number) => {
+    if (!live) return;
     const r = d.rows[t];
     setEditing(t);
     setEntry(r?.bt != null ? String(r.bt) : "");
@@ -274,23 +471,34 @@ function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: Live
     if (entry.replace(".", "").length >= 5) return;
     setEntry((e) => e + k);
   };
+  const requestLeave = () => {
+    if (live) setLeaveAsk(true);
+    else router.push("/roasting/");
+  };
+  const confirmLeave = () => {
+    setLeaveAsk(false);
+    router.push("/roasting/");
+  };
 
   const all = new Set<number>(rows.map((r) => r.t));
   for (let t = 0; t <= (live ? nearest : elapsed); t += STEP) all.add(t);
   const marks = [...all].sort((a, b) => b - a);
-  const eventsAt = (t: number) => (Object.entries(d.events) as Array<[EventKey, { t: number }]>).filter(([, e]) => Math.round(e.t / STEP) * STEP === t).map(([k]) => EVENT_LABEL[k]);
+  const eventsAt = (t: number) =>
+    (Object.entries(d.events) as Array<[EventKey, { t: number } | undefined]>)
+      .filter(([, e]) => e != null && Math.round(e.t / STEP) * STEP === t)
+      .map(([k]) => EVENT_LABEL[k]);
   const progress = ((elapsed % STEP) / STEP) * 100;
   const nextMark = (Math.floor(elapsed / STEP) + 1) * STEP;
 
   return (
     <div className="fixed inset-0 z-40 overflow-y-auto bg-bg text-fg">
-      <div className="roast-live p-3">
+      <div className={cn("roast-live p-3", !live && "is-dropped", saveFailed && "has-warn")}>
         {/* 上：計時列 */}
         <div data-area="top" className={cn("flex items-center gap-3 rounded-2xl border border-border bg-surface px-3 py-2 transition-colors", flash && "bg-primary-soft")}>
-          <Link href="/roasting/" className="flex h-12 items-center gap-1 rounded-xl px-2 text-sm text-muted hover:bg-surface-2" title="離開這頁（紀錄會保留，回來可繼續）">
+          <button type="button" onClick={requestLeave} className="flex h-12 items-center gap-1 rounded-xl px-2 text-sm text-muted hover:bg-surface-2" title="離開這頁（紀錄會保留，回來可繼續）">
             <ChevronLeft size={22} />
             離開
-          </Link>
+          </button>
           <div className="shrink-0">
             <p className="text-xs text-muted">{live ? "入豆後經過" : "已下豆"}</p>
             <p className="font-mono text-5xl font-semibold leading-none tabular-nums" aria-live="off">
@@ -323,6 +531,8 @@ function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: Live
           </button>
         </div>
 
+        {saveFailed && <SaveFailBanner />}
+
         {/* 火力／風門／鍋速、事件（下豆後改為摘要） */}
         <div data-area="ctl" className="grid content-start gap-3">
           <div className="grid grid-cols-3 gap-2" title={editing == null && live ? "調整會直接記在目前的紀錄點，之後沿用" : undefined}>
@@ -332,14 +542,16 @@ function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: Live
                   <span className="text-sm text-muted">{label}</span>
                   <span className="font-mono text-3xl font-semibold tabular-nums">{show(curCtl[k])}</span>
                 </div>
-                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                  <button type="button" onClick={() => changeCtl(k, -1)} className="flex h-12 items-center justify-center rounded-lg bg-surface-2 active:bg-primary-soft" aria-label={`${label}減少`}>
-                    <Minus size={26} />
-                  </button>
-                  <button type="button" onClick={() => changeCtl(k, 1)} className="flex h-12 items-center justify-center rounded-lg bg-surface-2 active:bg-primary-soft" aria-label={`${label}增加`}>
-                    <Plus size={26} />
-                  </button>
-                </div>
+                {live && (
+                  <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                    <button type="button" onClick={() => changeCtl(k, -1)} className="flex h-12 items-center justify-center rounded-lg bg-surface-2 active:bg-primary-soft" aria-label={`${label}減少`}>
+                      <Minus size={26} />
+                    </button>
+                    <button type="button" onClick={() => changeCtl(k, 1)} className="flex h-12 items-center justify-center rounded-lg bg-surface-2 active:bg-primary-soft" aria-label={`${label}增加`}>
+                      <Plus size={26} />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -358,58 +570,60 @@ function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: Live
               ))}
             </div>
           )}
-          {!live && <DropSummary d={d} onContinue={() => update((x) => ({ ...x, droppedAt: null, events: { ...x.events, DROP: undefined } }))} onSubmit={() => router.push("/roasting/new/?live=1")} />}
+          {!live && <DropSummary d={d} onContinue={() => update(withoutDropEvent)} onSubmit={() => router.push("/roasting/new/?live=1")} />}
         </div>
 
         {/* 豆溫輸入：一般數字鍵盤排列 */}
-        <div data-area="pad" className="flex min-h-0 flex-col gap-2 rounded-2xl border border-border bg-surface p-3">
-          <div className="flex h-8 shrink-0 items-center justify-between gap-2">
-            <p className="text-sm text-muted">
-              {editing != null ? (
-                <>
-                  修改 <b className="text-fg">{fmtSec(editing)}</b> 的紀錄
-                </>
-              ) : (
-                <>
-                  豆溫（記在 <b className="text-fg">{fmtSec(mark)}</b>）
-                </>
-              )}
-            </p>
-            {editing != null && (
-              <span className="flex gap-1">
-                {d.rows[editing] && (
-                  <button type="button" className="rounded-lg px-2 py-1 text-sm text-danger hover:bg-danger-soft" onClick={() => { removeRow(editing); cancelEdit(); }}>
-                    刪除這列
-                  </button>
+        {live && (
+          <div data-area="pad" className="flex min-h-0 flex-col gap-2 rounded-2xl border border-border bg-surface p-3">
+            <div className="flex h-8 shrink-0 items-center justify-between gap-2">
+              <p className="text-sm text-muted">
+                {editing != null ? (
+                  <>
+                    修改 <b className="text-fg">{fmtSec(editing)}</b> 的紀錄
+                  </>
+                ) : (
+                  <>
+                    豆溫（記在 <b className="text-fg">{fmtSec(mark)}</b>）
+                  </>
                 )}
-                <button type="button" onClick={cancelEdit} className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface-2">
-                  取消修改
+              </p>
+              {editing != null && (
+                <span className="flex gap-1">
+                  {d.rows[editing] && (
+                    <button type="button" className="rounded-lg px-2 py-1 text-sm text-danger hover:bg-danger-soft" onClick={() => { removeRow(editing); cancelEdit(); }}>
+                      刪除這列
+                    </button>
+                  )}
+                  <button type="button" onClick={cancelEdit} className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface-2">
+                    取消修改
+                  </button>
+                </span>
+              )}
+            </div>
+            <div className="flex h-16 shrink-0 items-center justify-end rounded-xl border border-border-strong bg-surface-2 px-5 font-mono text-5xl tabular-nums" aria-label="輸入的豆溫">
+              {entry || <span className="text-muted">{show(d.rows[mark]?.bt ?? null)}</span>}
+              <span className="ml-2 text-2xl text-muted">°C</span>
+            </div>
+            <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-3 gap-2">
+              {KEYS.map((k) => (
+                <button key={k} type="button" onClick={() => key(k)} className={cn("flex min-h-14 items-center justify-center rounded-xl border border-border text-3xl font-medium active:bg-primary-soft", k === "del" || k === "." ? "bg-surface-2" : "bg-surface")} aria-label={k === "del" ? "刪除一位" : k}>
+                  {k === "del" ? <Delete size={28} /> : k}
                 </button>
-              </span>
-            )}
+              ))}
+            </div>
+            <button type="button" onClick={record} className="h-16 shrink-0 rounded-2xl bg-primary text-2xl font-semibold text-primary-fg active:opacity-80">
+              {editing != null ? `儲存 ${fmtSec(editing)}` : `記錄 ${fmtSec(mark)}`}
+            </button>
           </div>
-          <div className="flex h-16 shrink-0 items-center justify-end rounded-xl border border-border-strong bg-surface-2 px-5 font-mono text-5xl tabular-nums" aria-label="輸入的豆溫">
-            {entry || <span className="text-muted">{show(d.rows[mark]?.bt ?? null)}</span>}
-            <span className="ml-2 text-2xl text-muted">°C</span>
-          </div>
-          <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-3 gap-2">
-            {KEYS.map((k) => (
-              <button key={k} type="button" onClick={() => key(k)} className={cn("flex min-h-14 items-center justify-center rounded-xl border border-border text-3xl font-medium active:bg-primary-soft", k === "del" || k === "." ? "bg-surface-2" : "bg-surface")} aria-label={k === "del" ? "刪除一位" : k}>
-                {k === "del" ? <Delete size={28} /> : k}
-              </button>
-            ))}
-          </div>
-          <button type="button" onClick={record} className="h-16 shrink-0 rounded-2xl bg-primary text-2xl font-semibold text-primary-fg active:opacity-80">
-            {editing != null ? `儲存 ${fmtSec(editing)}` : `記錄 ${fmtSec(mark)}`}
-          </button>
-        </div>
+        )}
 
         {/* 曲線與紀錄表（表格在框內自己捲動） */}
         <div data-area="log" className="flex min-h-0 flex-col gap-3">
           <div className="shrink-0 rounded-2xl border border-border bg-surface p-2">
-            <MiniChart d={d} elapsed={elapsed} />
+            <MiniChart d={d} elapsed={elapsed} compact={!live} />
           </div>
-          <div className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border bg-surface [@media(min-width:700px)_and_(min-height:560px)]:max-h-none" title="點任一列可修改該時間點的紀錄">
+          <div className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border bg-surface [@media(min-width:700px)_and_(min-height:560px)]:max-h-none" title={live ? "點任一列可修改該時間點的紀錄" : undefined}>
             <table className="w-full text-center text-lg tabular-nums">
               <thead className="sticky top-0 bg-surface-2 text-sm text-muted">
                 <tr>
@@ -427,7 +641,7 @@ function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: Live
                   const ev = eventsAt(t);
                   const ror = rorAt(rows, t);
                   return (
-                    <tr key={t} onClick={() => startEdit(t)} className={cn("cursor-pointer border-t border-border", t === mark && "bg-primary-soft/60", t === editing && "outline-2 outline-primary")}>
+                    <tr key={t} onClick={() => startEdit(t)} className={cn("border-t border-border", live && "cursor-pointer", t === mark && live && "bg-primary-soft/60", t === editing && "outline-2 outline-primary")}>
                       <td className="py-2 font-mono">
                         {fmtSec(t)}
                         {ev.length > 0 && <div className="text-xs text-primary">{ev.join("、")}</div>}
@@ -445,6 +659,7 @@ function Running({ d, update, onDiscard }: { d: LiveDraft; update: (fn: (x: Live
           </div>
         </div>
       </div>
+      {leaveAsk && <ConfirmDialog text={LEAVE_ASK_TEXT} cancelLabel="繼續計時" confirmLabel="離開" onCancel={() => setLeaveAsk(false)} onConfirm={confirmLeave} />}
     </div>
   );
 }
@@ -488,7 +703,7 @@ function DropSummary({ d, onContinue, onSubmit }: { d: LiveDraft; onContinue: ()
 }
 
 /** 簡易曲線：豆溫（實線）與 RoR（虛線） */
-function MiniChart({ d, elapsed }: { d: LiveDraft; elapsed: number }) {
+function MiniChart({ d, elapsed, compact }: { d: LiveDraft; elapsed: number; compact?: boolean }) {
   const rows = sortedRows(d).filter((r) => r.bt != null);
   const W = 600;
   const H = 220;
@@ -506,7 +721,7 @@ function MiniChart({ d, elapsed }: { d: LiveDraft; elapsed: number }) {
   const ticks: number[] = [];
   for (let t = 0; t <= maxT; t += maxT > 900 ? 120 : 60) ticks.push(t);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="max-h-[30dvh] w-full" role="img" aria-label="豆溫與 RoR 曲線">
+    <svg viewBox={`0 0 ${W} ${H}`} className={cn("w-full", compact ? "max-h-[18dvh]" : "max-h-[30dvh]")} role="img" aria-label="豆溫與 RoR 曲線">
       {ticks.map((t) => (
         <g key={t}>
           <line x1={x(t)} x2={x(t)} y1={pad.t} y2={H - pad.b} stroke="var(--color-border, #ccc)" strokeWidth="1" />

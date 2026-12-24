@@ -1,4 +1,5 @@
-import { fmtSec } from "@/lib/time";
+import { TZDate } from "@date-fns/tz";
+import { fmtSec, TZ } from "@/lib/time";
 
 /** 平板即時紀錄：每 30 秒一個紀錄點 */
 export const STEP = 30;
@@ -34,6 +35,9 @@ export type LivePrefs = Pick<LiveDraft, "roasterId" | "steps" | "ctl" | "beep">;
 const KEY = "roast-live-v1";
 const PREFS = "roast-live-prefs-v1";
 
+/** 超過此時數的未完成草稿，進入即時頁時先讓烘豆師選擇繼續或開新批次 */
+export const LIVE_STALE_MS = 3 * 60 * 60 * 1000;
+
 const read = <T,>(k: string): T | null => {
   try {
     const s = localStorage.getItem(k);
@@ -45,7 +49,10 @@ const read = <T,>(k: string): T | null => {
 const write = (k: string, v: unknown) => {
   try {
     localStorage.setItem(k, JSON.stringify(v));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export const loadLive = () => read<LiveDraft>(KEY);
@@ -57,6 +64,38 @@ export const clearLive = () => {
 };
 export const loadPrefs = () => read<LivePrefs>(PREFS);
 export const savePrefs = (p: LivePrefs) => write(PREFS, p);
+
+/** 以入豆時間 startedAt 計算；剛好 3 小時以內不算過期 */
+export function isLiveDraftStale(d: LiveDraft, now = Date.now()) {
+  return Number.isFinite(d.startedAt) && now - d.startedAt > LIVE_STALE_MS;
+}
+
+export function liveElapsedSec(d: LiveDraft, now = Date.now()) {
+  if (d.droppedAt != null) return d.droppedAt;
+  return Math.max(0, Math.floor((now - d.startedAt) / 1000));
+}
+
+/** 選擇畫面用：12/24（四）09:30 */
+export function formatLiveStartedAt(startedAt: number) {
+  const d = new TZDate(startedAt, TZ);
+  const week = "日一二三四五六"[d.getDay()] ?? "";
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getMonth() + 1}/${d.getDate()}（${week}）${hh}:${mi}`;
+}
+
+export function staleLiveSummary(d: LiveDraft, now = Date.now()) {
+  const start = formatLiveStartedAt(d.startedAt);
+  if (d.droppedAt != null) return `開始時間：${start}・已下豆 ${fmtSec(d.droppedAt)}，尚未過帳`;
+  return `開始時間：${start}・已記錄到 ${fmtSec(liveElapsedSec(d, now))}`;
+}
+
+/** 取消下豆：拿掉 DROP，不要留 undefined，否則紀錄表讀 e.t 會出錯 */
+export function withoutDropEvent(d: LiveDraft): LiveDraft {
+  const events = { ...d.events };
+  delete events.DROP;
+  return { ...d, droppedAt: null, events };
+}
 
 /** 依時間排序的紀錄點 */
 export function sortedRows(d: LiveDraft) {
