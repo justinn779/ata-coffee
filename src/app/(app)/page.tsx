@@ -14,6 +14,7 @@ import { useCol, useDocument, useOp, type Row } from "@/lib/data";
 import { useQS } from "@/lib/page";
 import { useAuth } from "@/components/auth";
 import { OrderProgressView } from "@/components/order-progress";
+import { EmptyAtiDone } from "@/components/empty-mascots/empty-ati-done";
 import { A, LinkButton, Notice } from "@/components/ui";
 import { ConfirmPaymentButton } from "./orders/confirm-payment";
 import { PaymentCopyDialog } from "./orders/payment-copy-dialog";
@@ -148,7 +149,8 @@ export default function Dashboard() {
         ) : todosPending ? (
           <p className="text-sm text-muted" aria-busy="true">待辦載入中…</p>
         ) : allClear ? (
-          <div className="rounded-[var(--radius-card)] border border-dashed border-border-strong px-6 py-12 text-center">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-[var(--radius-card)] border border-dashed border-border-strong px-6 py-12 text-center">
+            <EmptyAtiDone />
             <p className="text-base text-fg">今天的待辦都完成了，喝杯咖啡吧 ☕</p>
           </div>
         ) : active && activeRows.length === 0 ? (

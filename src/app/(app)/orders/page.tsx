@@ -15,6 +15,7 @@ import { useAuth } from "@/components/auth";
 import { DataTable } from "@/components/data-table";
 import { MobileRecordCard } from "@/components/mobile-record";
 import { OrderProgressView } from "@/components/order-progress";
+import { EmptyAtoNoOrders } from "@/components/empty-mascots/empty-ato-no-orders";
 import { LinkButton, Notice, PageHeader, Tabs } from "@/components/ui";
 import { ExportOrdersButton } from "./export-dialog";
 import { OrderActions } from "./order-actions";
@@ -74,6 +75,7 @@ export default function OrdersPage() {
             )}
             <DataTable
               empty={rows.length ? "沒有符合條件的訂單。" : TAB_EMPTY[tab]}
+              emptyIcon={tab === "all" && orders.data.length === 0 ? <EmptyAtoNoOrders /> : undefined}
               filtersLayout="menu"
               selectable={selectable}
               selected={picked}

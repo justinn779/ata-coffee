@@ -7,6 +7,7 @@ import { Guard } from "@/lib/page";
 import { useAuth } from "@/components/auth";
 import { DataTable } from "@/components/data-table";
 import { MobileRecordCard } from "@/components/mobile-record";
+import { EmptyAtiNoCustomers } from "@/components/empty-mascots/empty-ati-no-customers";
 import { LinkButton, PageHeader } from "@/components/ui";
 import { instagramDisplay } from "@/lib/instagram";
 
@@ -21,6 +22,8 @@ export default function CustomersPage() {
       <Guard loading={cs.loading} error={cs.error}>
         {() => (
           <DataTable
+            empty={cs.data.length === 0 ? "還沒有顧客。建立訂單時會自動新增顧客。" : "沒有符合條件的資料"}
+            emptyIcon={cs.data.length === 0 ? <EmptyAtiNoCustomers /> : undefined}
             renderMobile={(row) => {
               const customer = cs.data.find((item) => item.id === row.id);
               if (!customer) return null;

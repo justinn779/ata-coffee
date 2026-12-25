@@ -35,7 +35,7 @@ export interface FilterDef {
  * 通用資料表：搜尋、篩選、排序、分頁；手機版自動改為卡片列表。
  * 資料由伺服器元件準備（儲存格為已渲染的 ReactNode）。
  */
-export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPlaceholder = "搜尋…", empty = "沒有符合條件的資料", filtersLayout = "inline", selectable = false, selected = [], onSelectedChange, renderMobile }: { columns: Column[]; rows: Row[]; filters?: FilterDef[]; pageSize?: number; searchPlaceholder?: string; empty?: string; filtersLayout?: "inline" | "menu"; selectable?: boolean; selected?: string[]; onSelectedChange?: (ids: string[]) => void; renderMobile?: (row: Row) => ReactNode }) {
+export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPlaceholder = "搜尋…", empty = "沒有符合條件的資料", emptyIcon, filtersLayout = "inline", selectable = false, selected = [], onSelectedChange, renderMobile }: { columns: Column[]; rows: Row[]; filters?: FilterDef[]; pageSize?: number; searchPlaceholder?: string; empty?: string; emptyIcon?: ReactNode; filtersLayout?: "inline" | "menu"; selectable?: boolean; selected?: string[]; onSelectedChange?: (ids: string[]) => void; renderMobile?: (row: Row) => ReactNode }) {
   const [q, setQ] = useState("");
   const [f, setF] = useState<Record<string, string>>({});
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
@@ -135,7 +135,14 @@ export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPl
       </div>
 
       {visible.length === 0 ? (
-        <p className="px-5 py-10 text-center text-sm text-muted">{empty}</p>
+        rows.length === 0 && emptyIcon ? (
+          <div className="flex flex-col items-center justify-center gap-3 px-5 py-10 text-center">
+            {emptyIcon}
+            <p className="text-sm text-muted">{empty}</p>
+          </div>
+        ) : (
+          <p className="px-5 py-10 text-center text-sm text-muted">{empty}</p>
+        )
       ) : (
         <>
           {/* 桌面：表格 */}

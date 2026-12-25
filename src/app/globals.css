@@ -31,6 +31,7 @@
   --chart-3: #b69a72;
   --chart-4: #3f5f7a;
   --chart-5: #a3402f;
+  --empty-mascot: #795a43;
   color-scheme: light;
 }
 
@@ -63,8 +64,12 @@
     --chart-3: #e0c79e;
     --chart-4: #9dbad3;
     --chart-5: #e08a77;
+    --empty-mascot: #f2ebe1;
     color-scheme: dark;
   }
+}
+:root[data-theme="light"] {
+  --empty-mascot: #795a43;
 }
 :root[data-theme="dark"] {
   --bg: #1c1612;
@@ -94,6 +99,7 @@
   --chart-3: #e0c79e;
   --chart-4: #9dbad3;
   --chart-5: #e08a77;
+  --empty-mascot: #f2ebe1;
   color-scheme: dark;
 }
 
@@ -141,6 +147,9 @@ body {
 }
 .num {
   font-variant-numeric: tabular-nums;
+}
+.empty-mascot {
+  color: var(--empty-mascot);
 }
 @media (prefers-reduced-motion: reduce) {
   * {
