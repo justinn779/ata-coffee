@@ -46,8 +46,10 @@ export default function NewOrderPage() {
   }, [variantRows.data, curItems.data]);
   const taxInfo = useMemo(() => ({ mode: s(tax.data?.mode ?? "INCLUSIVE"), rate: s(tax.data?.rate ?? "0.05") }), [tax.data]);
   const opened = quoteOrderAmounts(0);
+  // useVariantOptions 另開一份 variants 訂閱；等它跟上 variantRows，避免表單先掛上時空選項。
+  const variantsPending = variantRows.loading || (variants.length === 0 && variantRows.data.some((v) => v.status !== "ARCHIVED" && v.productStatus !== "ARCHIVED" && (editId || (v.status === "ACTIVE" && v.productStatus === "ACTIVE"))));
   return (
-    <Guard loading={!!editId && (cur.loading || curItems.loading)} error={cur.error ?? curItems.error} missing={!!editId && !cur.data}>
+    <Guard loading={customers.loading || variantsPending || (!!editId && (cur.loading || curItems.loading))} error={customers.error ?? variantRows.error ?? cur.error ?? curItems.error} missing={!!editId && !cur.data}>
       {() => {
         const x = cur.data;
         // 已出貨的品項請用退貨處理；已付款、已取消仍可修改（儲存時會先提醒）
@@ -100,7 +102,7 @@ export default function NewOrderPage() {
               )}
             </div>
             <EntityForm
-              key={`${variants.length}-${customers.data.length}-${x?.id ?? ""}-${curItems.data.length}`}
+              key={`${x?.id ?? "new"}-${customer ?? ""}-${curItems.data.length}`}
               draftKey={x ? undefined : "order-new"}
               submitLabel={x ? "儲存修改並重新保留庫存" : "建立訂單並保留庫存"}
               successMessage={x ? "訂單已修改" : "訂單已建立"}
