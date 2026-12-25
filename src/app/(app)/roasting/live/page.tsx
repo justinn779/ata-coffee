@@ -38,7 +38,6 @@ export default function RoastLivePage() {
   const [stale, setStale] = useState<LiveDraft | null>(null);
   const [ready, setReady] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const tablet = useTabletLive();
   useEffect(() => {
     const loaded = loadLive();
     if (loaded && isLiveDraftStale(loaded)) setStale(loaded);
@@ -74,7 +73,11 @@ export default function RoastLivePage() {
   }
   return (
     <>
-      {!d && !tablet && <PageHeader title="烘豆即時紀錄" description="平板邊烘邊記：每 30 秒一個紀錄點，記錄豆溫、火力、風門、鍋速" back={{ href: "/roasting/", label: "烘豆紀錄" }} />}
+      {!d && (
+        <div className="roast-setup-page-header">
+          <PageHeader title="烘豆即時紀錄" description="平板邊烘邊記：每 30 秒一個紀錄點，記錄豆溫、火力、風門、鍋速" back={{ href: "/roasting/", label: "烘豆紀錄" }} />
+        </div>
+      )}
       {d ? (
         <Running
           d={d}
@@ -88,7 +91,6 @@ export default function RoastLivePage() {
         />
       ) : (
         <Setup
-          tablet={tablet}
           onStart={(nd) => {
             persist(nd);
             setD(nd);
@@ -97,18 +99,6 @@ export default function RoastLivePage() {
       )}
     </>
   );
-}
-
-function useTabletLive() {
-  const [on, setOn] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 700px) and (min-height: 560px)").matches);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 700px) and (min-height: 560px)");
-    const sync = () => setOn(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
-  return on;
 }
 
 // ───────────── 提示音、螢幕常亮 ─────────────
@@ -231,7 +221,7 @@ const CTL: Array<[keyof Ctl, string]> = [
 ];
 const numOrNull = (v: string) => (v.trim() === "" || isNaN(Number(v)) ? null : Number(v));
 
-function Setup({ tablet, onStart }: { tablet: boolean; onStart: (d: LiveDraft) => void }) {
+function Setup({ onStart }: { onStart: (d: LiveDraft) => void }) {
   const greens = useGreenLotOptions();
   const roasters = useCol("roasters", [], "name", false);
   const [prefs] = useState(() => loadPrefs());
@@ -315,55 +305,36 @@ function Setup({ tablet, onStart }: { tablet: boolean; onStart: (d: LiveDraft) =
     </div>
   );
 
-  if (tablet) {
-    return (
-      <div className="roast-setup-shell">
-        <div className="roast-setup">
-          <Link href="/roasting/" className="roast-setup-back hover:bg-surface-2">
-            <ChevronLeft size={22} />
-            返回烘豆紀錄
-          </Link>
-          <div className="roast-setup-grid">
-            <div className="grid content-start gap-3 landscape:gap-3">
-              {greenField}
-              <div className="grid grid-cols-2 gap-3">
-                {roasterField}
-                {weightField}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                {chargeField}
-                <div />
-              </div>
+  return (
+    <div className="roast-setup-shell">
+      <div className="roast-setup">
+        <Link href="/roasting/" className="roast-setup-back hover:bg-surface-2">
+          <ChevronLeft size={22} />
+          返回烘豆紀錄
+        </Link>
+        <div className="roast-setup-grid">
+          <div className="roast-setup-fields">
+            {greenField}
+            <div className="roast-setup-pair">
+              {roasterField}
+              {weightField}
             </div>
-            <div className="grid content-start gap-2">
-              <h2 className="text-sm font-medium">起始設定與每次加減量</h2>
-              {ctlCards}
+            <div className="roast-setup-pair roast-setup-charge">
+              {chargeField}
+              <div className="roast-setup-charge-spacer" />
             </div>
           </div>
-          <button type="button" onClick={start} className="roast-setup-start active:opacity-80">
-            入豆・開始計時
-          </button>
-          <p className="roast-setup-note">紀錄存在這台平板，重新整理或螢幕關閉都不會遺失；計時中會盡量保持螢幕常亮。</p>
+          <div className="roast-setup-ctl">
+            <h2 className="roast-setup-ctl-title">起始設定與每次加減量</h2>
+            {ctlCards}
+          </div>
         </div>
+        <button type="button" onClick={start} className="roast-setup-start active:opacity-80">
+          入豆・開始計時
+        </button>
+        <p className="roast-setup-note">紀錄存在這台平板，重新整理或螢幕關閉都不會遺失；計時中會盡量保持螢幕常亮。</p>
       </div>
-    );
-  }
-
-  return (
-    <Card className="p-5 md:p-6">
-      <div className="grid gap-5 md:grid-cols-2">
-        <div className="md:col-span-2">{greenField}</div>
-        {roasterField}
-        {weightField}
-        {chargeField}
-      </div>
-      <h2 className="mt-6 mb-2 text-sm font-medium">起始設定與每次加減量</h2>
-      {ctlCards}
-      <button type="button" onClick={start} className="mt-6 h-20 w-full rounded-2xl bg-primary text-2xl font-semibold text-primary-fg active:opacity-80">
-        入豆・開始計時
-      </button>
-      <p className="mt-3 text-center text-xs text-muted">紀錄存在這台平板，重新整理或螢幕關閉都不會遺失；計時中會盡量保持螢幕常亮。</p>
-    </Card>
+    </div>
   );
 }
 

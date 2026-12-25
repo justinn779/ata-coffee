@@ -313,46 +313,56 @@ body {
   }
 }
 
-/* 平板設定畫面：全螢幕，高度用 dvh，內容自己放得下 */
+/* 入豆前設定：手機卡片；寬度 >= 700px 平板全螢幕。版面只依寬度切換，避免 iPad 鍵盤讓高度掉到 560px 以下時卸掉輸入框。 */
+.roast-setup-page-header {
+  display: block;
+}
 .roast-setup-shell {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  height: 100dvh;
-  overflow: hidden;
-  background: var(--bg);
   color: var(--fg);
 }
 .roast-setup {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0;
   box-sizing: border-box;
-  height: 100dvh;
-  padding: 0.75rem;
+  padding: 1.25rem;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 .roast-setup-back {
-  display: flex;
-  height: 48px;
-  min-height: 48px;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.25rem;
-  align-self: flex-start;
-  border-radius: 0.75rem;
-  padding: 0 0.5rem;
-  font-size: 0.875rem;
-  color: var(--muted);
+  display: none;
 }
 .roast-setup-grid {
   display: grid;
-  min-height: 0;
-  flex: 1;
-  gap: 0.75rem;
+  gap: 1.25rem;
+}
+.roast-setup-fields {
+  display: grid;
+  gap: 1.25rem;
+}
+.roast-setup-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.roast-setup-charge-spacer {
+  display: none;
+}
+.roast-setup-ctl {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+}
+.roast-setup-ctl-title {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 .roast-setup-start {
-  height: clamp(64px, 8dvh, 80px);
-  min-height: 64px;
+  margin-top: 1.5rem;
+  height: 5rem;
+  min-height: 5rem;
   width: 100%;
   flex-shrink: 0;
   border-radius: 1rem;
@@ -362,12 +372,87 @@ body {
   color: var(--primary-fg);
 }
 .roast-setup-note {
+  margin-top: 0.75rem;
   flex-shrink: 0;
   text-align: center;
   font-size: 0.75rem;
   color: var(--muted);
 }
-@media (min-width: 700px) and (min-height: 560px) and (orientation: landscape) {
+.roast-setup input,
+.roast-setup select {
+  font-size: 1.125rem;
+}
+@media (min-width: 700px) {
+  .roast-setup-page-header {
+    display: none;
+  }
+  .roast-setup-shell {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .roast-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    box-sizing: border-box;
+    min-height: 100%;
+    height: auto;
+    padding: 0.75rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .roast-setup-back {
+    display: flex;
+    height: 48px;
+    min-height: 48px;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.25rem;
+    align-self: flex-start;
+    border-radius: 0.75rem;
+    padding: 0 0.5rem;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .roast-setup-grid {
+    display: grid;
+    min-height: min-content;
+    flex: 1 0 auto;
+    gap: 0.75rem;
+  }
+  .roast-setup-fields {
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+  }
+  .roast-setup-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .roast-setup-charge-spacer {
+    display: block;
+  }
+  .roast-setup-ctl-title {
+    margin-top: 0;
+  }
+  .roast-setup-start {
+    margin-top: 0;
+    height: clamp(64px, 8dvh, 80px);
+    min-height: 64px;
+  }
+  .roast-setup-note {
+    margin-top: 0;
+  }
+}
+@media (min-width: 700px) and (orientation: landscape) {
   .roast-setup-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-content: start;
