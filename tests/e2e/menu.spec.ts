@@ -377,7 +377,7 @@ test("功能選單：320px 寬仍完整顯示分類與較長項目名稱", async
 });
 
 async function headerBox(page: Page) {
-  return box(page.locator("header"));
+  return box(page.getByRole("banner"));
 }
 
 async function menuButton(page: Page) {
@@ -544,7 +544,7 @@ test("功能選單：320px 唯讀帳號頁首完整顯示且點擊區至少 44px
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/早安|午安|晚安/);
   await expect(page.getByText("唯讀模式")).toBeVisible();
 
-  const header = page.locator("header");
+  const header = page.getByRole("banner");
   const logo = header.getByRole("link", { name: "ATA Coffee 首頁" });
   const menuBtn = header.getByRole("button", { name: "開啟選單" });
   const today = header.getByRole("link", { name: "今日", exact: true });
