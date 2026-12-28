@@ -130,9 +130,8 @@ const MENU_DIALOG_ID = "main-menu-dialog";
 const TWO_COL_GROUPS = new Set(["store", "craft", "settings"]);
 const MENU_EDGE = 8;
 const MENU_BOTTOM_GAP = 24;
-const MENU_MAX_HEIGHT = 560;
 
-type MenuBox = { left: number; top: number; width: number; height: number; maxHeight: number };
+type MenuBox = { left: number; top: number; width: number; maxHeight: number; height?: number };
 
 function menuPanelWidth(viewportWidth: number) {
   if (viewportWidth >= 1024) return 680;
@@ -147,7 +146,7 @@ function placeMenuPanel(button: DOMRect, headerBottom: number, viewportWidth: nu
   const maxLeft = Math.max(MENU_EDGE, viewportWidth - width - MENU_EDGE);
   left = Math.min(Math.max(left, MENU_EDGE), maxLeft);
   const top = headerBottom;
-  const maxHeight = Math.max(0, Math.min(MENU_MAX_HEIGHT, viewportHeight - top - MENU_BOTTOM_GAP));
+  const maxHeight = Math.max(0, viewportHeight - top - MENU_BOTTOM_GAP);
   return { left, top, width, maxHeight };
 }
 
@@ -239,20 +238,31 @@ function MainMenu({
     const layout = () => {
       const button = buttonRef.current;
       const header = headerRef.current;
+      const dialog = dialogRef.current;
       const title = titleRef.current;
       const body = bodyRef.current;
       const left = leftRef.current;
       const right = rightRef.current;
-      if (!button || !header || !title || !body || !left) return;
+      if (!button || !header || !dialog || !title || !body || !left) return;
 
-      const placed = placeMenuPanel(button.getBoundingClientRect(), header.getBoundingClientRect().bottom, window.innerWidth, window.innerHeight);
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const placed = placeMenuPanel(button.getBoundingClientRect(), header.getBoundingClientRect().bottom, window.innerWidth, viewportHeight);
+      const dialogStyle = window.getComputedStyle(dialog);
       const bodyStyle = window.getComputedStyle(body);
+      const borderY = (parseFloat(dialogStyle.borderTopWidth) || 0) + (parseFloat(dialogStyle.borderBottomWidth) || 0);
       const bodyPad = (parseFloat(bodyStyle.paddingTop) || 0) + (parseFloat(bodyStyle.paddingBottom) || 0);
       const rightHeight = openKey && right ? right.scrollHeight : 0;
-      const contentHeight = title.offsetHeight + bodyPad + Math.max(left.scrollHeight, rightHeight);
-      const height = Math.min(contentHeight, placed.maxHeight);
+      const naturalHeight = borderY + title.offsetHeight + bodyPad + Math.max(left.scrollHeight, rightHeight);
+      const height = naturalHeight - placed.maxHeight > 1 ? placed.maxHeight : undefined;
       setBox((prev) => {
-        if (prev && prev.left === placed.left && prev.top === placed.top && prev.width === placed.width && prev.height === height && prev.maxHeight === placed.maxHeight) {
+        if (
+          prev &&
+          prev.left === placed.left &&
+          prev.top === placed.top &&
+          prev.width === placed.width &&
+          prev.maxHeight === placed.maxHeight &&
+          prev.height === height
+        ) {
           return prev;
         }
         return { ...placed, height };
@@ -261,10 +271,13 @@ function MainMenu({
 
     layout();
     const observer = new ResizeObserver(layout);
+    if (dialogRef.current) observer.observe(dialogRef.current);
+    if (titleRef.current) observer.observe(titleRef.current);
+    if (bodyRef.current) observer.observe(bodyRef.current);
     if (leftRef.current) observer.observe(leftRef.current);
     if (rightRef.current) observer.observe(rightRef.current);
-    if (titleRef.current) observer.observe(titleRef.current);
     if (headerRef.current) observer.observe(headerRef.current);
+    if (buttonRef.current) observer.observe(buttonRef.current);
     window.addEventListener("resize", layout);
     window.visualViewport?.addEventListener("resize", layout);
     return () => {
@@ -315,7 +328,7 @@ function MainMenu({
           <X size={20} />
         </button>
       </div>
-      <div ref={bodyRef} className="flex min-h-0 flex-1 overflow-hidden px-2 pb-2 pt-1 sm:px-3 sm:pb-3">
+      <div ref={bodyRef} className="flex min-h-0 flex-auto overflow-hidden px-2 pb-2 pt-1 sm:px-3 sm:pb-3">
         <nav ref={leftRef} aria-label="功能" className="flex max-h-full w-24 shrink-0 flex-col self-start overflow-x-hidden overflow-y-auto min-[321px]:w-28 sm:w-[180px] lg:w-[200px]">
           {NAV.map((group) => {
             const Icon = group.icon;
