@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV, findNav, primaryLinks } from "../../src/components/nav";
+import { NAV, findNav, groupMenuLinks, primaryLinks } from "../../src/components/nav";
 
 const SETTINGS = ["account", "roasters", "suppliers", "equipment", "templates", "materials", "locations", "defaults", "notify", "brand", "payment", "replies", "data", "admins", "api", "audit"];
 
@@ -11,6 +11,11 @@ describe("功能選單", () => {
     for (const group of NAV) {
       if (group.key !== "settings") expect(primaryLinks(group).length).toBeLessThanOrEqual(7);
     }
+  });
+
+  it("功能選單右側列出分類全部項目，含原本 more 的連結", () => {
+    expect(groupMenuLinks(NAV.find((group) => group.key === "stock")!).map((link) => link.label)).toEqual(["商品", "庫存", "整批盤點", "庫存帳本", "品牌系列與履歷"]);
+    expect(groupMenuLinks(NAV.find((group) => group.key === "settings")!).at(-1)?.label).toBe("前台 API");
   });
 
   it("舊網址各自只屬於一群，從更多進去也高亮那一群", () => {
