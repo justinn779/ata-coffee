@@ -493,6 +493,48 @@ test("功能選單：點擊視窗外只關閉選單，點右側項目會前往�
   await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
 });
 
+test("功能選單：點擊頁首空白、帳號、品牌或今日只關閉選單", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("inventory/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+  const banner = page.getByRole("banner");
+  const button = banner.getByRole("button", { name: "開啟選單" });
+
+  await openMenu(page);
+  const account = await box(banner.getByRole("button", { name: "帳號選單" }));
+  await page.mouse.click(account.x + account.width / 2, account.y + account.height / 2);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(page.getByRole("menu", { name: "帳號" })).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+
+  await openMenu(page);
+  const header = await box(banner);
+  await page.mouse.click(header.x + header.width / 2, header.y + header.height / 2);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+
+  await openMenu(page);
+  const logo = await box(banner.getByRole("link", { name: "ATA Coffee 首頁" }));
+  await page.mouse.click(logo.x + logo.width / 2, logo.y + logo.height / 2);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+  await expect(page).toHaveURL(/inventory\/?$/);
+
+  await openMenu(page);
+  const today = await box(banner.getByRole("link", { name: "今日", exact: true }));
+  await page.mouse.click(today.x + today.width / 2, today.y + today.height / 2);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+  await expect(page).toHaveURL(/inventory\/?$/);
+
+  await openMenu(page);
+  await button.click();
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await page.waitForTimeout(150);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+});
+
 test("功能選單：高度不足時內容在視窗內捲動，關閉按鈕仍固定可見", async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto("./");

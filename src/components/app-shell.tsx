@@ -66,7 +66,7 @@ function Shell({ path, search, user, logout, children }: { path: string; search:
 
   return (
     <div className="min-h-dvh overflow-x-hidden">
-      <header ref={headerRef} className={cn("sticky top-0 border-b border-border bg-surface/95 backdrop-blur print:hidden", open ? "z-50" : "z-30")}>
+      <header ref={headerRef} className={cn("sticky top-0 border-b border-border bg-surface/95 backdrop-blur print:hidden", open ? "z-50 pointer-events-none" : "z-30")}>
         <div className="mx-auto flex h-16 min-w-0 max-w-7xl items-center gap-0.5 px-2 min-[360px]:gap-1 min-[360px]:px-3 sm:gap-2 sm:px-4 md:px-8">
           <div className="inline-flex h-11 shrink-0 items-center">
             <BrandMark />
@@ -80,6 +80,7 @@ function Shell({ path, search, user, logout, children }: { path: string; search:
             }}
             className={cn(
               "relative z-[60] flex h-11 shrink-0 items-center gap-1 rounded-lg px-1.5 text-sm min-[360px]:gap-1.5 min-[360px]:px-2 sm:px-3",
+              open && "pointer-events-auto",
               open ? "bg-surface-2 font-medium text-fg" : "text-fg/80 hover:bg-surface-2 hover:text-fg",
             )}
             aria-label="開啟選單"
@@ -102,7 +103,7 @@ function Shell({ path, search, user, logout, children }: { path: string; search:
       {open && (
         <>
           <div
-            className="fixed inset-x-0 bottom-0 top-16 z-40"
+            className="fixed inset-0 z-40"
             aria-hidden
             onClick={(event) => {
               event.preventDefault();
