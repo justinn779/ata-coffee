@@ -95,7 +95,7 @@ const DIRECT: Array<[string, string]> = [
   ["05-settings-notify", "settings/?s=notify"],
   ["06-orders-new", "orders/new/"],
   ["07-roasting-new", "roasting/new/"],
-  ["08-coffee-new", "coffees/new/"],
+  ["08-coffee-new", "green/new/?newCoffee=1"],
   ["09-customer-new", "customers/new/"],
   ["10-research-new", "research/new/"],
   ["11-series-new", "series/new/"],
@@ -119,9 +119,9 @@ test("390px 表單：商品、咖啡豆、顧客、手沖、研究、系列的�
   await expect(page.locator("[data-form-grid]").first()).toBeVisible();
   await checkSteps(page, "03-product-edit");
 
-  await page.goto("coffees/");
-  await page.locator('main a[href*="/coffees/view/?id="]').first().click();
-  await page.getByRole("link", { name: "編輯資料" }).click();
+  await page.goto("green/");
+  await page.locator('main a[href*="/inventory/lot/?id="]').first().click();
+  await page.getByRole("link", { name: "修改豆子資料" }).first().click();
   await expect(page.locator("[data-form-grid]").first()).toBeVisible();
   await checkSteps(page, "08-coffee-edit");
 

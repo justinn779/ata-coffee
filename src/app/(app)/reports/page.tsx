@@ -170,7 +170,7 @@ export default function ReportsPage() {
               rows={[
                 ["烘焙批次數", loss.data.roastCount],
                 ["投入生豆／產出熟豆", `${fmtGrams(loss.data.greenIn as string)}／${fmtGrams(loss.data.roastedOut as string)}`],
-                ["平均失重率", fmtPct(loss.data.avgWeightLossPct as string, 2)],
+                ["平均失重率", `${fmtPct(loss.data.avgWeightLossPct as string, 2)}${Number(loss.data.excludedCount) > 0 ? `（${loss.data.excludedCount} 筆未列入）` : ""}`],
                 ["分裝損耗", fmtGrams(loss.data.packagingLossG as string, 1)],
                 ["杯測耗用", fmtGrams(loss.data.cuppingG as string, 1)],
                 ["試喝耗用", fmtGrams(loss.data.tastingG as string, 1)],

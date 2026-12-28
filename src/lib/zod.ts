@@ -32,6 +32,30 @@ export const optDec = (label = "數值", opts?: { min?: number }) =>
       .refine((s) => (opts?.min != null ? Number(s) >= opts.min : true), `${label}不可小於 ${opts?.min}`)
       .nullable(),
   );
+/** 選填重量：空白為未填；有填必須大於 0 */
+export const optPositiveDec = (label: string) =>
+  z.preprocess(
+    (v) => {
+      const b = blank(typeof v === "string" ? v.trim().replaceAll(",", "") : v);
+      return b === undefined ? null : String(b);
+    },
+    z
+      .string()
+      .regex(decimalRe, `${label}必須為數字`)
+      .refine((s) => Number(s) > 0, `${label}必須大於 0`)
+      .nullable(),
+  );
+/** 選填日期時間：空白時由後端帶入現在 */
+export const optIsoDateTime = (label: string) =>
+  z.preprocess((v) => blank(v) ?? null, z.string().nullable()).transform((v, ctx) => {
+    if (v == null) return null;
+    try {
+      return parseTaipeiLocal(v).toISOString();
+    } catch {
+      ctx.addIssue({ code: "custom", message: `${label}格式錯誤` });
+      return z.NEVER;
+    }
+  });
 export const reqInt = (label: string, min = 1) =>
   z.preprocess((v) => (typeof v === "string" ? (v.trim() === "" ? undefined : Number(v)) : v), z.number(missing(`請填寫${label}`, `${label}必須為整數`)).int(`${label}必須為整數`).min(min, `${label}不可小於 ${min}`));
 export const optInt = (label = "數值", min = 0, max = 100000) =>

@@ -67,7 +67,6 @@ export const NAV: NavGroup[] = [
       { href: "/production/", label: "分裝" },
       { href: "/cupping/", label: "杯測" },
       { href: "/brewing/", label: "手沖" },
-      { href: "/coffees/", label: "咖啡豆資料" },
     ] }],
     more: [
       { href: "/flavors/", label: "風味描述" },

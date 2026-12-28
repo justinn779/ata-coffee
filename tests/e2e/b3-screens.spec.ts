@@ -54,7 +54,7 @@ async function replaceBrand(page: Page, from: string, to: string) {
   await brand.fill(to);
   await expect(brand).toHaveValue(to);
   await page.getByRole("button", { name: "儲存變更" }).click();
-  await expect(page).toHaveURL(/\/coffees\/view\//);
+  await expect(page).toHaveURL(/\/(inventory\/lot|green\/coffee)\//);
 }
 
 test("第二期 B-3 驗收畫面", async ({ page }) => {
@@ -136,17 +136,18 @@ test("第二期 B-3 驗收畫面", async ({ page }) => {
     await shot(page, "settings-1280-file");
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("coffees/");
+    await page.goto("green/");
     await page.getByRole("link", { name: /耶加雪菲/ }).filter({ visible: true }).first().click();
-    await expect(page).toHaveURL(/\/coffees\/view\//);
-    coffeeId = new URL(page.url()).searchParams.get("id") ?? "";
+    await expect(page).toHaveURL(/\/inventory\/lot\//);
     await expect(page.getByText(/最近一批烘焙程度：淺焙/)).toBeVisible();
     await shot(page, "coffee-1280-roast");
     await page.setViewportSize({ width: 390, height: 844 });
     await shot(page, "coffee-390-roast");
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole("link", { name: "編輯資料" }).click();
+    await page.getByRole("link", { name: "修改豆子資料" }).first().click();
+    await expect(page).toHaveURL(/\/green\/coffee\/edit\//);
+    coffeeId = new URL(page.url()).searchParams.get("id") ?? coffeeId;
     await replaceBrand(page, "耶加雪菲", "耶加雪菲G1");
     renamed = true;
     await expect(page.getByText(/最近一批烘焙程度：淺焙/)).toBeVisible();
@@ -157,7 +158,8 @@ test("第二期 B-3 驗收畫面", async ({ page }) => {
     await shot(page, "order-1280-brand-updated");
   } finally {
     if (!renamed || !coffeeId || page.isClosed()) return;
-    await page.goto(`coffees/edit/?id=${coffeeId}`);
+    await page.goto(`green/coffee/edit/?id=${coffeeId}`);
+    await expect(page.getByLabel("品牌商品名稱")).toBeVisible({ timeout: 60_000 });
     await replaceBrand(page, "耶加雪菲G1", "耶加雪菲");
   }
 });

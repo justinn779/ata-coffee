@@ -46,7 +46,7 @@ export default function ProductDetail() {
                     cols={4}
                     items={[
                       ["品牌系列", series.data ? <A key="s" href={`/series/view/?id=${series.data.id}`}>{series.data.code} {series.data.name}</A> : "—"],
-                      ["對應咖啡豆", coffee.data ? <A key="c" href={`/coffees/view/?id=${coffee.data.id}`}>{coffee.data.nameZh}</A> : "—"],
+                      ["對應咖啡豆", coffee.data ? <A key="c" href={`/green/coffee/?id=${coffee.data.id}`}>{coffee.data.nameZh}</A> : "—"],
                       ["限定商品", x.isLimited ? "是" : "否"],
                       ["可代磨", x.grindable ? "是" : "否"],
                       ["販售期間", x.saleStartDate || x.saleEndDate ? `${fmtDbDate(x.saleStartDate)} ～ ${fmtDbDate(x.saleEndDate)}` : "不限"],

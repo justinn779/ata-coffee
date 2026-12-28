@@ -40,6 +40,7 @@ export default function NewRoastPage() {
       {() => {
         const b = src.data;
         const edit = !!editId && !!b;
+        const pending = edit && (b.status === "DRAFT" || !b.coffeeId);
         const cost = (cat: string) => costs.data.find((c) => c.category === cat);
         const defaults = {
           greenLotId: green ?? s(b?.greenLotId),
@@ -76,18 +77,18 @@ export default function NewRoastPage() {
         };
         return (
           <>
-            <PageHeader title={live ? "過帳平板即時紀錄" : edit ? `修改 ${b.batchNo}` : b ? `複製批次 ${b.batchNo} 的設定` : "開始新一批烘焙"} back={edit ? { href: `/roasting/view/?id=${b.id}`, label: b.batchNo } : { href: "/roasting/", label: "烘豆紀錄" }} />
+            <PageHeader title={live ? "儲存平板即時紀錄" : pending ? `補資料 ${b.batchNo}` : edit ? `修改 ${b.batchNo}` : b ? `複製批次 ${b.batchNo} 的設定` : "開始新一批烘焙"} back={edit ? { href: `/roasting/view/?id=${b.id}`, label: b.batchNo } : { href: "/roasting/", label: "烘豆紀錄" }} />
             {edit && (
               <div className="mb-4">
                 <Notice>
-                  <span title="改生豆批次、重量或成本時，會自動補扣或退回生豆、調整熟豆庫存與成本；杯測、手沖的烘後天數與 QR 履歷也會一起更新。熟豆已分裝或出貨後再改，會先提醒你確認。">修改後，庫存、成本與相關紀錄會自動一起更新。</span>
+                  <span title="改生豆批次、重量或成本時，會自動補扣或退回生豆、調整熟豆庫存與成本；杯測、手沖的烘後天數與 QR 履歷也會一起更新。熟豆已分裝或出貨後再改，會先提醒你確認。">{pending ? "選定豆子後才會記錄已知的庫存異動。還沒選豆子時可以先改備註再儲存。" : "修改後，庫存、成本與相關紀錄會自動一起更新。"}</span>
                 </Notice>
               </div>
             )}
             {live && (
               <div className="mb-4">
                 <Notice>
-                  <span title="時間事件與豆溫、火力、風門、鍋速紀錄點，過帳時會存成這批的烘焙曲線">已帶入 {live.curvePoints.length} 個紀錄點與時間事件，補上出爐重量即可過帳。</span>
+                  <span title="時間事件與豆溫、火力、風門、鍋速紀錄點，儲存時會存成這批的烘焙曲線">已帶入 {live.curvePoints.length} 個紀錄點與時間事件。重量與豆子都可以之後再補；成功存到後台後才會清除本機草稿。</span>
                 </Notice>
               </div>
             )}
@@ -95,9 +96,21 @@ export default function NewRoastPage() {
               <div className="mb-4">
                 <Notice tone="warning">
                   <span className="flex flex-wrap items-center justify-between gap-3">
-                    {coffee ? "這支豆子還沒有生豆採購紀錄。可以直接烘（生豆成本以 0 計、不扣生豆庫存），或先新增生豆採購，完成後會回到這裡。" : "還沒有生豆採購紀錄。可以直接選咖啡豆烘（生豆成本以 0 計），或先新增生豆採購。"}
+                    {coffee ? "這支豆子還沒有生豆採購紀錄。可以直接烘（生豆成本以 0 計、不扣生豆庫存），或先新增生豆採購，完成後會回到這裡。" : "還沒有生豆採購紀錄。可以直接選咖啡豆烘（生豆成本以 0 計），或先新增生豆採購。也可以先只寫備註儲存。"}
                     <LinkButton size="sm" variant="outline" href={withNext(coffee ? `/green/new/?coffee=${coffee}` : "/green/new/", here)}>
                       ＋ 新增生豆採購
+                    </LinkButton>
+                  </span>
+                </Notice>
+              </div>
+            )}
+            {pending && (
+              <div className="mb-4">
+                <Notice>
+                  <span className="flex flex-wrap items-center justify-between gap-3">
+                    若是新豆子，可先到生豆進貨新增，存好後會回到這筆烘豆紀錄並帶入這支豆子。
+                    <LinkButton size="sm" variant="outline" href={withNext("/green/new/?newCoffee=1", `/roasting/new/?edit=${b.id}`)}>
+                      ＋ 新增生豆進貨
                     </LinkButton>
                   </span>
                 </Notice>
@@ -106,7 +119,7 @@ export default function NewRoastPage() {
             {roasters.data.length === 0 ? (
               <Notice tone="warning">
                 <span className="flex flex-wrap items-center justify-between gap-3">
-                  還沒有烘豆機，請先在系統設定新增。{live && "平板紀錄已保存，新增完再回來過帳。"}
+                  還沒有烘豆機，請先在系統設定新增。{live && "平板紀錄已保存，新增完再回來儲存。"}
                   <LinkButton size="sm" href="/settings/?s=roasters">
                     前往設定烘豆機
                   </LinkButton>
@@ -114,9 +127,9 @@ export default function NewRoastPage() {
               </Notice>
             ) : (
               <EntityForm
-                key={`${greens.length}-${b?.updatedAt ?? ""}`}
-                draftKey={b || live ? undefined : "roast-new"}
-                submitLabel={edit ? "儲存修改" : "過帳烘焙批次"}
+                key={`${greens.length}-${b?.updatedAt ?? ""}-${coffee ?? ""}-${green ?? ""}`}
+                draftKey={live ? undefined : pending ? `roast-edit-${b.id}` : b ? undefined : "roast-new"}
+                submitLabel={edit ? (pending ? "儲存補資料" : "儲存修改") : "儲存烘豆紀錄"}
                 successMessage={edit ? "已更新烘焙批次" : "烘焙批次已建立"}
                 defaultValues={defaults}
                 sections={[
@@ -129,13 +142,14 @@ export default function NewRoastPage() {
                 pinSubmit={fromLive}
                 fields={[
                   { name: "copiedFromId", label: "", type: "hidden" },
-                  ...(fromLive ? [{ name: "roastedWeightG", label: "出爐熟豆重量", type: "number" as const, unit: "g", required: true, section: "a", autoFocus: true }] : []),
-                  { name: "greenLotId", label: "生豆批次", type: "select", options: [{ value: "", label: "沒有生豆採購（直接選下面的咖啡豆）" }, ...greens], section: "a", wide: true, hint: "選了生豆會扣生豆庫存並計算成本；庫存不夠時存檔前會提醒" },
-                  { name: "coffeeId", label: "咖啡豆（沒選生豆批次時）", type: "select", options: [{ value: "", label: "請選擇" }, ...coffees], section: "a", wide: true, hint: "有選生豆批次時，以生豆批次的咖啡豆為準" },
+                  { name: "note", label: "備註", type: "textarea", wide: true, section: "a", hint: "可以只寫備註就儲存，豆子之後再補" },
+                  ...(fromLive ? [{ name: "roastedWeightG", label: "出爐熟豆重量（選填）", type: "number" as const, unit: "g", section: "a" }] : []),
+                  { name: "greenLotId", label: "生豆批次（選填）", type: "select", options: greens, section: "a", wide: true, hint: "沒選生豆時可改選下面的咖啡豆。選了生豆且有填投入重量才會扣生豆庫存並計算成本；庫存不夠時存檔前會提醒" },
+                  { name: "coffeeId", label: "咖啡豆（選填，沒選生豆批次時）", type: "select", options: coffees, section: "a", wide: true, hint: "有選生豆批次時，以生豆批次的咖啡豆為準。未選豆子會存成待補資料，不動庫存" },
                   { name: "roasterId", label: "烘豆機", type: "select", required: true, options: roasters.data.map((r) => ({ value: r.id, label: r.name })), section: "a" },
                   { name: "roastedAt", label: "烘焙日期時間", type: "datetime", required: true, section: "a" },
-                  { name: "greenWeightG", label: "投入生豆重量", type: "number", unit: "g", required: true, section: "a" },
-                  ...(!fromLive ? [{ name: "roastedWeightG", label: "出爐熟豆重量", type: "number" as const, unit: "g", required: true, section: "a" }] : []),
+                  { name: "greenWeightG", label: "投入生豆重量（選填）", type: "number", unit: "g", section: "a" },
+                  ...(!fromLive ? [{ name: "roastedWeightG", label: "出爐熟豆重量（選填）", type: "number" as const, unit: "g", section: "a" }] : []),
                   { name: "chargeTempC", label: "入豆溫", type: "number", unit: "°C", section: "b" },
                   { name: "turningPointSec", label: "轉折點時間", type: "mmss", section: "b" },
                   { name: "turningPointTempC", label: "轉折點溫度", type: "number", unit: "°C", section: "b" },
@@ -148,7 +162,6 @@ export default function NewRoastPage() {
                   { name: "targetProfile", label: "烘焙目標", section: "c" },
                   { name: "qualityRating", label: "品質評價（1–10）", type: "number", section: "c" },
                   { name: "result", label: "烘焙結果", type: "textarea", wide: true, section: "c" },
-                  { name: "note", label: "備註", type: "textarea", wide: true, section: "c" },
                   { name: "energyCost", label: "烘焙能源成本", type: "number", unit: "TWD", section: "d" },
                   { name: "energyIsEstimate", label: "能源成本為估計值", type: "checkbox", section: "d" },
                   { name: "energyNote", label: "能源計算方式", placeholder: "例：1.2 度 × NT$4.5", section: "d" },

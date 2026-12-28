@@ -1,13 +1,7 @@
 "use client";
 
-import { PageHeader } from "@/components/ui";
-import { CoffeeForm } from "../coffee-form";
+import { CoffeesRedirect } from "@/components/legacy-redirect";
 
 export default function NewCoffeePage() {
-  return (
-    <>
-      <PageHeader title="新增咖啡豆" back={{ href: "/coffees/", label: "咖啡豆" }} />
-      <CoffeeForm />
-    </>
-  );
+  return <CoffeesRedirect mode="new" />;
 }

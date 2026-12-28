@@ -116,8 +116,10 @@ export async function skuPerformance(db: Firestore, month: string) {
 export async function lossStats(db: Firestore, month: string) {
   const { start, end } = monthRangeTaipei(month);
   const roasts = await q(db, C.roastBatches, "roastedAt", start.toISOString(), end.toISOString());
-  const green = roasts.reduce((t, r) => t.add(r.greenWeightG as string), D(0));
-  const roasted = roasts.reduce((t, r) => t.add(r.roastedWeightG as string), D(0));
+  const complete = roasts.filter((r) => r.greenWeightG != null && r.greenWeightG !== "" && r.roastedWeightG != null && r.roastedWeightG !== "");
+  const excludedCount = roasts.length - complete.length;
+  const green = complete.reduce((t, r) => t.add(r.greenWeightG as string), D(0));
+  const roasted = complete.reduce((t, r) => t.add(r.roastedWeightG as string), D(0));
   const txs = (await q(db, C.txs, "occurredAt", start.toISOString(), end.toISOString())).filter((t) => t.unit === "G");
   const sum = (type: string) => txs.filter((t) => t.type === type).reduce((a, t) => a.add(t.quantity as string), D(0)).abs().toString();
   return {
@@ -125,6 +127,7 @@ export async function lossStats(db: Firestore, month: string) {
     greenIn: green.toString(),
     roastedOut: roasted.toString(),
     avgWeightLossPct: green.gt(0) ? green.sub(roasted).div(green).mul(100).toDecimalPlaces(2).toString() : null,
+    excludedCount,
     packagingLossG: sum("PACKAGING_LOSS"),
     scrapG: sum("SCRAP"),
     cuppingG: sum("CUPPING_USE"),
