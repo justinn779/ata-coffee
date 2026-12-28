@@ -405,9 +405,11 @@ async function expectFloatingPanel(page: Page, menu: Locator, width: number) {
 test("功能選單：按鈕在品牌旁，展開為懸浮視窗且不蓋住頁首", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("./");
-  const logo = await box(page.getByRole("link", { name: "ATA Coffee 首頁" }));
-  const button = await box(await menuButton(page));
-  const today = await box(page.getByRole("link", { name: "今日", exact: true }));
+  const banner = page.getByRole("banner");
+  await expect(banner.getByRole("button", { name: "開啟選單" })).toBeVisible();
+  const logo = await box(banner.getByRole("link", { name: "ATA Coffee 首頁" }));
+  const button = await box(banner.getByRole("button", { name: "開啟選單" }));
+  const today = await box(banner.getByRole("link", { name: "今日", exact: true }));
   expect(logo.x + logo.width).toBeLessThanOrEqual(button.x + 1);
   expect(button.x + button.width).toBeLessThan(today.x);
   expect(button.height).toBeGreaterThanOrEqual(44);
