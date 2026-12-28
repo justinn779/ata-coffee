@@ -408,7 +408,6 @@ async function expectFloatingPanel(page: Page, menu: Locator, width: number) {
   expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.width - 7);
   expect(panel.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
   expect(panel.y + panel.height).toBeLessThanOrEqual(viewport.height - 23);
-  expect(panel.height).toBeLessThanOrEqual(561);
   expect(button.y + button.height).toBeLessThanOrEqual(panel.y + 1);
   expect(await page.locator(".bg-black\\/40").count()).toBe(0);
   const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -549,6 +548,124 @@ test("功能選單：點擊頁首空白、帳號、品牌或今日只關閉選�
   await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
 });
 
+async function columnScrollState(locator: Locator) {
+  return locator.evaluate((node) => {
+    const el = node as HTMLElement;
+    const style = getComputedStyle(el);
+    return {
+      overflowY: style.overflowY,
+      scrollbarWidth: style.getPropertyValue("scrollbar-width"),
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      overflow: el.scrollHeight - el.clientHeight,
+      gutter: el.offsetWidth - el.clientWidth,
+    };
+  });
+}
+
+async function expectColumnCanShowScrollbar(locator: Locator) {
+  const state = await columnScrollState(locator);
+  expect(["auto", "scroll"]).toContain(state.overflowY);
+  expect(state.scrollbarWidth).not.toBe("none");
+  return state;
+}
+
+async function expectLastItemReachable(column: Locator, last: Locator) {
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeVisible();
+  const columnBox = await box(column);
+  const lastBox = await box(last);
+  expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(columnBox.y + columnBox.height + 1);
+  expect(lastBox.y).toBeGreaterThanOrEqual(columnBox.y - 1);
+}
+
+test("功能選單：內容放得下時左右兩欄都沒有溢出或捲軸", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./");
+  const menu = await openMenu(page);
+  const left = menu.getByRole("navigation", { name: "功能" });
+  const right = menu.locator("#menu-group-panel");
+
+  const assertFits = async () => {
+    const leftState = await expectColumnCanShowScrollbar(left);
+    const rightState = await expectColumnCanShowScrollbar(right);
+    expect(leftState.overflow).toBeLessThanOrEqual(1);
+    expect(rightState.overflow).toBeLessThanOrEqual(1);
+    expect(leftState.gutter).toBeLessThanOrEqual(1);
+    expect(rightState.gutter).toBeLessThanOrEqual(1);
+    await expect(groupButton(menu, "設定")).toBeVisible();
+    const leftBox = await box(left);
+    const settingsBox = await box(groupButton(menu, "設定"));
+    expect(settingsBox.y + settingsBox.height).toBeLessThanOrEqual(leftBox.y + leftBox.height + 1);
+  };
+
+  await assertFits();
+  for (const name of GROUPS) {
+    await groupButton(menu, name).click();
+    await waitForMenuPanelSettled(menu);
+    await assertFits();
+    if (name === "設定") {
+      const panel = await box(menu);
+      expect(panel.height).toBeGreaterThan(560);
+      await expect(menu.getByRole("link", { name: "前台 API" })).toBeVisible();
+      const rightBox = await box(right);
+      const api = await box(menu.getByRole("link", { name: "前台 API" }));
+      expect(api.y + api.height).toBeLessThanOrEqual(rightBox.y + rightBox.height + 1);
+    }
+    await groupButton(menu, name).click();
+    await assertFits();
+  }
+
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = "125%";
+  });
+  await page.waitForTimeout(200);
+  await groupButton(menu, "今日").click();
+  await waitForMenuPanelSettled(menu);
+  await assertFits();
+  await groupButton(menu, "設定").click();
+  await waitForMenuPanelSettled(menu);
+  await assertFits();
+});
+
+test("功能選單：各尺寸內容放得下時不出現多餘捲軸", async ({ page }) => {
+  const viewports = [
+    { width: 1440, height: 900 },
+    { width: 640, height: 800 },
+    { width: 390, height: 844 },
+    { width: 320, height: 640 },
+  ] as const;
+
+  await page.goto("./");
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    if (await page.getByRole("dialog", { name: "主選單" }).count()) {
+      await page.getByRole("button", { name: "關閉選單" }).click();
+    }
+    const menu = await openMenu(page);
+    const left = menu.getByRole("navigation", { name: "功能" });
+    const right = menu.locator("#menu-group-panel");
+    const leftFit = await columnScrollState(left);
+    expect(leftFit.overflow).toBeLessThanOrEqual(1);
+
+    for (const name of GROUPS) {
+      await groupButton(menu, name).click();
+      await waitForMenuPanelSettled(menu);
+      const panel = await box(menu);
+      const maxHeight = viewport.height - panel.y - 24;
+      const leftState = await expectColumnCanShowScrollbar(left);
+      const rightState = await expectColumnCanShowScrollbar(right);
+      if (panel.height < maxHeight - 1) {
+        expect(leftState.overflow).toBeLessThanOrEqual(1);
+        expect(rightState.overflow).toBeLessThanOrEqual(1);
+        expect(leftState.gutter).toBeLessThanOrEqual(1);
+        expect(rightState.gutter).toBeLessThanOrEqual(1);
+      }
+      await groupButton(menu, name).click();
+    }
+  }
+});
+
 test("功能選單：高度不足時內容在視窗內捲動，關閉按鈕仍固定可見", async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto("./");
@@ -558,15 +675,14 @@ test("功能選單：高度不足時內容在視窗內捲動，關閉按鈕仍�
   const close = page.getByRole("button", { name: "關閉選單" });
   await expect(close).toBeVisible();
   const closeBefore = await box(close);
+  const left = menu.getByRole("navigation", { name: "功能" });
   const right = menu.locator("#menu-group-panel");
-  const metrics = await right.evaluate((el) => ({
-    scrollHeight: el.scrollHeight,
-    clientHeight: el.clientHeight,
-  }));
-  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
-  await right.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-  });
+  const leftState = await expectColumnCanShowScrollbar(left);
+  const rightState = await expectColumnCanShowScrollbar(right);
+  expect(leftState.overflow).toBeGreaterThan(1);
+  expect(rightState.overflow).toBeGreaterThan(1);
+  await expectLastItemReachable(left, groupButton(menu, "設定"));
+  await expectLastItemReachable(right, menu.getByRole("link", { name: "前台 API" }));
   const closeAfter = await box(close);
   expect(Math.abs(closeAfter.y - closeBefore.y)).toBeLessThan(2);
   await expect(close).toBeVisible();
