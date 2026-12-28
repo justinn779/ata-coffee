@@ -150,7 +150,7 @@ test("首頁平板烘豆：草稿狀態切換文字，過帳或刪除後回到�
   await page.getByRole("link", { name: "平板烘豆", exact: true }).click();
   await expect(page.getByRole("button", { name: "入豆・開始計時" })).toBeVisible();
   await page.getByLabel("生豆批次（也可以下豆後再選）").selectOption({ index: 1 });
-  await page.getByLabel("投入生豆重量（g）").fill("300");
+  await page.getByLabel("投入生豆重量（選填，g）").fill("300");
   await page.getByLabel("入豆溫（°C）").fill("200");
   await page.getByLabel("火力起始值").fill("60");
   await page.getByRole("button", { name: "入豆・開始計時" }).click();
@@ -184,16 +184,16 @@ test("首頁平板烘豆：草稿狀態切換文字，過帳或刪除後回到�
 
   await page.goto("roasting/live/");
   await page.getByLabel("生豆批次（也可以下豆後再選）").selectOption({ index: 1 });
-  await page.getByLabel("投入生豆重量（g）").fill("300");
+  await page.getByLabel("投入生豆重量（選填，g）").fill("300");
   await page.getByLabel("入豆溫（°C）").fill("200");
   await page.getByLabel("火力起始值").fill("60");
   await page.getByRole("button", { name: "入豆・開始計時" }).click();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: /^下豆/ }).click();
-  await page.getByRole("button", { name: "下一步：填出爐重量並過帳" }).click();
-  await expect(page.getByRole("heading", { name: "過帳平板即時紀錄" })).toBeVisible();
-  await page.getByLabel("出爐熟豆重量").fill("255");
-  await page.getByRole("button", { name: "過帳烘焙批次" }).click();
+  await page.getByRole("button", { name: "下一步：儲存烘豆紀錄" }).click();
+  await expect(page.getByRole("heading", { name: "儲存平板即時紀錄" })).toBeVisible();
+  await page.getByLabel("出爐熟豆重量（選填）").fill("255");
+  await page.getByRole("button", { name: "儲存烘豆紀錄" }).click();
   await expect(page).toHaveURL(/roasting\/view/, { timeout: 60_000 });
   await page.goto("./");
   await expect(page.getByRole("link", { name: "平板烘豆", exact: true })).toBeVisible();

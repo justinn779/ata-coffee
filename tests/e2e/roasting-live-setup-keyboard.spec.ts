@@ -36,7 +36,7 @@ test("平板入豆前設定：iPad 橫向不捲動，鍵盤縮小高度時輸入
   const fit = await setupFitsWithoutScroll(page);
   expect(fit.ok, `1024×768 應一頁顯示完（scrollHeight ${fit.scrollHeight} / clientHeight ${fit.clientHeight}）`).toBe(true);
   await expect(page.getByRole("button", { name: "入豆・開始計時" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByLabel("投入生豆重量（g）")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("投入生豆重量（選填，g）")).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("火力起始值")).toBeInViewport({ ratio: 1 });
 
   const fontSizes = await page.locator(".roast-setup input, .roast-setup select").evaluateAll((els) =>
@@ -45,7 +45,7 @@ test("平板入豆前設定：iPad 橫向不捲動，鍵盤縮小高度時輸入
   expect(fontSizes.length).toBeGreaterThan(0);
   for (const size of fontSizes) expect(size).toBeGreaterThanOrEqual(16);
 
-  const weight = page.getByLabel("投入生豆重量（g）");
+  const weight = page.getByLabel("投入生豆重量（選填，g）");
   await weight.click();
   await expect(weight).toBeFocused();
   const inputHandle = await weight.elementHandle();

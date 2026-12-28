@@ -372,6 +372,10 @@ body {
 .roast-setup-charge-spacer {
   display: none;
 }
+.roast-setup-note-field {
+  display: grid;
+  gap: 0.35rem;
+}
 .roast-setup-ctl {
   display: grid;
   align-content: start;
@@ -461,7 +465,13 @@ body {
     gap: 0.75rem;
   }
   .roast-setup-charge-spacer {
-    display: block;
+    display: none;
+  }
+  .roast-setup-note-field textarea {
+    min-height: 48px;
+    height: 48px;
+    resize: none;
+    font-size: 1.125rem;
   }
   .roast-setup-ctl-title {
     margin-top: 0;

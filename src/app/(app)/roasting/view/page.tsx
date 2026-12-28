@@ -9,8 +9,9 @@ import { Guard, useQS } from "@/lib/page";
 import { freshnessOf } from "@/lib/freshness";
 import { ActionDialog } from "@/components/action-dialog";
 import { DeleteButton } from "@/components/delete-button";
-import { A, Badge, Card, CardBody, CardHeader, KV, LinkButton, PageHeader, SimpleTable } from "@/components/ui";
+import { A, Badge, Card, CardBody, CardHeader, KV, LinkButton, Notice, PageHeader, SimpleTable } from "@/components/ui";
 import { CurveChart, CurveImport } from "../curve";
+import { isPendingRoast, missingWeightNotes, roastDisplayName } from "@/lib/roast-display";
 
 export default function RoastDetail() {
   const id = useQS("id");
@@ -30,23 +31,26 @@ export default function RoastDetail() {
         const age = restDays(new Date(x.roastedAt), new Date());
         const inPeak = fresh.peakFrom && fresh.peakTo && age >= fresh.peakFrom.value && age <= fresh.peakTo.value;
         const extras = costs.data.reduce((s, c) => s.add(c.amount), D(0));
-        const total = D(x.greenCostTotal).add(extras);
+        const pending = isPendingRoast(x);
+        const missing = missingWeightNotes(x);
+        const total = x.greenCostTotal == null ? null : D(x.greenCostTotal).add(extras);
+        const unitCost = lot.data?.unitCost ?? (total != null && x.roastedWeightG ? total.div(x.roastedWeightG) : null);
         return (
           <>
             <PageHeader
-              title={`${x.batchNo}｜${x.coffeeName}`}
+              title={`${x.batchNo}｜${roastDisplayName(x)}`}
               description={`${fmtDateTime(x.roastedAt)} · ${x.roasterName} · 烘後第 ${age} 天`}
               back={{ href: "/roasting/", label: "烘豆紀錄" }}
               actions={
                 <>
                   <LinkButton href={`/roasting/new/?edit=${x.id}`} variant="secondary">
-                    修改
+                    {pending ? "補資料" : "修改"}
                   </LinkButton>
                   <ActionDialog
                     label="刪除"
                     variant="danger"
                     title={`刪除 ${x.batchNo}？`}
-                    description="投入的生豆會退回庫存，這批熟豆、曲線與成本會一起刪除。有其他紀錄用到時，會先提醒你確認。"
+                    description={pending ? "刪除這筆待補資料不會影響庫存。曲線與備註會一起刪除。" : "已記錄的生豆會退回庫存，這批熟豆、曲線與成本會一起刪除。有其他紀錄用到時，會先提醒你確認。"}
                     confirmLabel="確認刪除"
                     payload={{ id: x.id }}
                     action={opAction("roast.delete")}
@@ -61,13 +65,21 @@ export default function RoastDetail() {
                   <LinkButton href={`/brewing/new/?roast=${x.id}`} variant="outline">
                     ＋ 手沖
                   </LinkButton>
-                  <LinkButton href={`/production/new/?lot=${x.invLotId}`} variant="outline">
-                    ＋ 分裝
-                  </LinkButton>
+                  {x.invLotId ? (
+                    <LinkButton href={`/production/new/?lot=${x.invLotId}`} variant="outline">
+                      ＋ 分裝
+                    </LinkButton>
+                  ) : null}
                 </>
               }
             />
             <div className="grid gap-6">
+              {pending && <Notice tone="warning">這筆是待補資料，選定豆子前不會更動庫存。可以先改備註再儲存。</Notice>}
+              {missing.map((t) => (
+                <Notice key={t} tone="warning">
+                  {t}
+                </Notice>
+              ))}
               <div className="grid gap-6 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
                   <CardHeader title="烘焙數據" description="失重率 = (投入 − 產出) ÷ 投入；DTR = 發展期 ÷ 總烘焙時間。缺少事件時不計算。" />
@@ -75,7 +87,7 @@ export default function RoastDetail() {
                     <KV
                       cols={4}
                       items={[
-                        ["生豆批次", x.greenLotId && greenLot.data ? <A key="g" href={`/inventory/lot/?id=${greenLot.data.invLotId}`}>{x.greenLotCode}</A> : x.greenLotCode ? `${x.greenLotCode}（生豆採購已刪除）` : "沒有生豆採購（生豆成本以 0 計）"],
+                        ["生豆批次", pending ? "尚未指定豆子" : x.greenLotId && greenLot.data ? <A key="g" href={`/inventory/lot/?id=${greenLot.data.invLotId}`}>{x.greenLotCode}</A> : x.greenLotCode ? `${x.greenLotCode}（生豆採購已刪除）` : "沒有生豆採購（生豆成本以 0 計）"],
                         ["投入生豆", fmtGrams(x.greenWeightG, 1)],
                         ["出爐熟豆", fmtGrams(x.roastedWeightG, 1)],
                         ["失重率", fmtPct(x.weightLossPercent, 2)],
@@ -101,7 +113,7 @@ export default function RoastDetail() {
                     <KV
                       cols={2}
                       items={[
-                        ["熟豆批次", <A key="l" href={`/inventory/lot/?id=${x.invLotId}`}>{x.batchNo}</A>],
+                        ["熟豆批次", x.invLotId ? <A key="l" href={`/inventory/lot/?id=${x.invLotId}`}>{x.batchNo}</A> : "尚未入熟豆庫存"],
                         ["在庫／已預留", lot.data ? `${fmtGrams(lot.data.onHand, 1)}／${fmtGrams(lot.data.reserved, 1)}` : "—"],
                         ["建議養豆", fresh.restStart ? `第 ${fresh.restStart.value} 天起（${fresh.restStart.source}）` : "未設定"],
                         ["最佳風味觀察區間", fresh.peakFrom ? `第 ${fresh.peakFrom.value}–${fresh.peakTo?.value ?? "?"} 天（${fresh.peakFrom.source}）` : "未設定"],
@@ -147,10 +159,10 @@ export default function RoastDetail() {
                   <SimpleTable
                     head={["項目", "計算", "金額"]}
                     rows={[
-                      ["生豆成本", `${fmtGrams(x.greenWeightG, 1)} × ${fmtMoney2(greenLot.data?.costPerG)}/g（入庫時）`, fmtMoney2(x.greenCostTotal)],
+                      ["生豆成本", x.greenCostTotal == null ? "—" : `${fmtGrams(x.greenWeightG, 1)} × ${fmtMoney2(greenLot.data?.costPerG)}/g（入庫時）`, fmtMoney2(x.greenCostTotal)],
                       ...costs.data.map((c) => [`${COST_CATEGORY[c.category]}${c.isEstimate ? "（估計）" : "（實際）"}`, c.calcNote ?? "—", fmtMoney2(c.amount)]),
                       ["合計", "", fmtMoney2(total)],
-                      ["熟豆每克成本", `÷ ${fmtGrams(x.roastedWeightG, 1)}`, `${fmtMoney2(lot.data?.unitCost ?? total.div(x.roastedWeightG))} / g`],
+                      ["熟豆每克成本", x.roastedWeightG ? `÷ ${fmtGrams(x.roastedWeightG, 1)}` : "—", unitCost == null ? "—" : `${fmtMoney2(unitCost)} / g`],
                     ]}
                   />
                 </Card>

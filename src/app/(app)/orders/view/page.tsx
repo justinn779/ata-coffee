@@ -192,7 +192,7 @@ export default function OrderDetail() {
                     {trace.loading && <p className="text-sm text-muted">追溯計算中…</p>}
                     {trace.data?.chains.map((c, i) => (
                       <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg bg-bg p-3 text-sm">
-                        <Badge tone="primary">{c.sku} × {fmtNum(c.quantity, 0)}</Badge>→<span>包裝 {c.packaging?.batchNo ?? "—"}（{fmtDateTime(c.packaging?.packagedAt)}，每件 {fmtMoney2(c.unitCost)}）</span>→<span>烘焙 {c.roast?.batchNo ?? "—"}（失重 {fmtNum(c.roast?.weightLossPercent, 1)}%）</span>→
+                        <Badge tone="primary">{c.sku} × {fmtNum(c.quantity, 0)}</Badge>→<span>包裝 {c.packaging?.batchNo ?? "—"}（{fmtDateTime(c.packaging?.packagedAt)}，每件 {fmtMoney2(c.unitCost)}）</span>→<span>烘焙 {c.roast?.batchNo ?? "—"}（失重 {c.roast?.weightLossPercent == null ? "—" : `${fmtNum(c.roast.weightLossPercent, 1)}%`}）</span>→
                         <span>生豆 {c.green?.lotCode ?? "—"}（{c.green?.coffeeName}，採購 {c.green?.purchaseNo}／{fmtDbDate(c.green?.purchaseDate)}，{fmtMoney2(c.green?.costPerG)}/g）</span>
                       </div>
                     ))}

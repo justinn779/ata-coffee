@@ -4,8 +4,8 @@ const SETTINGS = ["account", "roasters", "suppliers", "equipment", "templates", 
 const PAGES: Array<[string, RegExp]> = [
   ["./", /早安|午安|晚安/],
   ["flavors/", /風味描述/],
-  ["coffees/", /咖啡豆/],
-  ["green/", /生豆來源/],
+  ["coffees/", /生豆進貨|正在前往生豆進貨/],
+  ["green/", /生豆進貨/],
   ["roasting/", /烘豆紀錄/],
   ["roasting/compare/", /烘焙曲線比較/],
   ["cupping/", /杯測/],
@@ -24,8 +24,8 @@ const PAGES: Array<[string, RegExp]> = [
   ["customers/", /顧客/],
   ["reports/", /成本與報表/],
   ["series/", /品牌系列與履歷/],
-  ["coffees/new/", /新增咖啡豆/],
-  ["green/new/", /新增生豆採購/],
+  ["coffees/new/", /新增生豆進貨|正在前往生豆進貨/],
+  ["green/new/", /新增生豆進貨/],
   ["roasting/new/", /開始新一批烘焙/],
   ["cupping/new/", /新增杯測/],
   ["brewing/new/", /新增手沖紀錄/],
@@ -38,7 +38,7 @@ const PAGES: Array<[string, RegExp]> = [
   ...SETTINGS.map((s) => [`settings/?s=${s}`, /系統設定/] as [string, RegExp]),
 ];
 
-const LISTS = ["coffees", "roasting", "cupping", "brewing", "research", "production", "products", "orders", "customers", "series"];
+const LISTS = ["roasting", "cupping", "brewing", "research", "production", "products", "orders", "customers", "series"];
 
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => {
@@ -65,6 +65,16 @@ for (const list of LISTS) {
     await expect(page.getByText(/找不到資料|讀取失敗/)).toHaveCount(0);
   });
 }
+
+test("詳細頁可開啟：green lot", async ({ page }) => {
+  await page.goto("green/");
+  const link = page.locator('main a[href*="/inventory/lot/?id="]').first();
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page).toHaveURL(/\/inventory\/lot\/\?id=/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText(/找不到資料|讀取失敗/)).toHaveCount(0);
+});
 
 test("庫存批次頁與帳本", async ({ page }) => {
   await page.goto("inventory/?kind=ROASTED");

@@ -225,7 +225,7 @@ function Setup({ onStart }: { onStart: (d: LiveDraft) => void }) {
   const greens = useGreenLotOptions();
   const roasters = useCol("roasters", [], "name", false);
   const [prefs] = useState(() => loadPrefs());
-  const [f, setF] = useState({ greenLotId: "", roasterId: prefs?.roasterId ?? "", greenWeightG: "", chargeTempC: "" });
+  const [f, setF] = useState({ greenLotId: "", roasterId: prefs?.roasterId ?? "", greenWeightG: "", chargeTempC: "", note: "" });
   const [ctl, setCtl] = useState<Record<keyof Ctl, string>>({ heat: String(prefs?.ctl.heat ?? ""), air: String(prefs?.ctl.air ?? ""), drum: String(prefs?.ctl.drum ?? "") });
   const [steps, setSteps] = useState<Record<keyof Ctl, string>>({ heat: String(prefs?.steps.heat ?? 5), air: String(prefs?.steps.air ?? 1), drum: String(prefs?.steps.drum ?? 1) });
   const roasterId = f.roasterId || roasters.data[0]?.id || "";
@@ -277,7 +277,7 @@ function Setup({ onStart }: { onStart: (d: LiveDraft) => void }) {
   );
   const weightField = (
     <label className="grid gap-1.5">
-      <span className="text-sm text-muted">投入生豆重量（g）</span>
+      <span className="text-sm text-muted">投入生豆重量（選填，g）</span>
       <input className={field} inputMode="decimal" value={f.greenWeightG} onChange={(e) => setF({ ...f, greenWeightG: e.target.value })} />
     </label>
   );
@@ -321,7 +321,10 @@ function Setup({ onStart }: { onStart: (d: LiveDraft) => void }) {
             </div>
             <div className="roast-setup-pair roast-setup-charge">
               {chargeField}
-              <div className="roast-setup-charge-spacer" />
+              <label className="roast-setup-note-field">
+                <span className="text-sm text-muted">備註（可先簡單寫豆子或狀況）</span>
+                <textarea className={cn(field, "h-14 py-2")} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+              </label>
             </div>
           </div>
           <div className="roast-setup-ctl">
@@ -493,6 +496,10 @@ function Running({ d, saveFailed, update, onDiscard }: { d: LiveDraft; saveFaile
           <button type="button" onClick={() => update((x) => ({ ...x, beep: !x.beep }))} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-surface-2" aria-label={d.beep ? "關閉提示音" : "開啟提示音"} title={d.beep ? "提示音開" : "提示音關"}>
             {d.beep ? <Volume2 size={22} /> : <VolumeX size={22} />}
           </button>
+          <label className="hidden min-w-0 flex-1 items-center gap-2 md:flex">
+            <span className="shrink-0 text-xs text-muted">備註</span>
+            <input className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-bg px-2 text-sm" value={d.note ?? ""} onChange={(e) => update((x) => ({ ...x, note: e.target.value }))} placeholder="可先簡單寫豆子或狀況" />
+          </label>
           <button
             type="button"
             onClick={() => window.confirm("放棄這次紀錄？已記的資料會刪除，無法復原。") && onDiscard()}
@@ -501,6 +508,10 @@ function Running({ d, saveFailed, update, onDiscard }: { d: LiveDraft; saveFaile
             放棄
           </button>
         </div>
+        <label className="flex items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 md:hidden">
+          <span className="shrink-0 text-sm text-muted">備註</span>
+          <input className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-bg px-3 text-base" value={d.note ?? ""} onChange={(e) => update((x) => ({ ...x, note: e.target.value }))} placeholder="可先簡單寫豆子或狀況" />
+        </label>
 
         {saveFailed && <SaveFailBanner />}
 
@@ -660,10 +671,11 @@ function DropSummary({ d, onContinue, onSubmit }: { d: LiveDraft; onContinue: ()
           <dd className="text-lg font-medium">{dev != null && total ? `${fmtSec(dev)}（${((dev / total) * 100).toFixed(1)}%）` : "—"}</dd>
         </div>
       </dl>
-      {!d.greenLotId && <Notice tone="warning">尚未選擇生豆批次，下一步的表單裡可以選生豆，或沒有生豆採購時直接選咖啡豆。</Notice>}
+      {!d.greenLotId && <Notice tone="warning">尚未選擇豆子。下一步可以只儲存備註，之後再補資料；選定豆子前不會更動庫存。</Notice>}
+      {d.note ? <p className="mt-2 text-sm text-muted">備註：{d.note}</p> : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-[2fr_1fr]">
         <button type="button" onClick={onSubmit} className="h-16 rounded-2xl bg-primary text-xl font-semibold text-primary-fg active:opacity-80">
-          下一步：填出爐重量並過帳
+          下一步：儲存烘豆紀錄
         </button>
         <button type="button" onClick={onContinue} className="h-16 rounded-2xl border border-border-strong text-base">
           取消下豆，繼續計時

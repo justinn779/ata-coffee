@@ -13,7 +13,7 @@ import { LAST5_ERROR, normalizeLast5 } from "../../src/lib/remittance";
 import { ACTUAL_SHIP_FUTURE, normalizeTracking } from "../../src/lib/shipping";
 import { clearedTrackingFields } from "../../src/lib/tracking-provided";
 import { parseTaipeiLocal, todayTaipei } from "../../src/lib/time";
-import { bool, boolStr, docId, enumList, isoDate, isoDateTime, optDec, optDocId, optEmail, optInt, optIsoDate, optMmSs, optStr, reqDec, reqInt, reqStr } from "../../src/lib/zod";
+import { bool, boolStr, docId, enumList, isoDate, isoDateTime, optDec, optDocId, optEmail, optInt, optIsoDate, optIsoDateTime, optMmSs, optPositiveDec, optStr, reqDec, reqInt, reqStr } from "../../src/lib/zod";
 import { runTx, nowIso, type Tx } from "./tx";
 import { withSoft } from "./soft";
 import { C, type Actor } from "./types";
@@ -188,9 +188,33 @@ const coffeeSchema = z.object({
 });
 
 
-/** 生豆採購欄位（新增與修改共用） */
+const newCoffeeFields = {
+  nameZh: reqStr("中文名稱"),
+  nameEn: optStr(200),
+  brandName: optStr(200),
+  country: optStr(100),
+  region: optStr(100),
+  farm: optStr(200),
+  producer: optStr(200),
+  variety: optStr(200),
+  process: optStr(100),
+  altitude: optStr(100),
+  grade: optStr(100),
+  supplierId: optDocId(),
+  originFlavorNotes: optStr(),
+  note: optStr(),
+  restStartDays: optInt("建議養豆開始天數", 0, 365),
+  peakFromDays: optInt("最佳飲用起始天數", 0, 365),
+  peakToDays: optInt("最佳飲用結束天數", 0, 365),
+  shelfLifeDays: optInt("預設保存期限", 1, 3650),
+  freshnessNote: optStr(),
+};
+
+/** 生豆採購欄位（新增與修改共用）。新增時 coffeeId 與 newCoffee 擇一；舊前端仍只送 coffeeId。 */
 const greenFields = {
-      coffeeId: docId("咖啡豆"),
+      coffeeId: optDocId(),
+      newCoffee: z.object(newCoffeeFields).nullable().optional(),
+      restockOfGreenLotId: optDocId(),
       supplierId: optDocId(),
       purchaseDate: isoDate("採購日期"),
       receivedAt: isoDateTime("入庫時間"),
@@ -212,10 +236,10 @@ const greenFields = {
 const roastFields = {
       greenLotId: optDocId(),
       coffeeId: optDocId(),
-      roasterId: docId("烘豆機"),
-      roastedAt: isoDateTime("烘焙日期時間"),
-      greenWeightG: reqDec("投入生豆重量", { positive: true }),
-      roastedWeightG: reqDec("出爐熟豆重量", { positive: true }),
+      roasterId: optDocId(),
+      roastedAt: optIsoDateTime("烘焙日期時間"),
+      greenWeightG: optPositiveDec("投入生豆重量"),
+      roastedWeightG: optPositiveDec("出爐熟豆重量"),
       chargeTempC: optDec("入豆溫"),
       turningPointSec: optMmSs("轉折點時間"),
       turningPointTempC: optDec("轉折點溫度"),
@@ -271,12 +295,12 @@ export const OPS = {
     }),
     async (i, ctx) => {
       const r = await tx(ctx, (t) => receiveGreenPurchase(t, i, ctx.actor));
-      return { id: r.greenLot.id, lotId: r.lot.id };
+      return { id: r.greenLot.id, lotId: r.lot.id, coffeeId: r.greenLot.coffeeId };
     },
   ),
-  "green.update": op(z.object({ id: docId("生豆批次"), ...greenFields }), ({ id, ...i }, ctx) =>
+  "green.update": op(z.object({ id: docId("生豆批次"), ...greenFields, coffeeId: docId("咖啡豆") }), ({ id, ...i }, ctx) =>
     tx(ctx, async (t) => {
-      const r = await updateGreenPurchase(t, id, i, ctx.actor);
+      const r = await updateGreenPurchase(t, id, { ...i, coffeeId: i.coffeeId }, ctx.actor);
       return { id, message: r.recosted ? `已更新，並重算 ${r.recosted} 批烘焙成本` : "已更新生豆採購" };
     }),
   ),
@@ -316,7 +340,8 @@ export const OPS = {
   "roast.delete": op(id, ({ id }, ctx) => tx(ctx, (t) => deleteRoastBatch(t, id, ctx.actor)).then(() => ({ message: "已刪除烘焙批次" }))),
   "roast.updateNotes": op(z.object({ id: docId("烘焙批次"), roastLevel: optStr(50), targetProfile: optStr(), result: optStr(), qualityRating: optInt("品質評價", 1, 10), note: optStr() }), ({ id, ...d }, ctx) =>
     tx(ctx, async (t) => {
-      await t.update(C.roastBatches, id, { ...d, updatedAt: nowIso() });
+      const cur = await t.must(C.roastBatches, id, "烘焙批次");
+      await t.update(C.roastBatches, id, { ...d, ...(!cur.coffeeId ? { coffeeName: (d.note ?? "").trim() ? String(d.note).trim().slice(0, 20) : "未指定豆子" } : {}), updatedAt: nowIso() });
       audit(t, ctx.actor, "roast.updateNotes", "RoastBatch", id, "更新烘焙評價與備註");
       return { message: "已更新（重量與時間等已過帳數據不可修改）" };
     }),

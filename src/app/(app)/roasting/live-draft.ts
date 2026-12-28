@@ -14,6 +14,7 @@ export interface LiveDraft {
   roasterId: string;
   greenWeightG: string;
   chargeTempC: string;
+  note: string;
   steps: Ctl;
   /** 目前的火力、風門、鍋速（沿用到之後的紀錄點） */
   ctl: Ctl;
@@ -55,7 +56,10 @@ const write = (k: string, v: unknown) => {
   }
 };
 
-export const loadLive = () => read<LiveDraft>(KEY);
+export const loadLive = () => {
+  const d = read<LiveDraft>(KEY);
+  return d ? { ...d, note: d.note ?? "" } : null;
+};
 export const saveLive = (d: LiveDraft) => write(KEY, d);
 export const clearLive = () => {
   try {
@@ -127,6 +131,7 @@ export function liveToRoastForm(d: LiveDraft) {
       roastedAt: d.roastedAtLocal,
       greenWeightG: d.greenWeightG,
       chargeTempC: d.chargeTempC,
+      note: d.note ?? "",
       turningPointSec: mm(e.TP?.t),
       turningPointTempC: s(e.TP?.bt),
       dryEndSec: mm(e.DRY_END?.t),

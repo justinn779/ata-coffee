@@ -6,6 +6,7 @@ import { C, type Actor, type InvLot } from "../types";
 import { audit, nextNumber } from "./core";
 import { createLot, ensureCoffeeItem, post } from "./inventory";
 import { recostRoastBatch } from "./roasting";
+import { upsert } from "./master";
 
 /** 每克生豆成本 = (採購重量 kg × 每公斤單價 + 運費 + 其他) ÷ 實際入庫 g */
 export function greenCostPerG(i: { purchasedWeightG: Num; unitPricePerKg: Num; shippingCost: Num; otherCost: Num; receivedWeightG: Num }) {
@@ -15,8 +16,32 @@ export function greenCostPerG(i: { purchasedWeightG: Num; unitPricePerKg: Num; s
   return { total: total.toDecimalPlaces(2), perG: total.div(received).toDecimalPlaces(6) };
 }
 
+export interface NewCoffeeInput {
+  nameZh: string;
+  nameEn?: string | null;
+  brandName?: string | null;
+  country?: string | null;
+  region?: string | null;
+  farm?: string | null;
+  producer?: string | null;
+  variety?: string | null;
+  process?: string | null;
+  altitude?: string | null;
+  grade?: string | null;
+  supplierId?: string | null;
+  originFlavorNotes?: string | null;
+  note?: string | null;
+  restStartDays?: number | null;
+  peakFromDays?: number | null;
+  peakToDays?: number | null;
+  shelfLifeDays?: number | null;
+  freshnessNote?: string | null;
+}
+
 export interface ReceiveGreenInput {
-  coffeeId: string;
+  coffeeId?: string | null;
+  newCoffee?: NewCoffeeInput | null;
+  restockOfGreenLotId?: string | null;
   supplierId?: string | null;
   purchaseDate: string;
   receivedAt: string;
@@ -42,12 +67,21 @@ export async function receiveGreenPurchase(tx: Tx, input: ReceiveGreenInput, act
   const shipping = D(input.shippingCost ?? 0);
   const other = D(input.otherCost ?? 0);
   const cost = greenCostPerG({ ...input, shippingCost: shipping, otherCost: other });
-  const coffee = await tx.must(C.coffees, input.coffeeId, "咖啡豆");
+  let coffeeId = input.coffeeId ?? null;
+  if (!coffeeId && input.newCoffee?.nameZh) {
+    const same = (await tx.query(C.coffees, [["nameZh", "==", input.newCoffee.nameZh]])).filter((c) => !c.archivedAt);
+    if (same.length) warn(`已有同名豆子「${input.newCoffee.nameZh}」，仍會建立另一支；若要沿用請改選既有豆子`);
+    const supplierForCoffee = input.newCoffee.supplierId ? await tx.must(C.suppliers, input.newCoffee.supplierId, "供應商") : null;
+    const created = await upsert(tx, C.coffees, null, { ...input.newCoffee, supplierName: supplierForCoffee?.name ?? null, archivedAt: null }, actor, { unique: "code", label: "咖啡豆" });
+    coffeeId = created.id;
+  }
+  if (!coffeeId) throw new DomainError("請選擇既有豆子，或填寫新豆子名稱");
+  const coffee = await tx.must(C.coffees, coffeeId, "咖啡豆");
   const supplier = input.supplierId ? await tx.must(C.suppliers, input.supplierId, "供應商") : null;
   const purchaseNo = await nextNumber(tx, "PO");
   const purchase = tx.create(C.greenPurchases, { purchaseNo, supplierId: input.supplierId ?? null, supplierName: supplier?.name ?? null, purchaseDate: input.purchaseDate, invoiceNo: input.invoiceNo ?? null, note: input.note ?? null, createdAt: nowIso() });
   const lotCode = input.lotCode?.trim() || (await nextNumber(tx, "GB"));
-  const item = await ensureCoffeeItem(tx, input.coffeeId, "GREEN");
+  const item = await ensureCoffeeItem(tx, coffeeId, "GREEN");
   const greenLot = tx.create(C.greenLots, {
     lotCode,
     purchaseId: purchase.id,
@@ -56,8 +90,9 @@ export async function receiveGreenPurchase(tx: Tx, input: ReceiveGreenInput, act
     supplierId: input.supplierId ?? null,
     supplierName: supplier?.name ?? null,
     invoiceNo: input.invoiceNo ?? null,
-    coffeeId: input.coffeeId,
+    coffeeId,
     coffeeName: coffee.nameZh,
+    restockOfGreenLotId: input.restockOfGreenLotId ?? null,
     purchasedWeightG: toDb(input.purchasedWeightG, 3),
     receivedWeightG: toDb(input.receivedWeightG, 3),
     unitPricePerKg: toDb(input.unitPricePerKg, 2),
@@ -73,7 +108,7 @@ export async function receiveGreenPurchase(tx: Tx, input: ReceiveGreenInput, act
     createdAt: nowIso(),
     invLotId: "",
   });
-  const lot = await createLot(tx, { itemId: item.id, lotCode, unitCost: cost.perG, locationId: input.locationId, greenLotId: greenLot.id, producedAt: input.receivedAt, coffeeId: input.coffeeId });
+  const lot = await createLot(tx, { itemId: item.id, lotCode, unitCost: cost.perG, locationId: input.locationId, greenLotId: greenLot.id, producedAt: input.receivedAt, coffeeId });
   await tx.update(C.greenLots, greenLot.id, { invLotId: lot.id });
   await post(tx, { lotId: lot.id, type: "RECEIPT", quantity: input.receivedWeightG, refType: "GreenBeanLot", refId: greenLot.id, note: `採購 ${purchaseNo}`, actor, occurredAt: input.receivedAt });
   audit(tx, actor, "green.receive", "GreenBeanLot", greenLot.id, `生豆入庫 ${lotCode} ${D(input.receivedWeightG)}g`);
@@ -109,6 +144,7 @@ export async function updateGreenPurchase(tx: Tx, greenLotId: string, input: Rec
   const other = D(input.otherCost ?? 0);
   const cost = greenCostPerG({ ...input, shippingCost: shipping, otherCost: other });
   const roasts = await tx.query(C.roastBatches, [["greenLotId", "==", g.id]]);
+  if (!input.coffeeId) throw new DomainError("請選擇咖啡豆");
   const coffee = await tx.must(C.coffees, input.coffeeId, "咖啡豆");
   if (input.coffeeId !== g.coffeeId && roasts.length) warn(`這批生豆已有 ${roasts.length} 筆烘焙紀錄，那些烘焙批次仍記在原本的咖啡豆「${g.coffeeName}」；需要的話請到烘焙紀錄改選`);
   const supplier = input.supplierId ? await tx.must(C.suppliers, input.supplierId, "供應商") : null;

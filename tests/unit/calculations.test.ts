@@ -7,12 +7,18 @@ import { parsePythonLiteral, withComputedRor, detectMapping, parseCsvCurve, Curv
 
 describe("烘焙計算", () => {
   it("失重率 = (投入 − 產出) ÷ 投入 × 100%", () => {
-    expect(weightLoss(500, 425).toNumber()).toBe(15);
-    expect(weightLoss("1000", "843.5").toString()).toBe("15.65");
+    expect(weightLoss(500, 425)!.toNumber()).toBe(15);
+    expect(weightLoss("1000", "843.5")!.toString()).toBe("15.65");
   });
   it("產出大於投入或為 0 時拒絕", () => {
     expect(() => weightLoss(500, 501)).toThrow();
     expect(() => weightLoss(0, 0)).toThrow();
+  });
+  it("任一重量未填時失重率為空值，不當成 0", () => {
+    expect(weightLoss(null, 425)).toBeNull();
+    expect(weightLoss(500, null)).toBeNull();
+    expect(weightLoss("", "")).toBeNull();
+    expect(weightLoss(500, 425)!.toNumber()).toBe(15);
   });
   it("DTR 與各期時間只依實際事件計算", () => {
     const p = computePhases({ dryEndSec: 240, firstCrackStartSec: 480, dropSec: 600 });

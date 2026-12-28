@@ -6,6 +6,7 @@ const draft = (over: Partial<LiveDraft> = {}): LiveDraft => ({
   roasterId: "r1",
   greenWeightG: "300",
   chargeTempC: "200",
+  note: "",
   steps: { heat: 5, air: 1, drum: 1 },
   ctl: { heat: 60, air: null, drum: null },
   startedAt: Date.parse("2026-12-24T01:30:00.000Z"),

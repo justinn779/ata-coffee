@@ -94,6 +94,8 @@ export function EntityForm({
   validate,
   stepStyle = "pills",
   pinSubmit = false,
+  autoRestoreDraft = false,
+  draftPatch,
 }: {
   fields: FieldDef[];
   sections?: SectionDef[];
@@ -119,6 +121,10 @@ export function EntityForm({
   stepStyle?: "pills" | "count";
   /** 只讓這張表單在所有寬度把送出列固定在畫面底部（例如平板過帳）。其他表單維持 768px 以上不固定。 */
   pinSubmit?: boolean;
+  /** 進入頁面時自動還原草稿，例如從生豆進貨帶回豆子。 */
+  autoRestoreDraft?: boolean;
+  /** 還原草稿後再覆寫的欄位，避免草稿蓋掉剛帶回的豆子。 */
+  draftPatch?: Values;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -126,6 +132,7 @@ export function EntityForm({
   const [step, setStep] = useState(0);
   const [hasDraft, setHasDraft] = useState(false);
   const submitted = useRef(false);
+  const draftRestored = useRef(false);
   const form = useForm<Values>({ defaultValues });
   const { register, handleSubmit, formState, setError, clearErrors, reset, watch, control, getValues, setValue } = form;
   const customerId = watch("customerId");
@@ -202,7 +209,13 @@ export function EntityForm({
   useEffect(() => {
     if (!draftKey) return;
     try {
-      if (localStorage.getItem("draft:" + draftKey)) setHasDraft(true);
+      const raw = localStorage.getItem("draft:" + draftKey);
+      if (!draftRestored.current) {
+        draftRestored.current = true;
+        if (raw && autoRestoreDraft) reset({ ...defaultValues, ...JSON.parse(raw), ...(draftPatch ?? {}) }, { keepDefaultValues: true });
+        else if (raw) setHasDraft(true);
+        else if (draftPatch) reset({ ...defaultValues, ...draftPatch }, { keepDefaultValues: true });
+      } else if (raw && !autoRestoreDraft) setHasDraft(true);
     } catch {}
     const sub = watch((v) => {
       if (submitted.current) return;
@@ -211,7 +224,7 @@ export function EntityForm({
       } catch {}
     });
     return () => sub.unsubscribe();
-  }, [draftKey, watch]);
+  }, [draftKey, watch, autoRestoreDraft, draftPatch, defaultValues, reset]);
 
   // 未儲存提醒
   useEffect(() => {

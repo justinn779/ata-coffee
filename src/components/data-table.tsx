@@ -13,6 +13,10 @@ export interface Column {
   hideOnMobile?: boolean;
   /** 手機卡片不要截斷，讓 Email、預計出貨日可以換行 */
   wrap?: boolean;
+  /** 表格儲存格不換行，例如批次編號 */
+  nowrap?: boolean;
+  /** 平板與較窄桌機先隱藏，避免擠壓批次與名稱 */
+  hideOnTablet?: boolean;
 }
 export interface Row {
   id: string;
@@ -85,7 +89,7 @@ export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPl
         setF({ ...f, [fd.key]: e.target.value });
         setPage(0);
       }}
-      className="h-11 w-full rounded-lg border border-border bg-bg px-2 text-sm"
+      className="h-11 w-full rounded-lg border border-border bg-bg px-2 text-sm sm:w-auto sm:min-w-36 sm:flex-none"
     >
       <option value="">全部{fd.label}</option>
       {fd.options.map((o) => (
@@ -98,7 +102,7 @@ export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPl
 
   return (
     <div className="rounded-[var(--radius-card)] border border-border bg-surface">
-      <div className="flex flex-col gap-2 border-b border-border p-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 border-b border-border p-3 sm:flex-row sm:flex-wrap sm:items-center">
         <label className="sr-only" htmlFor="dt-search">
           搜尋
         </label>
@@ -110,7 +114,7 @@ export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPl
             setPage(0);
           }}
           placeholder={searchPlaceholder}
-          className="h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm sm:max-w-xs"
+          className="h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm sm:w-52 sm:max-w-xs sm:shrink-0"
         />
         {filtersLayout === "menu" ? (
           <div className="relative">
@@ -131,7 +135,7 @@ export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPl
         ) : (
           filterControls
         )}
-        <span className="text-[13px] text-muted sm:ml-auto">共 {filtered.length} 筆，第 {filtered.length ? cur * pageSize + 1 : 0}–{Math.min(filtered.length, cur * pageSize + visible.length)} 筆</span>
+        <span className="w-full text-[13px] leading-5 text-muted sm:ml-auto sm:w-auto sm:shrink-0">共 {filtered.length} 筆，第 {filtered.length ? cur * pageSize + 1 : 0}–{Math.min(filtered.length, cur * pageSize + visible.length)} 筆</span>
       </div>
 
       {visible.length === 0 ? (
@@ -152,7 +156,7 @@ export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPl
                 <tr className="border-b border-border text-left text-[13px] text-muted">
                   {selectable && <th className="w-12 px-4 py-3" />}
                   {columns.map((c) => (
-                    <th key={c.key} className={cn("px-4 py-2.5 font-medium whitespace-nowrap", c.align === "right" && "text-right")} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+                    <th key={c.key} className={cn("px-4 py-2.5 font-medium whitespace-nowrap", c.align === "right" && "text-right", c.hideOnTablet && "hidden xl:table-cell")} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
                       {c.sortable ? (
                         <button type="button" onClick={() => toggleSort(c.key)} className="inline-flex items-center gap-1 hover:text-fg">
                           {c.label}
@@ -176,9 +180,9 @@ export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPl
                       </td>
                     )}
                     {columns.map((c, i) => (
-                      <td key={c.key} className={cn("num px-4 py-3 align-middle", c.align === "right" && "text-right")}>
+                      <td key={c.key} className={cn("num px-4 py-3 align-middle", c.align === "right" && "text-right", c.nowrap && "whitespace-nowrap", c.wrap && "min-w-36 whitespace-normal break-words", c.hideOnTablet && "hidden xl:table-cell")}>
                         {i === 0 && r.href ? (
-                          <Link href={r.href} className="font-medium text-primary hover:underline">
+                          <Link href={r.href} className={cn("font-medium text-primary hover:underline", c.nowrap && "whitespace-nowrap")}>
                             {r.cells[c.key]}
                           </Link>
                         ) : (

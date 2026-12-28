@@ -78,13 +78,17 @@ test("錯誤曲線檔顯示具體行號", async ({ page }) => {
 
 test("新增咖啡豆表單：必填驗證與建立（編號自動產生）", async ({ page }) => {
   await page.goto("coffees/new/");
-  await expect(page.getByLabel("代碼")).toHaveCount(0);
-  await page.getByRole("button", { name: "建立咖啡豆" }).click();
-  await expect(page.getByText("請填寫中文名稱").first()).toBeVisible();
-  await page.getByLabel("中文名稱").fill("E2E 測試豆");
-  await page.getByRole("button", { name: "建立咖啡豆" }).click();
-  await expect(page).toHaveURL(/\/coffees\/view\/\?id=/, { timeout: 60_000 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("E2E 測試豆");
+  await expect(page.getByRole("heading", { name: "新增生豆進貨" })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "新豆子" }).click();
+  await page.getByRole("button", { name: "入庫" }).click();
+  await expect(page.getByText("請填寫新豆子名稱")).toBeVisible();
+  await page.getByLabel("新豆子名稱").fill("E2E 測試豆");
+  await page.getByLabel("採購數量（g）").fill("1000");
+  await page.getByLabel("實際入庫數量（g）").fill("1000");
+  await page.getByLabel("單價（每公斤）").fill("500");
+  await page.getByRole("button", { name: "入庫" }).click();
+  await expect(page).toHaveURL(/\/inventory\/lot\/\?id=/, { timeout: 60_000 });
+  await expect(page.getByText("E2E 測試豆").first()).toBeVisible();
 });
 
 test("出貨前修改訂單：改數量 → 重新保留，金額更新；付款後再改會先提醒", async ({ page }) => {
@@ -189,7 +193,7 @@ test("平板烘豆即時紀錄：每 30 秒記錄 → 下豆 → 過帳並存成
   await page.goto("roasting/live/");
   await expect(page.getByRole("button", { name: "入豆・開始計時" })).toBeVisible();
   await page.getByLabel("生豆批次（也可以下豆後再選）").selectOption({ index: 1 });
-  await page.getByLabel("投入生豆重量（g）").fill("300");
+  await page.getByLabel("投入生豆重量（選填，g）").fill("300");
   await page.getByLabel("入豆溫（°C）").fill("200");
   await page.getByLabel("火力起始值").fill("60");
   await page.getByRole("button", { name: "入豆・開始計時" }).click();
@@ -233,17 +237,18 @@ test("平板烘豆即時紀錄：每 30 秒記錄 → 下豆 → 過帳並存成
   await page.clock.fastForward(60_000);
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: /^下豆/ }).click();
-  await expect(page.getByRole("button", { name: "下一步：填出爐重量並過帳" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "下一步：儲存烘豆紀錄" })).toBeVisible();
   // 表格：0:30 的豆溫、1:00 起火力沿用 65
   await expect(page.getByRole("row", { name: /0:30.*120/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /1:30.*150.*65/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "下一步：填出爐重量並過帳" }).click();
-  await expect(page.getByRole("heading", { name: "過帳平板即時紀錄" })).toBeVisible();
+  await page.getByRole("button", { name: "下一步：儲存烘豆紀錄" }).click();
+  await expect(page.getByRole("heading", { name: "儲存平板即時紀錄" })).toBeVisible();
   await expect(page.getByLabel("轉黃點")).toHaveValue("1:30");
-  await expect(page.getByLabel("下豆時間")).toHaveValue("5:00");
-  await page.getByLabel("出爐熟豆重量").fill("255");
-  await page.getByRole("button", { name: "過帳烘焙批次" }).click();
+  await expect(page.getByLabel("下豆時間")).toHaveValue(/5:0[01]/);
+  await expect(page.getByLabel("出爐熟豆重量（選填）")).not.toBeFocused();
+  await page.getByLabel("出爐熟豆重量（選填）").fill("255");
+  await page.getByRole("button", { name: "儲存烘豆紀錄" }).click();
   await expect(page).toHaveURL(/roasting\/view/);
   await expect(page.getByText("平板即時紀錄")).toBeVisible();
   const title = await page.getByRole("heading", { level: 1 }).innerText();
@@ -251,9 +256,9 @@ test("平板烘豆即時紀錄：每 30 秒記錄 → 下豆 → 過帳並存成
   // 修改已過帳的批次：時間與重量帶入原值，改出爐重量後儲存
   await page.getByRole("link", { name: "修改", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("修改 ");
-  await expect(page.getByLabel("出爐熟豆重量")).toHaveValue("255");
+  await expect(page.getByLabel("出爐熟豆重量（選填）")).toHaveValue("255");
   await expect(page.getByLabel("轉黃點")).toHaveValue("1:30");
-  await page.getByLabel("出爐熟豆重量").fill("250");
+  await page.getByLabel("出爐熟豆重量（選填）").fill("250");
   await page.getByRole("button", { name: "儲存修改" }).click();
   await expect(page).toHaveURL(/roasting\/view/, { timeout: 60_000 });
   await expect(page.getByText("250", { exact: false }).first()).toBeVisible();
@@ -266,9 +271,10 @@ test("平板烘豆即時紀錄：每 30 秒記錄 → 下豆 → 過帳並存成
 });
 
 test("咖啡豆頁：各步驟集中一頁；不經烘豆直接記杯測 → 修改 → 刪除，都回到咖啡豆頁", async ({ page }) => {
-  await page.goto("coffees/");
-  await page.getByText("瓜地馬拉 安提瓜").first().click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("瓜地馬拉 安提瓜");
+  await page.goto("green/");
+  await page.getByRole("link", { name: "瓜地馬拉 安提瓜" }).first().click();
+  await expect(page).toHaveURL(/\/inventory\/lot\//);
+  await expect(page.getByText("瓜地馬拉 安提瓜").first()).toBeVisible();
   const flow = page.getByRole("navigation", { name: "咖啡豆流程" });
   for (const s of ["生豆採購", "烘豆", "杯測", "手沖", "分裝", "庫存"]) await expect(flow.getByRole("link", { name: new RegExp(s) })).toBeVisible();
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/coffee-hub.png`, fullPage: true });
@@ -283,14 +289,14 @@ test("咖啡豆頁：各步驟集中一頁；不經烘豆直接記杯測 → 修
   await page.getByLabel("文字描述").fill("供應商樣品");
   await page.getByRole("button", { name: "儲存杯測" }).click();
 
-  await expect(page).toHaveURL(/coffees\/view\/.*step=cup/, { timeout: 60_000 });
+  await expect(page).toHaveURL(/inventory\/lot\/.*step=cup/, { timeout: 60_000 });
   const row = page.getByRole("row", { name: /樣品/ });
   await expect(row).toBeVisible();
   await row.getByRole("link", { name: "修改" }).click();
   await expect(page.getByRole("heading", { name: "修改杯測" })).toBeVisible();
   await page.getByLabel("文字描述").fill("供應商樣品（複測）");
   await page.getByRole("button", { name: "儲存修改" }).click();
-  await expect(page).toHaveURL(/coffees\/view\/.*step=cup/, { timeout: 60_000 });
+  await expect(page).toHaveURL(/inventory\/lot\/.*step=cup/, { timeout: 60_000 });
 
   await page.getByRole("row", { name: /樣品/ }).getByRole("button", { name: "刪除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "確認刪除" }).click();

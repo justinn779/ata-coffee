@@ -11,6 +11,8 @@ import { ActionDialog } from "@/components/action-dialog";
 import { StatusBadge } from "@/components/status";
 import { A, Badge, Card, CardBody, CardHeader, KV, LinkButton, PageHeader, SimpleTable } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
+import { CoffeeHub } from "@/components/coffee-hub";
+import { Notice } from "@/components/ui";
 
 const TX: Record<string, string> = { RECEIPT: "入庫", ROAST_ISSUE: "烘焙領料", ROAST_OUTPUT: "烘焙產出", CUPPING_USE: "杯測耗用", TASTING_USE: "試喝耗用", SAMPLE_GIFT: "樣品贈送", PACKAGING_ISSUE: "分裝耗用", PACKAGING_LOSS: "分裝損耗", PACKAGING_OUTPUT: "分裝產出", MATERIAL_ISSUE: "包材耗用", SCRAP: "報廢", ADJUSTMENT: "盤點調整", SHIPMENT_ISSUE: "出貨扣帳", RETURN_QUARANTINE: "退貨待檢", RETURN_RESTOCK_OUT: "退貨轉出待檢區", RETURN_RESTOCK_IN: "退貨重新入庫", REVERSAL: "沖銷" };
 const MANUAL = ["CUPPING_USE", "TASTING_USE", "SAMPLE_GIFT", "SCRAP", "ADJUSTMENT"];
@@ -23,6 +25,7 @@ export default function LotPage() {
   const resv = useCol("reservations", [["lotId", id]], "createdAt");
   const reversals = useCol("invTxReversals");
   const green = useDocument("greenLots", lot.data?.greenLotId);
+  const coffee = useDocument("coffees", green.data?.coffeeId ?? lot.data?.coffeeId);
   const pkg = useDocument("packagingBatches", lot.data?.packagingBatchId);
   const [idem] = useState(() => crypto.randomUUID());
   const reversed = new Set(reversals.data.map((r) => r.id));
@@ -59,6 +62,12 @@ export default function LotPage() {
                   )}
                   {green.data && (
                     <>
+                      <LinkButton href={`/green/new/?copy=${green.data.id}`} variant="outline">
+                        複製
+                      </LinkButton>
+                      <LinkButton href={`/green/new/?restock=${green.data.id}`} variant="secondary">
+                        加貨
+                      </LinkButton>
                       <LinkButton href={`/green/new/?edit=${green.data.id}`} variant="secondary">
                         修改採購
                       </LinkButton>
@@ -74,6 +83,34 @@ export default function LotPage() {
               }
             />
             <div className="grid gap-6">
+              {green.data && coffee.data && (
+                <Card>
+                  <CardHeader
+                    title="豆子資料"
+                    description="修改豆子資料會套用到同一支豆子的所有批次。"
+                    action={
+                      <LinkButton size="sm" variant="outline" href={`/green/coffee/edit/?id=${coffee.data.id}`}>
+                        修改豆子資料
+                      </LinkButton>
+                    }
+                  />
+                  <CardBody>
+                    <KV
+                      cols={4}
+                      items={[
+                        ["名稱", coffee.data.nameZh],
+                        ["產國", coffee.data.country],
+                        ["產區", coffee.data.region],
+                        ["處理法", coffee.data.process],
+                        ["莊園", coffee.data.farm],
+                        ["品種", coffee.data.variety],
+                        ["原始風味", coffee.data.originFlavorNotes],
+                        ["供應商", coffee.data.supplierName],
+                      ]}
+                    />
+                  </CardBody>
+                </Card>
+              )}
               <Card>
                 <CardHeader title="批次資訊" action={<StatusBadge map={LOT_STATUS} value={l.status} />} />
                 <CardBody>
@@ -129,6 +166,12 @@ export default function LotPage() {
                   empty="無保留紀錄"
                 />
               </Card>
+              {green.data && coffee.data && (
+                <>
+                  <Notice>以下是這支豆子的烘豆、杯測、手沖、分裝與庫存總覽。</Notice>
+                  <CoffeeHub coffeeId={coffee.data.id} backHref="/green/" backLabel="生豆進貨" hereBase={`/inventory/lot/?id=${l.id}`} embedded />
+                </>
+              )}
             </div>
           </>
         );
