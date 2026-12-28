@@ -194,6 +194,7 @@ function GreenReceiveForm({
     note: s(source?.note),
   });
   const draft = beanMode === "new" ? newDraft : existingDraft;
+  const coffeeReadOnly = restock || (!copy && beanMode === "existing");
   const setDraft = (patch: Partial<CoffeeDraft>) => (beanMode === "new" ? setNewDraft({ ...newDraft, ...patch }) : setExistingDraft({ ...existingDraft, ...patch }));
   const dup = useMemo(() => {
     const name = (beanMode === "new" ? newDraft.nameZh : "").trim();
@@ -355,10 +356,10 @@ function GreenReceiveForm({
               ).map(([k, label]) => (
                 <label key={k} className="grid gap-1 text-sm">
                   {label}
-                  <input className={field} value={draft[k]} onChange={(e) => setDraft({ [k]: e.target.value })} disabled={restock} />
+                  <input className={field} value={draft[k]} onChange={(e) => setDraft({ [k]: e.target.value })} readOnly={coffeeReadOnly} disabled={restock} />
                 </label>
               ))}
-              {beanMode === "existing" && !restock && <p className="sm:col-span-2 text-xs text-muted">{copy ? "複製時修改豆子資料不會寫回原本的豆子。若要保留修改，請存成新豆子。" : "修改豆子資料會套用到同一支豆子的所有批次。"}</p>}
+              {beanMode === "existing" && !restock && <p className="sm:col-span-2 text-xs text-muted">{copy ? "複製時修改豆子資料不會寫回原本的豆子。若要保留修改，請存成新豆子。" : "要修改豆子資料，請到這支豆子的生豆紀錄按『修改豆子資料』。"}</p>}
             </div>
           )}
         </section>

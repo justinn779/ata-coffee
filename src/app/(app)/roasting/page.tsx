@@ -91,17 +91,17 @@ export default function RoastingPage() {
             </div>
             <DataTable
               columns={[
-                { key: "no", label: "批次", sortable: true },
-                { key: "coffee", label: "咖啡豆" },
-                { key: "date", label: "烘焙時間", sortable: true },
-                { key: "in", label: "投入", align: "right", hideOnMobile: true },
-                { key: "out", label: "產出", align: "right", hideOnMobile: true },
+                { key: "no", label: "批次", sortable: true, nowrap: true },
+                { key: "coffee", label: "咖啡豆", wrap: true },
+                { key: "date", label: "烘焙時間", sortable: true, nowrap: true },
+                { key: "in", label: "投入", align: "right", hideOnMobile: true, hideOnTablet: true },
+                { key: "out", label: "產出", align: "right", hideOnMobile: true, hideOnTablet: true },
                 { key: "loss", label: "失重率", align: "right", sortable: true },
                 { key: "time", label: "總時間", align: "right", sortable: true },
                 { key: "dtr", label: "DTR", align: "right", sortable: true },
-                { key: "level", label: "程度", hideOnMobile: true },
-                { key: "curve", label: "曲線", hideOnMobile: true },
-                { key: "actions", label: "操作", wrap: true },
+                { key: "level", label: "程度", hideOnMobile: true, hideOnTablet: true },
+                { key: "curve", label: "曲線", hideOnMobile: true, hideOnTablet: true },
+                { key: "actions", label: "操作", wrap: true, nowrap: true },
               ]}
               filters={[
                 { key: "coffee", label: "豆款", options: [...new Map(b.data.filter((x) => x.coffeeId).map((x) => [x.coffeeId, x.coffeeName])).entries()].map(([value, label]) => ({ value, label })) },
