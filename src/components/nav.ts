@@ -129,6 +129,11 @@ export function primaryLinks(group: NavGroup): NavLink[] {
   return group.sections.flatMap((section) => section.links);
 }
 
+/** 功能選單右側列出該分類全部項目（含原本收在 more 的連結）。 */
+export function groupMenuLinks(group: NavGroup): NavLink[] {
+  return [...primaryLinks(group), ...group.more];
+}
+
 export function findNav(path: string, search = ""): { group: NavGroup; link: NavLink; more: boolean } | undefined {
   const current = norm(path);
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);

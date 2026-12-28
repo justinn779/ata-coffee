@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { cn } from "./ui";
 import { BrandMark } from "./brand";
-import { NAV, findNav, isListPage, primaryLinks, type NavGroup } from "./nav";
+import { NAV, findNav, isListPage, primaryLinks, type NavGroup, type NavLink } from "./nav";
 
 export function AppShell({ user, logout, children }: { user: { name: string; email: string; role?: string }; logout: () => Promise<void>; children: ReactNode }) {
   const path = usePathname();
@@ -72,138 +72,180 @@ function Shell({ path, search, user, logout, children }: { path: string; search:
   );
 }
 
-const MENU_GAP_X = 32;
-const MENU_GAP_Y = 16;
+const MENU_PANEL_ID = "menu-group-panel";
+const TWO_COL_GROUPS = new Set(["store", "craft", "settings"]);
 
-function menuColumnCount() {
-  if (window.matchMedia("(min-width: 1024px)").matches) return 3;
-  if (window.matchMedia("(min-width: 640px)").matches) return 2;
-  return 1;
+type MenuBlock = { key: string; title?: string; links: NavLink[]; separatorBefore?: boolean };
+
+function groupBlocks(group: NavGroup): MenuBlock[] {
+  if (group.key === "settings") {
+    return [
+      ...group.sections.map((section, index) => ({ key: section.title ?? `${group.key}-${index}`, title: section.title, links: section.links })),
+      ...(group.more.length ? [{ key: `${group.key}-api`, links: group.more, separatorBefore: true }] : []),
+    ];
+  }
+  const last = group.sections.length - 1;
+  return group.sections.map((section, index) => ({
+    key: section.title ?? group.key,
+    title: section.title,
+    links: index === last ? [...section.links, ...group.more] : section.links,
+  }));
 }
 
-type MenuPlacement = { height: number; items: Array<{ top: number; left: number; width: number }> };
+function blockWeight(block: MenuBlock) {
+  return block.links.length + (block.title ? 1 : 0) + (block.separatorBefore ? 1 : 0);
+}
+
+function splitMenuBlocks(blocks: MenuBlock[]): [MenuBlock[], MenuBlock[]] {
+  if (blocks.length === 1 && !blocks[0].title && !blocks[0].separatorBefore) {
+    const links = blocks[0].links;
+    const mid = Math.ceil(links.length / 2);
+    return [
+      [{ ...blocks[0], links: links.slice(0, mid) }],
+      [{ ...blocks[0], key: `${blocks[0].key}-col2`, links: links.slice(mid) }],
+    ];
+  }
+  const total = blocks.reduce((sum, block) => sum + blockWeight(block), 0);
+  const target = Math.ceil(total / 2);
+  const col1: MenuBlock[] = [];
+  let weight = 0;
+  let index = 0;
+  for (; index < blocks.length; index++) {
+    if (col1.length > 0 && weight >= target) break;
+    col1.push(blocks[index]);
+    weight += blockWeight(blocks[index]);
+  }
+  return [col1, blocks.slice(index)];
+}
+
+function menuFocusables(root: HTMLElement) {
+  return [...root.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]")].filter((el) => el.tabIndex !== -1);
+}
 
 function MainMenu({ path, search, onClose }: { path: string; search: string; onClose: () => void }) {
   const cur = findNav(path, search);
-  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
-  const navRef = useRef<HTMLElement>(null);
-  const sectionRefs = useRef<Array<HTMLElement | null>>([]);
-  const [placed, setPlaced] = useState<MenuPlacement | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [desktop, setDesktop] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
+  const openGroup = NAV.find((group) => group.key === openKey) ?? null;
 
   useLayoutEffect(() => {
-    const nav = navRef.current;
-    if (!nav) return;
+    const query = window.matchMedia("(min-width: 1024px)");
+    const apply = () => setDesktop(query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
 
-    const layout = () => {
-      const width = nav.clientWidth;
-      const cols = menuColumnCount();
-      const colWidth = cols === 1 ? width : (width - MENU_GAP_X * (cols - 1)) / cols;
-      const colHeights = Array.from({ length: cols }, () => 0);
-      const items = NAV.map((_, index) => {
-        const col = index % cols;
-        const top = colHeights[col];
-        const left = col * (colWidth + MENU_GAP_X);
-        const height = sectionRefs.current[index]?.offsetHeight ?? 0;
-        colHeights[col] = top + height + MENU_GAP_Y;
-        return { top, left, width: colWidth };
-      });
-      const height = Math.max(0, ...colHeights) - MENU_GAP_Y;
-      setPlaced((prev) => {
-        if (prev && prev.height === height && prev.items.length === items.length && prev.items.every((item, i) => item.top === items[i].top && item.left === items[i].left && item.width === items[i].width)) {
-          return prev;
-        }
-        return { height, items };
-      });
-    };
+  useLayoutEffect(() => {
+    if (rightRef.current) rightRef.current.scrollTop = 0;
+  }, [openKey]);
 
-    layout();
-    const observer = new ResizeObserver(layout);
-    observer.observe(nav);
-    for (const section of sectionRefs.current) if (section) observer.observe(section);
-    const queries = [window.matchMedia("(min-width: 640px)"), window.matchMedia("(min-width: 1024px)")];
-    for (const query of queries) query.addEventListener("change", layout);
-    window.addEventListener("resize", layout);
-    return () => {
-      observer.disconnect();
-      for (const query of queries) query.removeEventListener("change", layout);
-      window.removeEventListener("resize", layout);
-    };
-  }, [groupOpen]);
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
+
+  const onDialogKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab" || !dialogRef.current) return;
+    const nodes = menuFocusables(dialogRef.current);
+    if (nodes.length === 0) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="主選單">
+    <div ref={dialogRef} className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="主選單" onKeyDown={onDialogKey}>
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="absolute inset-x-0 top-0 max-h-dvh overflow-x-hidden overflow-y-auto border-b border-border bg-surface shadow-xl">
-        <div className="mx-auto max-w-7xl px-4 pt-4 pb-6 md:px-8">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm font-medium text-fg">功能選單</p>
-            <button type="button" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label="關閉選單">
-              <X size={20} />
-            </button>
-          </div>
-          <nav
-            ref={navRef}
-            aria-label="功能"
-            className={cn("relative overflow-x-hidden", !placed && "grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3")}
-            style={placed ? { height: placed.height } : undefined}
-          >
-            {NAV.map((group, index) => {
+      <div className="absolute inset-0 flex flex-col overflow-hidden bg-surface shadow-xl md:inset-y-0 md:left-1/2 md:right-auto md:w-full md:max-w-7xl md:-translate-x-1/2 md:border-x md:border-border">
+        <div className="flex shrink-0 items-center justify-between px-3 pt-3 sm:px-4 md:px-8 md:pt-4">
+          <p className="text-sm font-medium text-fg">功能選單</p>
+          <button ref={closeRef} type="button" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label="關閉選單">
+            <X size={20} />
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-1 overflow-hidden px-2 pb-3 pt-2 sm:px-4 md:px-8 md:pb-6">
+          <nav aria-label="功能" className="flex w-24 shrink-0 flex-col overflow-x-hidden overflow-y-auto min-[321px]:w-28 sm:w-[200px] lg:w-60">
+            {NAV.map((group) => {
               const Icon = group.icon;
               const active = cur?.group.key === group.key;
-              const opened = !!groupOpen[group.key];
-              const box = placed?.items[index];
+              const opened = openKey === group.key;
               return (
-                <section
+                <button
                   key={group.key}
-                  ref={(node) => {
-                    sectionRefs.current[index] = node;
-                  }}
-                  aria-label={group.label}
-                  className="min-w-0"
-                  style={box ? { position: "absolute", top: box.top, left: box.left, width: box.width } : undefined}
+                  type="button"
+                  aria-expanded={opened}
+                  aria-controls={MENU_PANEL_ID}
+                  onClick={() => setOpenKey((prev) => (prev === group.key ? null : group.key))}
+                  className={cn(
+                    "flex min-h-11 w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm font-medium sm:px-2",
+                    "shadow-[inset_0_0_0_2px_transparent]",
+                    active ? "bg-primary-soft text-primary" : "text-fg hover:bg-surface-2",
+                    opened && (active ? "shadow-[inset_0_0_0_2px_var(--primary)]" : "shadow-[inset_0_0_0_2px_var(--border-strong)]"),
+                  )}
                 >
-                  <button type="button" aria-expanded={opened} onClick={() => setGroupOpen((prev) => ({ ...prev, [group.key]: !opened }))} className={cn("flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-medium", active ? "bg-primary-soft text-primary" : "text-fg hover:bg-surface-2")}>
-                    <Icon size={18} strokeWidth={1.75} aria-hidden />
-                    {group.label}
-                    <ChevronDown size={16} aria-hidden className={cn("ml-auto transition-transform", opened && "rotate-180")} />
-                  </button>
-                  {opened && <MenuGroupLinks group={group} currentHref={cur?.link.href} />}
-                </section>
+                  <Icon size={18} strokeWidth={1.75} aria-hidden className="hidden shrink-0 sm:block" />
+                  <span className="min-w-0 flex-1 break-words">{group.label}</span>
+                  <ChevronRight size={16} aria-hidden className="ml-auto hidden shrink-0 sm:block" />
+                </button>
               );
             })}
           </nav>
+          <div className="mx-1 w-px shrink-0 self-stretch bg-border sm:mx-2" aria-hidden />
+          <div
+            ref={rightRef}
+            id={MENU_PANEL_ID}
+            role={openGroup ? "region" : undefined}
+            aria-label={openGroup?.label}
+            aria-hidden={openGroup ? undefined : true}
+            className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+          >
+            {openGroup && (
+              <div key={openGroup.key} className="menu-panel-in">
+                <MenuGroupLinks group={openGroup} currentHref={cur?.link.href} twoCol={desktop && TWO_COL_GROUPS.has(openGroup.key)} />
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function MenuGroupLinks({ group, currentHref }: { group: NavGroup; currentHref?: string }) {
-  const lastSection = group.sections.length - 1;
+function MenuGroupLinks({ group, currentHref, twoCol }: { group: NavGroup; currentHref?: string; twoCol: boolean }) {
+  const blocks = groupBlocks(group);
+  if (!twoCol) return <MenuBlocks blocks={blocks} currentHref={currentHref} />;
+  const [col1, col2] = splitMenuBlocks(blocks);
+  return (
+    <div className="grid grid-cols-2 gap-x-4">
+      <div>
+        <MenuBlocks blocks={col1} currentHref={currentHref} />
+      </div>
+      <div>
+        <MenuBlocks blocks={col2} currentHref={currentHref} />
+      </div>
+    </div>
+  );
+}
+
+function MenuBlocks({ blocks, currentHref }: { blocks: MenuBlock[]; currentHref?: string }) {
   return (
     <>
-      {group.sections.map((section, index) => {
-        const links = group.key !== "settings" && index === lastSection ? [...section.links, ...group.more] : section.links;
-        return (
-          <div key={section.title ?? group.key} className="mt-1">
-            {section.title && <p className="px-3 pt-2 text-[13px] text-muted">{section.title}</p>}
-            <ul>
-              {links.map((link) => (
-                <li key={link.href}>
-                  <MenuLink href={link.href} current={currentHref === link.href}>
-                    {link.label}
-                  </MenuLink>
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-      {group.key === "settings" && group.more.length > 0 && (
-        <div className="mt-1">
-          <div role="separator" className="mx-3 my-2 border-t border-border" />
+      {blocks.map((block) => (
+        <div key={block.key} className="mt-1 first:mt-0">
+          {block.separatorBefore && <div role="separator" className="mx-2 my-2 border-t border-border sm:mx-3" />}
+          {block.title && <p className="px-2 pt-2 text-[13px] break-words text-muted sm:px-3">{block.title}</p>}
           <ul>
-            {group.more.map((link) => (
+            {block.links.map((link) => (
               <li key={link.href}>
                 <MenuLink href={link.href} current={currentHref === link.href}>
                   {link.label}
@@ -212,14 +254,14 @@ function MenuGroupLinks({ group, currentHref }: { group: NavGroup; currentHref?:
             ))}
           </ul>
         </div>
-      )}
+      ))}
     </>
   );
 }
 
 function MenuLink({ href, current, children }: { href: string; current: boolean; children: ReactNode }) {
   return (
-    <Link href={href} aria-current={current ? "page" : undefined} className={cn("flex min-h-11 items-center rounded-lg px-3 text-sm", current ? "font-medium text-primary" : "text-fg/80 hover:bg-surface-2 hover:text-fg")}>
+    <Link href={href} aria-current={current ? "page" : undefined} className={cn("flex min-h-11 items-center rounded-lg px-2 py-1 text-sm break-words sm:px-3", current ? "font-medium text-primary" : "text-fg/80 hover:bg-surface-2 hover:text-fg")}>
       {children}
     </Link>
   );
