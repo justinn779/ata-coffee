@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronRight, LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { cn } from "./ui";
 import { BrandMark } from "./brand";
@@ -31,36 +31,89 @@ function SearchSync({ onSearch }: { onSearch: (search: string) => void }) {
 
 function Shell({ path, search, user, logout, children }: { path: string; search: string; user: { name: string; email: string; role?: string }; logout: () => Promise<void>; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const restoreFocusRef = useRef(false);
   const cur = findNav(path, search);
   const showTabs = cur && isListPage(path) && cur.group.key !== "settings" && primaryLinks(cur.group).length + cur.group.more.length > 1;
-  useEffect(() => setOpen(false), [path, search]);
+
+  const closeMenu = (restoreFocus: boolean) => {
+    restoreFocusRef.current = restoreFocus;
+    setOpen(false);
+  };
+
+  useEffect(() => {
+    restoreFocusRef.current = false;
+    setOpen(false);
+  }, [path, search]);
+
+  useEffect(() => {
+    if (open || !restoreFocusRef.current) return;
+    restoreFocusRef.current = false;
+    menuBtnRef.current?.focus();
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      closeMenu(true);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
   return (
     <div className="min-h-dvh overflow-x-hidden">
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur print:hidden">
-        <div className="mx-auto flex h-16 min-w-0 max-w-7xl items-center gap-1 px-3 sm:gap-2 sm:px-4 md:px-8">
-          <BrandMark />
-          <div className="ml-auto flex min-w-0 items-center gap-1">
-            <Link href="/" aria-current={path === "/" ? "page" : undefined} className={cn("flex h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm sm:px-3", path === "/" ? "bg-primary-soft font-medium text-primary" : "text-fg/80 hover:bg-surface-2 hover:text-fg")}>
+      <header ref={headerRef} className={cn("sticky top-0 border-b border-border bg-surface/95 backdrop-blur print:hidden", open ? "z-50 pointer-events-none" : "z-30")}>
+        <div className="mx-auto flex h-16 min-w-0 max-w-7xl items-center gap-0.5 px-2 min-[360px]:gap-1 min-[360px]:px-3 sm:gap-2 sm:px-4 md:px-8">
+          <div className="inline-flex h-11 shrink-0 items-center">
+            <BrandMark />
+          </div>
+          <button
+            ref={menuBtnRef}
+            type="button"
+            onClick={() => {
+              if (open) closeMenu(true);
+              else setOpen(true);
+            }}
+            className={cn(
+              "relative z-[60] flex h-11 shrink-0 items-center gap-1 rounded-lg px-1.5 text-sm min-[360px]:gap-1.5 min-[360px]:px-2 sm:px-3",
+              open && "pointer-events-auto",
+              open ? "bg-surface-2 font-medium text-fg" : "text-fg/80 hover:bg-surface-2 hover:text-fg",
+            )}
+            aria-label="開啟選單"
+            aria-expanded={open}
+            aria-controls={open ? "main-menu-dialog" : undefined}
+          >
+            <Menu size={18} strokeWidth={1.75} aria-hidden />
+            <span>選單</span>
+          </button>
+          <div className="ml-auto flex min-w-0 items-center gap-0.5 min-[360px]:gap-1">
+            <Link href="/" aria-current={path === "/" ? "page" : undefined} className={cn("flex h-11 shrink-0 items-center gap-1.5 rounded-lg px-1.5 text-sm min-[360px]:px-2 sm:px-3", path === "/" ? "bg-primary-soft font-medium text-primary" : "text-fg/80 hover:bg-surface-2 hover:text-fg")}>
               今日
             </Link>
-            <button type="button" onClick={() => setOpen(true)} className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm text-fg/80 hover:bg-surface-2 hover:text-fg sm:px-3" aria-label="開啟選單" aria-expanded={open}>
-              <Menu size={18} strokeWidth={1.75} aria-hidden />
-              <span>選單</span>
-            </button>
-            {user.role === "VIEWER" && <span className="shrink-0 px-1 text-sm font-medium text-fg">唯讀模式</span>}
+            {user.role === "VIEWER" && <span className="shrink-0 px-0.5 text-sm font-medium text-fg min-[360px]:px-1">唯讀模式</span>}
             <AccountMenu user={user} logout={logout} />
           </div>
         </div>
       </header>
 
-      {open && <MainMenu path={path} search={search} onClose={() => setOpen(false)} />}
+      {open && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            aria-hidden
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              closeMenu(true);
+            }}
+          />
+          <MainMenu path={path} search={search} buttonRef={menuBtnRef} headerRef={headerRef} onClose={() => closeMenu(true)} />
+        </>
+      )}
 
       <main className="min-w-0 px-4 py-6 md:px-8 md:py-8">
         <div className="mx-auto min-w-0 max-w-7xl">
@@ -73,7 +126,30 @@ function Shell({ path, search, user, logout, children }: { path: string; search:
 }
 
 const MENU_PANEL_ID = "menu-group-panel";
+const MENU_DIALOG_ID = "main-menu-dialog";
 const TWO_COL_GROUPS = new Set(["store", "craft", "settings"]);
+const MENU_EDGE = 8;
+const MENU_BOTTOM_GAP = 24;
+const MENU_MAX_HEIGHT = 560;
+
+type MenuBox = { left: number; top: number; width: number; height: number; maxHeight: number };
+
+function menuPanelWidth(viewportWidth: number) {
+  if (viewportWidth >= 1024) return 680;
+  if (viewportWidth >= 640) return 560;
+  return Math.max(0, viewportWidth - MENU_EDGE * 2);
+}
+
+function placeMenuPanel(button: DOMRect, headerBottom: number, viewportWidth: number, viewportHeight: number) {
+  const width = menuPanelWidth(viewportWidth);
+  let left = button.left;
+  if (viewportWidth < 640 && left + width > viewportWidth - MENU_EDGE) left = MENU_EDGE;
+  const maxLeft = Math.max(MENU_EDGE, viewportWidth - width - MENU_EDGE);
+  left = Math.min(Math.max(left, MENU_EDGE), maxLeft);
+  const top = headerBottom;
+  const maxHeight = Math.max(0, Math.min(MENU_MAX_HEIGHT, viewportHeight - top - MENU_BOTTOM_GAP));
+  return { left, top, width, maxHeight };
+}
 
 type MenuBlock = { key: string; title?: string; links: NavLink[]; separatorBefore?: boolean };
 
@@ -122,12 +198,28 @@ function menuFocusables(root: HTMLElement) {
   return [...root.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]")].filter((el) => el.tabIndex !== -1);
 }
 
-function MainMenu({ path, search, onClose }: { path: string; search: string; onClose: () => void }) {
+function MainMenu({
+  path,
+  search,
+  onClose,
+  buttonRef,
+  headerRef,
+}: {
+  path: string;
+  search: string;
+  onClose: () => void;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  headerRef: RefObject<HTMLElement | null>;
+}) {
   const cur = findNav(path, search);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [desktop, setDesktop] = useState(false);
+  const [box, setBox] = useState<MenuBox | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef<HTMLElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   const openGroup = NAV.find((group) => group.key === openKey) ?? null;
 
@@ -142,6 +234,45 @@ function MainMenu({ path, search, onClose }: { path: string; search: string; onC
   useLayoutEffect(() => {
     if (rightRef.current) rightRef.current.scrollTop = 0;
   }, [openKey]);
+
+  useLayoutEffect(() => {
+    const layout = () => {
+      const button = buttonRef.current;
+      const header = headerRef.current;
+      const title = titleRef.current;
+      const body = bodyRef.current;
+      const left = leftRef.current;
+      const right = rightRef.current;
+      if (!button || !header || !title || !body || !left) return;
+
+      const placed = placeMenuPanel(button.getBoundingClientRect(), header.getBoundingClientRect().bottom, window.innerWidth, window.innerHeight);
+      const bodyStyle = window.getComputedStyle(body);
+      const bodyPad = (parseFloat(bodyStyle.paddingTop) || 0) + (parseFloat(bodyStyle.paddingBottom) || 0);
+      const rightHeight = openKey && right ? right.scrollHeight : 0;
+      const contentHeight = title.offsetHeight + bodyPad + Math.max(left.scrollHeight, rightHeight);
+      const height = Math.min(contentHeight, placed.maxHeight);
+      setBox((prev) => {
+        if (prev && prev.left === placed.left && prev.top === placed.top && prev.width === placed.width && prev.height === height && prev.maxHeight === placed.maxHeight) {
+          return prev;
+        }
+        return { ...placed, height };
+      });
+    };
+
+    layout();
+    const observer = new ResizeObserver(layout);
+    if (leftRef.current) observer.observe(leftRef.current);
+    if (rightRef.current) observer.observe(rightRef.current);
+    if (titleRef.current) observer.observe(titleRef.current);
+    if (headerRef.current) observer.observe(headerRef.current);
+    window.addEventListener("resize", layout);
+    window.visualViewport?.addEventListener("resize", layout);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", layout);
+      window.visualViewport?.removeEventListener("resize", layout);
+    };
+  }, [buttonRef, headerRef, openKey, desktop]);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -164,57 +295,67 @@ function MainMenu({ path, search, onClose }: { path: string; search: string; onC
   };
 
   return (
-    <div ref={dialogRef} className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="主選單" onKeyDown={onDialogKey}>
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="absolute inset-0 flex flex-col overflow-hidden bg-surface shadow-xl md:inset-y-0 md:left-1/2 md:right-auto md:w-full md:max-w-7xl md:-translate-x-1/2 md:border-x md:border-border">
-        <div className="flex shrink-0 items-center justify-between px-3 pt-3 sm:px-4 md:px-8 md:pt-4">
-          <p className="text-sm font-medium text-fg">功能選單</p>
-          <button ref={closeRef} type="button" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label="關閉選單">
-            <X size={20} />
-          </button>
-        </div>
-        <div className="flex min-h-0 flex-1 overflow-hidden px-2 pb-3 pt-2 sm:px-4 md:px-8 md:pb-6">
-          <nav aria-label="功能" className="flex w-24 shrink-0 flex-col overflow-x-hidden overflow-y-auto min-[321px]:w-28 sm:w-[200px] lg:w-60">
-            {NAV.map((group) => {
-              const Icon = group.icon;
-              const active = cur?.group.key === group.key;
-              const opened = openKey === group.key;
-              return (
-                <button
-                  key={group.key}
-                  type="button"
-                  aria-expanded={opened}
-                  aria-controls={MENU_PANEL_ID}
-                  onClick={() => setOpenKey((prev) => (prev === group.key ? null : group.key))}
-                  className={cn(
-                    "flex min-h-11 w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm font-medium sm:px-2",
-                    "shadow-[inset_0_0_0_2px_transparent]",
-                    active ? "bg-primary-soft text-primary" : "text-fg hover:bg-surface-2",
-                    opened && (active ? "shadow-[inset_0_0_0_2px_var(--primary)]" : "shadow-[inset_0_0_0_2px_var(--border-strong)]"),
-                  )}
-                >
-                  <Icon size={18} strokeWidth={1.75} aria-hidden className="hidden shrink-0 sm:block" />
-                  <span className="min-w-0 flex-1 break-words">{group.label}</span>
-                  <ChevronRight size={16} aria-hidden className="ml-auto hidden shrink-0 sm:block" />
-                </button>
-              );
-            })}
-          </nav>
-          <div className="mx-1 w-px shrink-0 self-stretch bg-border sm:mx-2" aria-hidden />
-          <div
-            ref={rightRef}
-            id={MENU_PANEL_ID}
-            role={openGroup ? "region" : undefined}
-            aria-label={openGroup?.label}
-            aria-hidden={openGroup ? undefined : true}
-            className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
-          >
-            {openGroup && (
-              <div key={openGroup.key} className="menu-panel-in">
-                <MenuGroupLinks group={openGroup} currentHref={cur?.link.href} twoCol={desktop && TWO_COL_GROUPS.has(openGroup.key)} />
-              </div>
-            )}
-          </div>
+    <div
+      ref={dialogRef}
+      id={MENU_DIALOG_ID}
+      className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
+      role="dialog"
+      aria-modal="true"
+      aria-label="主選單"
+      onKeyDown={onDialogKey}
+      style={
+        box
+          ? { left: box.left, top: box.top, width: box.width, height: box.height, maxHeight: box.maxHeight }
+          : { left: MENU_EDGE, top: 64, width: menuPanelWidth(typeof window === "undefined" ? 680 : window.innerWidth), visibility: "hidden" }
+      }
+    >
+      <div ref={titleRef} className="flex shrink-0 items-center justify-between px-3 pt-2 sm:px-4">
+        <p className="text-sm font-medium text-fg">功能選單</p>
+        <button ref={closeRef} type="button" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label="關閉選單">
+          <X size={20} />
+        </button>
+      </div>
+      <div ref={bodyRef} className="flex min-h-0 flex-1 overflow-hidden px-2 pb-2 pt-1 sm:px-3 sm:pb-3">
+        <nav ref={leftRef} aria-label="功能" className="flex max-h-full w-24 shrink-0 flex-col self-start overflow-x-hidden overflow-y-auto min-[321px]:w-28 sm:w-[180px] lg:w-[200px]">
+          {NAV.map((group) => {
+            const Icon = group.icon;
+            const active = cur?.group.key === group.key;
+            const opened = openKey === group.key;
+            return (
+              <button
+                key={group.key}
+                type="button"
+                aria-expanded={opened}
+                aria-controls={MENU_PANEL_ID}
+                onClick={() => setOpenKey((prev) => (prev === group.key ? null : group.key))}
+                className={cn(
+                  "flex min-h-11 w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm font-medium sm:px-2",
+                  "shadow-[inset_0_0_0_2px_transparent]",
+                  active ? "bg-primary-soft text-primary" : "text-fg hover:bg-surface-2",
+                  opened && (active ? "shadow-[inset_0_0_0_2px_var(--primary)]" : "shadow-[inset_0_0_0_2px_var(--border-strong)]"),
+                )}
+              >
+                <Icon size={18} strokeWidth={1.75} aria-hidden className="hidden shrink-0 sm:block" />
+                <span className="min-w-0 flex-1 break-words">{group.label}</span>
+                <ChevronRight size={16} aria-hidden className="ml-auto hidden shrink-0 sm:block" />
+              </button>
+            );
+          })}
+        </nav>
+        <div className="mx-1 w-px shrink-0 self-stretch bg-border sm:mx-2" aria-hidden />
+        <div
+          ref={rightRef}
+          id={MENU_PANEL_ID}
+          role={openGroup ? "region" : undefined}
+          aria-label={openGroup?.label}
+          aria-hidden={openGroup ? undefined : true}
+          className="max-h-full min-w-0 flex-1 self-start overflow-x-hidden overflow-y-auto"
+        >
+          {openGroup && (
+            <div key={openGroup.key} className="menu-panel-in">
+              <MenuGroupLinks group={openGroup} currentHref={cur?.link.href} twoCol={desktop && TWO_COL_GROUPS.has(openGroup.key)} />
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -1,4 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
 
 const GROUPS = ["今日", "訂單", "商品與庫存", "官方商城", "烘焙與品質", "報表", "設定"] as const;
 const MORE_ITEMS = ["品牌系列與履歷", "電商報表", "風味描述", "研究專案", "前台 API"] as const;
@@ -168,8 +171,8 @@ test("功能選單：桌機、平板、手機都是左右兩欄，分類由上�
   const settings = left[6];
   expect(settings.y).toBeGreaterThan(today.y);
   const leftWidth = (await box(menu.getByRole("navigation", { name: "功能" }))).width;
-  expect(leftWidth).toBeGreaterThan(220);
-  expect(leftWidth).toBeLessThan(260);
+  expect(leftWidth).toBeGreaterThan(188);
+  expect(leftWidth).toBeLessThan(212);
 
   await groupButton(menu, "今日").click();
   const todo = await box(menu.getByRole("link", { name: "今日待辦" }));
@@ -183,8 +186,8 @@ test("功能選單：桌機、平板、手機都是左右兩欄，分類由上�
   menu = await openMenu(page);
   left = await expectLeftColumnStacked(menu);
   const tabletNav = (await box(menu.getByRole("navigation", { name: "功能" }))).width;
-  expect(tabletNav).toBeGreaterThan(180);
-  expect(tabletNav).toBeLessThan(220);
+  expect(tabletNav).toBeGreaterThan(168);
+  expect(tabletNav).toBeLessThan(192);
   await groupButton(menu, "設定").click();
   const payment = await box(menu.getByRole("link", { name: "收款資訊" }));
   const replies = await box(menu.getByRole("link", { name: "客服回覆範本" }));
@@ -371,6 +374,240 @@ test("功能選單：320px 寬仍完整顯示分類與較長項目名稱", async
   expect(await defaults.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+async function headerBox(page: Page) {
+  return box(page.getByRole("banner"));
+}
+
+async function menuButton(page: Page) {
+  return page.getByRole("button", { name: "開啟選單" });
+}
+
+async function expectFloatingPanel(page: Page, menu: Locator, width: number) {
+  const viewport = page.viewportSize()!;
+  const panel = await box(menu);
+  const header = await headerBox(page);
+  const button = await box(await menuButton(page));
+  expect(Math.abs(panel.width - width)).toBeLessThan(2);
+  expect(panel.x).toBeGreaterThanOrEqual(7);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.width - 7);
+  expect(panel.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(viewport.height - 23);
+  expect(panel.height).toBeLessThanOrEqual(561);
+  expect(button.y + button.height).toBeLessThanOrEqual(panel.y + 1);
+  expect(await page.locator(".bg-black\\/40").count()).toBe(0);
+  const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(pageOverflow).toBeLessThanOrEqual(1);
+  return panel;
+}
+
+test("功能選單：按鈕在品牌旁，展開為懸浮視窗且不蓋住頁首", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./");
+  const banner = page.getByRole("banner");
+  await expect(banner.getByRole("button", { name: "開啟選單" })).toBeVisible();
+  const logo = await box(banner.getByRole("link", { name: "ATA Coffee 首頁" }));
+  const button = await box(banner.getByRole("button", { name: "開啟選單" }));
+  const today = await box(banner.getByRole("link", { name: "今日", exact: true }));
+  expect(logo.x + logo.width).toBeLessThanOrEqual(button.x + 1);
+  expect(button.x + button.width).toBeLessThan(today.x);
+  expect(button.height).toBeGreaterThanOrEqual(44);
+
+  const menu = await openMenu(page);
+  const collapsed = await expectFloatingPanel(page, menu, 680);
+  expect(collapsed.height).toBeLessThan(500);
+  const leftBefore = await box(groupButton(menu, "今日"));
+  await groupButton(menu, "設定").click();
+  await expect(menu.getByRole("link", { name: "前台 API" })).toBeVisible();
+  const expanded = await expectFloatingPanel(page, menu, 680);
+  expect(expanded.height).toBeGreaterThan(collapsed.height);
+  expect(Math.abs(expanded.width - collapsed.width)).toBeLessThan(2);
+  const leftAfter = await box(groupButton(menu, "今日"));
+  expect(Math.abs(leftAfter.x - leftBefore.x)).toBeLessThan(2);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+test("功能選單：640px 平板不超出螢幕，寬度維持 560px", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.goto("./");
+  const menu = await openMenu(page);
+  const collapsed = await expectFloatingPanel(page, menu, 560);
+  await groupButton(menu, "設定").click();
+  await expect(menu.getByRole("link", { name: "收款資訊" })).toBeVisible();
+  const expanded = await expectFloatingPanel(page, menu, 560);
+  expect(Math.abs(expanded.x - collapsed.x)).toBeLessThan(2);
+  expect(Math.abs(expanded.width - collapsed.width)).toBeLessThan(2);
+});
+
+test("功能選單：手機寬度為螢幕減左右各 8px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./");
+  let menu = await openMenu(page);
+  await expectFloatingPanel(page, menu, 374);
+  await page.getByRole("button", { name: "關閉選單" }).click();
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  menu = await openMenu(page);
+  await expectFloatingPanel(page, menu, 304);
+});
+
+test("功能選單：再點選單、關閉、Esc 都會關閉並把焦點還給選單按鈕", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("./");
+  const button = await menuButton(page);
+
+  await openMenu(page);
+  await button.click();
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await page.waitForTimeout(150);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+
+  await openMenu(page);
+  await page.getByRole("button", { name: "關閉選單" }).click();
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(button).toBeFocused();
+
+  await openMenu(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
+
+test("功能選單：點擊視窗外只關閉選單，點右側項目會前往該頁", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("inventory/");
+  const more = page.getByRole("navigation", { name: "商品與庫存子功能" }).getByRole("button", { name: "更多" });
+  await expect(more).toBeVisible();
+  const menu = await openMenu(page);
+  await page.mouse.click(1240, 760);
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+  await expect(page.getByRole("navigation", { name: "商品與庫存子功能" }).getByRole("link", { name: "品牌系列與履歷" })).toHaveCount(0);
+
+  const reopened = await openMenu(page);
+  await groupButton(reopened, "訂單").click();
+  await reopened.getByRole("link", { name: "訂單列表" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("訂單管理");
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+});
+
+test("功能選單：點擊頁首空白、帳號、品牌或今日只關閉選單", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("inventory/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+  const banner = page.getByRole("banner");
+  const button = banner.getByRole("button", { name: "開啟選單" });
+
+  await openMenu(page);
+  const account = await box(banner.getByRole("button", { name: "帳號選單" }));
+  await page.mouse.click(account.x + account.width / 2, account.y + account.height / 2);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(page.getByRole("menu", { name: "帳號" })).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+
+  await openMenu(page);
+  const header = await box(banner);
+  await page.mouse.click(header.x + header.width / 2, header.y + header.height / 2);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+
+  await openMenu(page);
+  const logo = await box(banner.getByRole("link", { name: "ATA Coffee 首頁" }));
+  await page.mouse.click(logo.x + logo.width / 2, logo.y + logo.height / 2);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+  await expect(page).toHaveURL(/inventory\/?$/);
+
+  await openMenu(page);
+  const today = await box(banner.getByRole("link", { name: "今日", exact: true }));
+  await page.mouse.click(today.x + today.width / 2, today.y + today.height / 2);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");
+  await expect(page).toHaveURL(/inventory\/?$/);
+
+  await openMenu(page);
+  await button.click();
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+  await page.waitForTimeout(150);
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+});
+
+test("功能選單：高度不足時內容在視窗內捲動，關閉按鈕仍固定可見", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("./");
+  const menu = await openMenu(page);
+  await groupButton(menu, "設定").click();
+  await expect(menu.getByRole("link", { name: "前台 API" })).toBeVisible();
+  const close = page.getByRole("button", { name: "關閉選單" });
+  await expect(close).toBeVisible();
+  const closeBefore = await box(close);
+  const right = menu.locator("#menu-group-panel");
+  const metrics = await right.evaluate((el) => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+  await right.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  const closeAfter = await box(close);
+  expect(Math.abs(closeAfter.y - closeBefore.y)).toBeLessThan(2);
+  await expect(close).toBeVisible();
+  await expectFloatingPanel(page, menu, 560);
+});
+
+async function ensureViewer(email: string) {
+  if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    throw new Error("拒絕執行：測試必須連線 Firebase 模擬器");
+  }
+  if (!getApps().length) initializeApp({ projectId: "demo-ata-coffee" });
+  const auth = getAuth();
+  const existing = await auth.getUserByEmail(email).catch(() => null);
+  const user = existing ?? (await auth.createUser({ email, password: "ata-demo-2026", emailVerified: true }));
+  await getFirestore().collection("admins").doc(user.uid).set({
+    email,
+    name: "唯讀示範",
+    role: "VIEWER",
+    createdAt: "2026-12-01T00:00:00.000Z",
+  });
+}
+
+test("功能選單：320px 唯讀帳號頁首完整顯示且點擊區至少 44px", async ({ page }) => {
+  await ensureViewer("viewer-menu@ata.local");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("./");
+  await page.getByRole("button", { name: "帳號選單" }).click();
+  await page.getByRole("menuitem", { name: "登出" }).click();
+  await expect(page.getByLabel("電子郵件")).toBeVisible();
+  await page.getByLabel("電子郵件").fill("viewer-menu@ata.local");
+  await page.getByLabel("密碼").fill("ata-demo-2026");
+  await page.getByRole("button", { name: "登入", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/早安|午安|晚安/);
+  await expect(page.getByText("唯讀模式")).toBeVisible();
+
+  const header = page.getByRole("banner");
+  const logo = header.getByRole("link", { name: "ATA Coffee 首頁" });
+  const menuBtn = header.getByRole("button", { name: "開啟選單" });
+  const today = header.getByRole("link", { name: "今日", exact: true });
+  const readonly = header.getByText("唯讀模式");
+  const account = header.getByRole("button", { name: "帳號選單" });
+  for (const item of [logo, menuBtn, today, readonly, account]) {
+    await expect(item).toBeVisible();
+    const itemBox = await box(item);
+    expect(itemBox.x).toBeGreaterThanOrEqual(0);
+    expect(itemBox.x + itemBox.width).toBeLessThanOrEqual(320);
+    expect(itemBox.height).toBeGreaterThanOrEqual(item === readonly ? 20 : 44);
+  }
+  expect((await box(menuBtn)).x).toBeGreaterThan((await box(logo)).x);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+
+  const menu = await openMenu(page);
+  await expectFloatingPanel(page, menu, 304);
+  await expect(menu.getByRole("button", { name: "關閉選單" })).toBeVisible();
 });
 
 test("功能選單以外：子功能列與設定頁仍保留更多", async ({ page }) => {

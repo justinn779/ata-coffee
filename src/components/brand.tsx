@@ -8,7 +8,7 @@ const bp = process.env.NEXT_PUBLIC_BASE_PATH || "";
  */
 export function BrandMark({ compact = false, large = false }: { compact?: boolean; large?: boolean }) {
   return (
-    <Link href="/" className="flex min-w-0 shrink items-center gap-2.5" aria-label="ATA Coffee 首頁">
+    <Link href="/" className="flex min-h-11 min-w-0 shrink-0 items-center gap-2.5" aria-label="ATA Coffee 首頁">
       {compact ? (
         <img src={`${bp}/icons/icon-192.png`} alt="ATA Coffee" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full border border-border" />
       ) : large ? (
