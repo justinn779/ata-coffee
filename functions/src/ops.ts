@@ -295,7 +295,7 @@ export const OPS = {
     }),
     async (i, ctx) => {
       const r = await tx(ctx, (t) => receiveGreenPurchase(t, i, ctx.actor));
-      return { id: r.greenLot.id, lotId: r.lot.id };
+      return { id: r.greenLot.id, lotId: r.lot.id, coffeeId: r.greenLot.coffeeId };
     },
   ),
   "green.update": op(z.object({ id: docId("生豆批次"), ...greenFields, coffeeId: docId("咖啡豆") }), ({ id, ...i }, ctx) =>

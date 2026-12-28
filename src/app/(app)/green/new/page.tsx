@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { nowTaipeiLocal, toTaipeiLocalInput, todayTaipei } from "@/lib/time";
 import { callOp, opAction } from "@/lib/api";
 import { useCol, useDocument, type Row } from "@/lib/data";
@@ -110,10 +110,11 @@ export default function NewGreenPage() {
       suppliers={suppliers.data}
       locations={locations.data}
       next={next}
-      onDone={(lotId, coffeeId) => {
+      onDone={(lotId, coffeeId, greenLotId) => {
         if (next && next.startsWith("/") && !next.startsWith("//")) {
           const join = next.includes("?") ? "&" : "?";
-          router.push(coffeeId ? `${next}${join}coffee=${coffeeId}` : next);
+          const extra = [coffeeId ? `coffee=${encodeURIComponent(coffeeId)}` : "", greenLotId ? `green=${encodeURIComponent(greenLotId)}` : ""].filter(Boolean).join("&");
+          router.push(extra ? `${next}${join}${extra}` : next);
           return;
         }
         router.push(`/inventory/lot/?id=${lotId}`);
@@ -147,7 +148,7 @@ function GreenReceiveForm({
   suppliers: Row[];
   locations: Row[];
   next: string | null;
-  onDone: (lotId: string, coffeeId: string | null) => void;
+  onDone: (lotId: string, coffeeId: string | null, greenLotId: string | null) => void;
 }) {
   const restock = mode === "restock";
   const copy = mode === "copy";
@@ -199,14 +200,15 @@ function GreenReceiveForm({
     if (!name) return null;
     return allCoffees.find((c) => !c.archivedAt && String(c.nameZh).trim() === name) ?? null;
   }, [allCoffees, beanMode, newDraft.nameZh]);
-  const coffeeChanged = copy && beanMode === "existing" && coffee && COFFEE_KEYS.some((k) => s(coffee[k]) !== existingDraft[k]);
   const selectedCoffee = allCoffees.find((c) => c.id === existingId);
+  const coffeeChanged = copy && beanMode === "existing" && selectedCoffee && COFFEE_KEYS.some((k) => s(selectedCoffee[k]) !== existingDraft[k]);
+  const hydratedCoffeeId = useRef<string | null>(null);
   useEffect(() => {
-    if (coffee) setExistingDraft(coffeeFrom(coffee));
-  }, [coffee]);
-  useEffect(() => {
-    if (selectedCoffee) setExistingDraft(coffeeFrom(selectedCoffee));
-  }, [selectedCoffee]);
+    const src = selectedCoffee ?? (coffee && coffee.id === existingId ? coffee : null);
+    if (!existingId || !src || hydratedCoffeeId.current === existingId) return;
+    setExistingDraft(coffeeFrom(src));
+    hydratedCoffeeId.current = existingId;
+  }, [coffee, existingId, selectedCoffee]);
 
   if (loading) return <p className="text-sm text-muted">載入中…</p>;
   if ((copy || restock) && !source) return <Notice tone="warning">找不到這筆生豆採購（可能已被刪除）。</Notice>;
@@ -230,19 +232,23 @@ function GreenReceiveForm({
         toast("請填寫採購數量、實際入庫數量與單價", "error");
         return;
       }
+      if (coffeeChanged && !asNew) {
+        toast("豆子資料已修改。直接入庫不會改原本的豆子，也不會保留這些修改。請按「存成新豆子」，或把豆子資料改回原值。", "error");
+        return;
+      }
       const payload: Record<string, unknown> = {
         ...form,
         coffeeId: useNew ? null : existingId,
         restockOfGreenLotId: restock ? source?.id : null,
         newCoffee: useNew ? { ...(asNew ? existingDraft : newDraft), nameZh: (asNew ? existingDraft.nameZh : newDraft.nameZh).trim() } : null,
       };
-      const r = await callOp<{ id: string; lotId: string }>("green.receive", payload);
+      const r = await callOp<{ id: string; lotId: string; coffeeId?: string }>("green.receive", payload);
       if (!r.ok) {
         toast(r.error, "error");
         return;
       }
       toast("生豆已入庫");
-      onDone(r.data!.lotId, useNew ? null : existingId);
+      onDone(r.data!.lotId, r.data!.coffeeId ?? (useNew ? null : existingId), r.data!.id);
     } finally {
       setPending(false);
     }
@@ -314,7 +320,7 @@ function GreenReceiveForm({
           {coffeeChanged && (
             <Notice tone="warning">
               <span className="flex flex-wrap items-center justify-between gap-3">
-                你改了豆子本身的資料。若直接儲存會改到原本的豆子；建議存成新豆子，已填內容會保留。
+                你改了豆子本身的資料。直接按「入庫」不會改原本的豆子，這些修改也不會帶入。請按「存成新豆子」以保留修改。
                 <button type="button" className="min-h-11 rounded-lg bg-primary px-3 text-sm text-primary-fg" onClick={() => void submit(true)}>
                   存成新豆子
                 </button>
@@ -352,7 +358,7 @@ function GreenReceiveForm({
                   <input className={field} value={draft[k]} onChange={(e) => setDraft({ [k]: e.target.value })} disabled={restock} />
                 </label>
               ))}
-              {beanMode === "existing" && !restock && <p className="sm:col-span-2 text-xs text-muted">修改豆子資料會套用到同一支豆子的所有批次。複製時若有改豆子資料，請改存成新豆子。</p>}
+              {beanMode === "existing" && !restock && <p className="sm:col-span-2 text-xs text-muted">{copy ? "複製時修改豆子資料不會寫回原本的豆子。若要保留修改，請存成新豆子。" : "修改豆子資料會套用到同一支豆子的所有批次。"}</p>}
             </div>
           )}
         </section>

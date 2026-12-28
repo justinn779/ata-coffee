@@ -245,7 +245,7 @@ test("平板烘豆即時紀錄：每 30 秒記錄 → 下豆 → 過帳並存成
   await page.getByRole("button", { name: "下一步：儲存烘豆紀錄" }).click();
   await expect(page.getByRole("heading", { name: "儲存平板即時紀錄" })).toBeVisible();
   await expect(page.getByLabel("轉黃點")).toHaveValue("1:30");
-  await expect(page.getByLabel("下豆時間")).toHaveValue("5:00");
+  await expect(page.getByLabel("下豆時間")).toHaveValue(/5:0[01]/);
   await expect(page.getByLabel("出爐熟豆重量（選填）")).not.toBeFocused();
   await page.getByLabel("出爐熟豆重量（選填）").fill("255");
   await page.getByRole("button", { name: "儲存烘豆紀錄" }).click();

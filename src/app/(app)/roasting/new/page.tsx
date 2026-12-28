@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { fmtSec, nowTaipeiLocal, toTaipeiLocalInput } from "@/lib/time";
 import { opAction } from "@/lib/api";
@@ -30,6 +30,7 @@ export default function NewRoastPage() {
   const costs = useCol(copy ? "costEntries" : null, [["roastBatchId", copy]]);
   const fromLive = useQS("live") === "1";
   const here = `/roasting/new/${sp.toString() ? `?${sp.toString()}` : ""}`;
+  const draftPatch = useMemo(() => (coffee || green ? { ...(coffee ? { coffeeId: coffee } : {}), ...(green ? { greenLotId: green } : {}) } : undefined), [coffee, green]);
   const [live] = useState(() => {
     if (!fromLive || typeof window === "undefined") return null;
     const d = loadLive();
@@ -129,6 +130,8 @@ export default function NewRoastPage() {
               <EntityForm
                 key={`${greens.length}-${b?.updatedAt ?? ""}-${coffee ?? ""}-${green ?? ""}`}
                 draftKey={live ? undefined : pending ? `roast-edit-${b.id}` : b ? undefined : "roast-new"}
+                autoRestoreDraft={!!pending && !!(coffee || green)}
+                draftPatch={pending ? draftPatch : undefined}
                 submitLabel={edit ? (pending ? "儲存補資料" : "儲存修改") : "儲存烘豆紀錄"}
                 successMessage={edit ? "已更新烘焙批次" : "烘焙批次已建立"}
                 defaultValues={defaults}

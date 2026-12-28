@@ -107,9 +107,10 @@ describe("烘豆重量選填與待補資料", () => {
 describe("生豆進貨可建立新豆子，複製加貨另開批次", () => {
   it("新豆子可在進貨時建立，同名只提醒不擋", async () => {
     const f = await baseFixture();
-    const first = await op<{ id: string; lotId: string }>("green.receive", { newCoffee: { nameZh: "新豆款" }, purchaseDate: "2026-11-01", receivedAt: "2026-11-02T10:00", purchasedWeightG: "1000", receivedWeightG: "1000", unitPricePerKg: "500" });
+    const first = await op<{ id: string; lotId: string; coffeeId: string }>("green.receive", { newCoffee: { nameZh: "新豆款" }, purchaseDate: "2026-11-01", receivedAt: "2026-11-02T10:00", purchasedWeightG: "1000", receivedWeightG: "1000", unitPricePerKg: "500" });
     const lot = (await db.collection(C.greenLots).doc(first.id).get()).data()!;
     expect(lot.coffeeName).toBe("新豆款");
+    expect(first.coffeeId).toBe(lot.coffeeId);
     const second = await op<{ id: string; warnings?: string[] }>("green.receive", { newCoffee: { nameZh: "新豆款" }, purchaseDate: "2026-11-03", receivedAt: "2026-11-03T10:00", purchasedWeightG: "800", receivedWeightG: "800", unitPricePerKg: "520" });
     expect(second.id).toBeTruthy();
     const coffees = await docs(C.coffees);
