@@ -34,6 +34,17 @@ async function box(locator: Locator) {
   return value!;
 }
 
+async function waitForMenuPanelSettled(menu: Locator) {
+  const panel = menu.locator(".menu-panel-in");
+  await expect(panel).toBeAttached();
+  await panel.evaluate(async (el) => {
+    if (el.getAnimations().length === 0) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+    await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 async function tabName(page: Page) {
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
@@ -189,6 +200,7 @@ test("功能選單：桌機、平板、手機都是左右兩欄，分類由上�
   expect(tabletNav).toBeGreaterThan(168);
   expect(tabletNav).toBeLessThan(192);
   await groupButton(menu, "設定").click();
+  await waitForMenuPanelSettled(menu);
   const payment = await box(menu.getByRole("link", { name: "收款資訊" }));
   const replies = await box(menu.getByRole("link", { name: "客服回覆範本" }));
   expect(Math.abs(payment.x - replies.x)).toBeLessThan(2);
@@ -224,6 +236,7 @@ test("功能選單：桌機右側項目較多時先排完第一欄再排第二�
   await page.goto("./");
   const menu = await openMenu(page);
   await groupButton(menu, "官方商城").click();
+  await waitForMenuPanelSettled(menu);
   const first = await box(menu.getByRole("link", { name: "商城總覽" }));
   const second = await box(menu.getByRole("link", { name: "付款對帳" }));
   const fifth = await box(menu.getByRole("link", { name: "優惠" }));
@@ -233,6 +246,7 @@ test("功能選單：桌機右側項目較多時先排完第一欄再排第二�
   expect(Math.abs(fifth.y - first.y)).toBeLessThan(8);
 
   await groupButton(menu, "設定").click();
+  await waitForMenuPanelSettled(menu);
   const daily = await box(menu.getByText("每天會用"));
   const payment = await box(menu.getByRole("link", { name: "收款資訊" }));
   const ops = await box(menu.getByText("營運資料"));
