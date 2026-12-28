@@ -77,7 +77,9 @@ test("庫存批次頁與帳本", async ({ page }) => {
 test("回上一層：子頁面回到列表，列表頁沒有返回、由今日回到待辦", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "開啟選單" }).click();
-  await page.getByRole("dialog", { name: "主選單" }).getByRole("link", { name: "整批盤點" }).click();
+  const menu = page.getByRole("dialog", { name: "主選單" });
+  await menu.getByRole("button", { name: "商品與庫存" }).click();
+  await menu.getByRole("link", { name: "整批盤點" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("整批盤點");
   await page.getByRole("navigation", { name: "商品與庫存子功能" }).getByRole("link", { name: "庫存", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("庫存中心");

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { cn } from "./ui";
 import { BrandMark } from "./brand";
@@ -72,18 +72,64 @@ function Shell({ path, search, user, logout, children }: { path: string; search:
   );
 }
 
+const MENU_GAP_X = 32;
+const MENU_GAP_Y = 16;
+
+function menuColumnCount() {
+  if (window.matchMedia("(min-width: 1024px)").matches) return 3;
+  if (window.matchMedia("(min-width: 640px)").matches) return 2;
+  return 1;
+}
+
+type MenuPlacement = { height: number; items: Array<{ top: number; left: number; width: number }> };
+
 function MainMenu({ path, search, onClose }: { path: string; search: string; onClose: () => void }) {
   const cur = findNav(path, search);
-  const [moreOpen, setMoreOpen] = useState<Record<string, boolean>>({});
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
-  const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 639px)");
-    const apply = () => setNarrow(query.matches);
-    apply();
-    query.addEventListener("change", apply);
-    return () => query.removeEventListener("change", apply);
-  }, []);
+  const navRef = useRef<HTMLElement>(null);
+  const sectionRefs = useRef<Array<HTMLElement | null>>([]);
+  const [placed, setPlaced] = useState<MenuPlacement | null>(null);
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const layout = () => {
+      const width = nav.clientWidth;
+      const cols = menuColumnCount();
+      const colWidth = cols === 1 ? width : (width - MENU_GAP_X * (cols - 1)) / cols;
+      const colHeights = Array.from({ length: cols }, () => 0);
+      const items = NAV.map((_, index) => {
+        const col = index % cols;
+        const top = colHeights[col];
+        const left = col * (colWidth + MENU_GAP_X);
+        const height = sectionRefs.current[index]?.offsetHeight ?? 0;
+        colHeights[col] = top + height + MENU_GAP_Y;
+        return { top, left, width: colWidth };
+      });
+      const height = Math.max(0, ...colHeights) - MENU_GAP_Y;
+      setPlaced((prev) => {
+        if (prev && prev.height === height && prev.items.length === items.length && prev.items.every((item, i) => item.top === items[i].top && item.left === items[i].left && item.width === items[i].width)) {
+          return prev;
+        }
+        return { height, items };
+      });
+    };
+
+    layout();
+    const observer = new ResizeObserver(layout);
+    observer.observe(nav);
+    for (const section of sectionRefs.current) if (section) observer.observe(section);
+    const queries = [window.matchMedia("(min-width: 640px)"), window.matchMedia("(min-width: 1024px)")];
+    for (const query of queries) query.addEventListener("change", layout);
+    window.addEventListener("resize", layout);
+    return () => {
+      observer.disconnect();
+      for (const query of queries) query.removeEventListener("change", layout);
+      window.removeEventListener("resize", layout);
+    };
+  }, [groupOpen]);
+
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="主選單">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
@@ -95,58 +141,33 @@ function MainMenu({ path, search, onClose }: { path: string; search: string; onC
               <X size={20} />
             </button>
           </div>
-          <nav aria-label="功能" className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-            {NAV.map((group) => {
+          <nav
+            ref={navRef}
+            aria-label="功能"
+            className={cn("relative overflow-x-hidden", !placed && "grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3")}
+            style={placed ? { height: placed.height } : undefined}
+          >
+            {NAV.map((group, index) => {
               const Icon = group.icon;
               const active = cur?.group.key === group.key;
-              const moreShown = moreOpen[group.key] ?? (active && !!cur?.more);
-              const opened = groupOpen[group.key] ?? (narrow ? active : true);
+              const opened = !!groupOpen[group.key];
+              const box = placed?.items[index];
               return (
-                <section key={group.key} aria-label={group.label}>
+                <section
+                  key={group.key}
+                  ref={(node) => {
+                    sectionRefs.current[index] = node;
+                  }}
+                  aria-label={group.label}
+                  className="min-w-0"
+                  style={box ? { position: "absolute", top: box.top, left: box.left, width: box.width } : undefined}
+                >
                   <button type="button" aria-expanded={opened} onClick={() => setGroupOpen((prev) => ({ ...prev, [group.key]: !opened }))} className={cn("flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-medium", active ? "bg-primary-soft text-primary" : "text-fg hover:bg-surface-2")}>
                     <Icon size={18} strokeWidth={1.75} aria-hidden />
                     {group.label}
                     <ChevronDown size={16} aria-hidden className={cn("ml-auto transition-transform", opened && "rotate-180")} />
                   </button>
-                  {opened && group.sections.map((section) => (
-                    <div key={section.title ?? group.key} className="mt-1">
-                      {section.title && <p className="px-3 pt-2 text-[13px] text-muted">{section.title}</p>}
-                      <ul>
-                        {section.links.map((link) => (
-                          <li key={link.href}>
-                            <MenuLink href={link.href} current={cur?.link.href === link.href}>
-                              {link.label}
-                            </MenuLink>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                  {opened && group.more.length > 0 && (
-                    <div className="mt-1">
-                      <button
-                        type="button"
-                        aria-expanded={moreShown}
-                        aria-current={active && cur?.more ? "true" : undefined}
-                        onClick={() => setMoreOpen((prev) => ({ ...prev, [group.key]: !moreShown }))}
-                        className={cn("flex min-h-11 w-full items-center gap-1 rounded-lg px-3 text-sm", active && cur?.more ? "font-medium text-primary" : "text-fg/80 hover:bg-surface-2")}
-                      >
-                        更多
-                        <ChevronDown size={16} aria-hidden className={cn("transition-transform", moreShown && "rotate-180")} />
-                      </button>
-                      {moreShown && (
-                        <ul>
-                          {group.more.map((link) => (
-                            <li key={link.href}>
-                              <MenuLink href={link.href} current={cur?.link.href === link.href}>
-                                {link.label}
-                              </MenuLink>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
+                  {opened && <MenuGroupLinks group={group} currentHref={cur?.link.href} />}
                 </section>
               );
             })}
@@ -154,6 +175,45 @@ function MainMenu({ path, search, onClose }: { path: string; search: string; onC
         </div>
       </div>
     </div>
+  );
+}
+
+function MenuGroupLinks({ group, currentHref }: { group: NavGroup; currentHref?: string }) {
+  const lastSection = group.sections.length - 1;
+  return (
+    <>
+      {group.sections.map((section, index) => {
+        const links = group.key !== "settings" && index === lastSection ? [...section.links, ...group.more] : section.links;
+        return (
+          <div key={section.title ?? group.key} className="mt-1">
+            {section.title && <p className="px-3 pt-2 text-[13px] text-muted">{section.title}</p>}
+            <ul>
+              {links.map((link) => (
+                <li key={link.href}>
+                  <MenuLink href={link.href} current={currentHref === link.href}>
+                    {link.label}
+                  </MenuLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {group.key === "settings" && group.more.length > 0 && (
+        <div className="mt-1">
+          <div role="separator" className="mx-3 my-2 border-t border-border" />
+          <ul>
+            {group.more.map((link) => (
+              <li key={link.href}>
+                <MenuLink href={link.href} current={currentHref === link.href}>
+                  {link.label}
+                </MenuLink>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   );
 }
 
