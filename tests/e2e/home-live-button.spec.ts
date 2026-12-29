@@ -95,7 +95,7 @@ async function assertHomeButtonLayout(page: Page, width: number, height: number,
   await expect(shortcuts.getByRole("link", { name: "＋訂單" })).toBeVisible();
   await expect(shortcuts.getByRole("link", { name: "＋分裝" })).toBeVisible();
   await expect(shortcuts.getByRole("link", { name: "＋烘豆" })).toBeVisible();
-  await expect(shortcuts.getByRole("link", { name: "＋杯測" })).toBeVisible();
+  await expect(shortcuts.getByRole("link", { name: "＋杯測" })).toHaveCount(0);
   await expect(shortcuts.getByRole("link", { name: /平板烘豆|繼續上次紀錄/ })).toHaveCount(0);
 }
 

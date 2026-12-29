@@ -3,9 +3,10 @@
 import { Suspense, useEffect, useState } from "react";
 import { useCol, useDocument } from "@/lib/data";
 import { callOp } from "@/lib/api";
-import { useQS, Loading } from "@/lib/page";
+import { useQS, Loading, ErrorBox } from "@/lib/page";
 import { toast } from "@/components/toast";
 import { ActionDialog } from "@/components/action-dialog";
+import { StoreBackLink, StoreListBackLink } from "@/components/page-links";
 import { Badge, Button, Card, CardBody, LinkButton, Notice, PageHeader, SimpleTable, A } from "@/components/ui";
 import { fmtDateTime } from "@/lib/time";
 import { inputCls, labelCls, local, PAGE_KEY, SECTION_TYPE, UploadButton } from "../_shared";
@@ -28,6 +29,7 @@ function List() {
           </>
         }
       />
+      <StoreBackLink />
       <Card>
         <SimpleTable
           head={["區塊", "標題", "排序", "狀態", "發布時間", ""]}
@@ -69,7 +71,31 @@ function Edit({ id }: { id: string }) {
     const d = doc.data;
     setF({ type: d?.type ?? "HERO", key: d?.key ?? "story", order: String(d?.order ?? 0), enabled: d?.enabled ?? true, draft: { ...BLANK, ...(d?.draft ?? {}), startAt: local(d?.draft?.startAt), endAt: local(d?.draft?.endAt) } });
   }, [doc.loading, doc.data, f, isNew]);
-  if (!f) return <Loading />;
+  const back = <StoreListBackLink href="/store/content/" label="首頁與內容" />;
+  if (doc.error) {
+    return (
+      <>
+        {back}
+        <ErrorBox message={doc.error} />
+      </>
+    );
+  }
+  if (!isNew && !doc.loading && !doc.data) {
+    return (
+      <>
+        {back}
+        <Notice tone="danger">找不到這個區塊</Notice>
+      </>
+    );
+  }
+  if (!f) {
+    return (
+      <>
+        {back}
+        <Loading />
+      </>
+    );
+  }
   const d = f.draft;
   const setD = (k: keyof typeof BLANK, v: unknown) => setF({ ...f, draft: { ...d, [k]: v } });
   const t = f.type;
@@ -87,6 +113,7 @@ function Edit({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={isNew ? "新增區塊" : `編輯：${t === "PAGE" ? PAGE_KEY[f.key] : SECTION_TYPE[t]}`} back={{ href: "/store/content/", label: "首頁與內容" }} actions={!isNew && <LinkButton variant="outline" target="_blank" href={preview}>預覽草稿</LinkButton>} />
+      {back}
       {t === "PAGE" && ["privacy", "terms", "returns", "guide"].includes(f.key) && <Notice tone="warning">法規相關頁面（隱私權、退換貨、購物須知）請由商家確認內容是否符合消費者保護法、個人資料保護法與食品相關規範後再發布。</Notice>}
       <Card className="mt-4">
         <CardBody className="grid gap-4 md:grid-cols-2">
@@ -226,7 +253,14 @@ function Page() {
 }
 export default function Content() {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense
+      fallback={
+        <>
+          <StoreListBackLink href="/store/content/" label="首頁與內容" />
+          <Loading />
+        </>
+      }
+    >
       <Page />
     </Suspense>
   );

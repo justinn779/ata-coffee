@@ -5,6 +5,7 @@ import { fmtDbDate } from "@/lib/time";
 import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { DataTable } from "@/components/data-table";
+import { PageLinks } from "@/components/page-links";
 import { A, Badge, Card, CardHeader, LinkButton, PageHeader, SimpleTable } from "@/components/ui";
 
 export default function GreenPage() {
@@ -17,6 +18,7 @@ export default function GreenPage() {
   return (
     <>
       <PageHeader title="生豆進貨" description="每個採購批次固定其入庫成本，並透過庫存帳本追蹤每一筆領料。新豆子可直接在進貨時建立。" actions={<LinkButton href="/green/new/">＋ 新增生豆進貨</LinkButton>} />
+      <PageLinks links={[{ href: "/settings/?s=suppliers", label: "供應商" }]} />
       <Guard loading={g.loading || coffees.loading} error={g.error ?? coffees.error}>
         {() => (
           <div className="grid gap-6">

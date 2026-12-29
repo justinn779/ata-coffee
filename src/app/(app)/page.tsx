@@ -255,7 +255,6 @@ export default function Dashboard() {
           <LinkButton href="/orders/new/" variant="outline" className="h-11">＋訂單</LinkButton>
           <LinkButton href="/production/new/" variant="outline" className="h-11">＋分裝</LinkButton>
           <LinkButton href="/roasting/new/" variant="outline" className="h-11">＋烘豆</LinkButton>
-          <LinkButton href="/cupping/new/" variant="outline" className="h-11">＋杯測</LinkButton>
         </section>
       )}
     </div>

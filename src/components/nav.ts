@@ -1,13 +1,16 @@
 import { BarChart3, Bean, House, Settings, ShoppingBag, Store, Tag, type LucideIcon } from "lucide-react";
+import { isSettingOverview, resolveSettingQuery, settingGroupFor, settingOverviewHref } from "../lib/settings-sections";
 
 export type NavLink = { href: string; label: string };
 export type NavSection = { title?: string; links: NavLink[] };
+export type HiddenNav = { href: string; label: string; sourceHref: string };
 export type NavGroup = {
   key: string;
   label: string;
   icon: LucideIcon;
   sections: NavSection[];
   more: NavLink[];
+  hidden: HiddenNav[];
 };
 
 /** 選單依每天的工作分群。網址維持原樣，舊書籤仍指向同一頁。 */
@@ -18,6 +21,7 @@ export const NAV: NavGroup[] = [
     icon: House,
     sections: [{ links: [{ href: "/", label: "今日待辦" }] }],
     more: [],
+    hidden: [],
   },
   {
     key: "orders",
@@ -29,6 +33,7 @@ export const NAV: NavGroup[] = [
       { href: "/customers/", label: "顧客" },
     ] }],
     more: [],
+    hidden: [],
   },
   {
     key: "stock",
@@ -37,40 +42,45 @@ export const NAV: NavGroup[] = [
     sections: [{ links: [
       { href: "/products/", label: "商品" },
       { href: "/inventory/", label: "庫存" },
-      { href: "/inventory/count/", label: "整批盤點" },
-      { href: "/inventory/ledger/", label: "庫存帳本" },
     ] }],
-    more: [{ href: "/series/", label: "品牌系列與履歷" }],
+    more: [],
+    hidden: [
+      { href: "/inventory/count/", label: "整批盤點", sourceHref: "/inventory/" },
+      { href: "/inventory/ledger/", label: "庫存帳本", sourceHref: "/inventory/" },
+      { href: "/series/", label: "品牌系列與履歷", sourceHref: "/products/" },
+    ],
   },
   {
     key: "store",
     label: "官方商城",
     icon: Store,
-    sections: [{ links: [
-      { href: "/store/", label: "商城總覽" },
-      { href: "/store/payments/", label: "付款對帳" },
-      { href: "/store/products/", label: "商城商品" },
-      { href: "/store/preorders/", label: "預購" },
-      { href: "/store/promotions/", label: "優惠" },
-      { href: "/store/content/", label: "首頁與內容" },
-      { href: "/store/settings/", label: "商城設定" },
-    ] }],
-    more: [{ href: "/store/reports/", label: "電商報表" }],
+    sections: [{ links: [{ href: "/store/", label: "商城總覽" }] }],
+    more: [],
+    hidden: [
+      { href: "/store/payments/", label: "付款對帳", sourceHref: "/store/" },
+      { href: "/store/products/", label: "商城商品", sourceHref: "/store/" },
+      { href: "/store/preorders/", label: "預購", sourceHref: "/store/" },
+      { href: "/store/promotions/", label: "優惠", sourceHref: "/store/" },
+      { href: "/store/content/", label: "首頁與內容", sourceHref: "/store/" },
+      { href: "/store/settings/", label: "商城設定", sourceHref: "/store/" },
+      { href: "/store/reports/", label: "電商報表", sourceHref: "/store/" },
+    ],
   },
   {
     key: "craft",
     label: "烘焙與品質",
     icon: Bean,
     sections: [{ links: [
-      { href: "/green/", label: "生豆採購" },
+      { href: "/green/", label: "生豆進貨" },
       { href: "/roasting/", label: "烘豆" },
       { href: "/production/", label: "分裝" },
-      { href: "/cupping/", label: "杯測" },
-      { href: "/brewing/", label: "手沖" },
     ] }],
-    more: [
-      { href: "/flavors/", label: "風味描述" },
-      { href: "/research/", label: "研究專案" },
+    more: [],
+    hidden: [
+      { href: "/cupping/", label: "杯測", sourceHref: "/roasting/" },
+      { href: "/brewing/", label: "手沖", sourceHref: "/roasting/" },
+      { href: "/flavors/", label: "風味描述", sourceHref: "/roasting/" },
+      { href: "/research/", label: "研究專案", sourceHref: "/roasting/" },
     ],
   },
   {
@@ -79,35 +89,19 @@ export const NAV: NavGroup[] = [
     icon: BarChart3,
     sections: [{ links: [{ href: "/reports/", label: "成本與報表" }] }],
     more: [],
+    hidden: [],
   },
   {
     key: "settings",
     label: "設定",
     icon: Settings,
-    sections: [
-      { title: "每天會用", links: [
-        { href: "/settings/?s=payment", label: "收款資訊" },
-        { href: "/settings/?s=replies", label: "客服回覆範本" },
-        { href: "/settings/?s=notify", label: "通知" },
-      ] },
-      { title: "營運資料", links: [
-        { href: "/settings/?s=suppliers", label: "供應商" },
-        { href: "/settings/?s=materials", label: "包材品項" },
-        { href: "/settings/?s=locations", label: "儲位" },
-        { href: "/settings/?s=roasters", label: "烘豆機" },
-        { href: "/settings/?s=equipment", label: "沖煮器材" },
-        { href: "/settings/?s=templates", label: "評分模板" },
-        { href: "/settings/?s=brand", label: "品牌素材" },
-        { href: "/settings/?s=defaults", label: "系統預設與預警" },
-      ] },
-      { title: "帳號與安全", links: [
-        { href: "/settings/?s=account", label: "個人帳號" },
-        { href: "/settings/?s=admins", label: "管理員" },
-        { href: "/settings/?s=audit", label: "操作紀錄" },
-        { href: "/settings/?s=data", label: "匯出與備份" },
-      ] },
-    ],
-    more: [{ href: "/settings/?s=api", label: "前台 API" }],
+    sections: [{ links: [
+      { href: "/settings/?s=daily", label: "常用設定" },
+      { href: "/settings/?s=ops", label: "營運資料" },
+      { href: "/settings/?s=security", label: "帳號與安全" },
+    ] }],
+    more: [],
+    hidden: [],
   },
 ];
 
@@ -128,35 +122,68 @@ export function primaryLinks(group: NavGroup): NavLink[] {
   return group.sections.flatMap((section) => section.links);
 }
 
-/** 功能選單右側列出該分類全部項目（含原本收在 more 的連結）。 */
+/** 功能選單右側列出該分類全部項目。 */
 export function groupMenuLinks(group: NavGroup): NavLink[] {
   return [...primaryLinks(group), ...group.more];
 }
 
-export function findNav(path: string, search = ""): { group: NavGroup; link: NavLink; more: boolean } | undefined {
+export function isDirectGroup(group: NavGroup) {
+  return groupMenuLinks(group).length === 1;
+}
+
+export function groupDirectHref(group: NavGroup) {
+  return groupMenuLinks(group)[0]?.href;
+}
+
+export function menuEntryCount() {
+  return NAV.reduce((sum, group) => sum + groupMenuLinks(group).length, 0);
+}
+
+function matchScore(current: string, params: URLSearchParams, href: string) {
+  const hp = hrefPath(href);
+  if (hp === "/") {
+    if (current !== "/") return null;
+  } else if (current !== hp && !current.startsWith(hp)) return null;
+  const query = hrefQuery(href);
+  if ([...query.keys()].length) {
+    const ok = [...query.entries()].every(([key, value]) => params.get(key) === value);
+    if (!ok) return null;
+  }
+  return hp.length + [...query.keys()].length * 1000;
+}
+
+function sourceLink(group: NavGroup, sourceHref: string): NavLink {
+  return groupMenuLinks(group).find((link) => link.href === sourceHref) ?? { href: sourceHref, label: group.label };
+}
+
+export function findNav(path: string, search = ""): { group: NavGroup; link: NavLink; more: boolean; pageHref: string } | undefined {
   const current = norm(path);
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-  let best: { group: NavGroup; link: NavLink; more: boolean; score: number } | undefined;
+
+  if (current.startsWith("/settings/")) {
+    const group = NAV.find((item) => item.key === "settings")!;
+    const asked = params.get("s");
+    const resolved = resolveSettingQuery(asked);
+    const overviewKey = resolved.kind === "overview" ? resolved.id : (settingGroupFor(resolved.id)?.key ?? "security");
+    const href = settingOverviewHref(overviewKey);
+    const link = groupMenuLinks(group).find((item) => item.href === href) ?? groupMenuLinks(group)[2];
+    return { group, link, more: false, pageHref: asked && (isSettingOverview(asked) || asked) ? `/settings/?s=${asked}` : "/settings/" };
+  }
+
+  let best: { group: NavGroup; link: NavLink; more: boolean; pageHref: string; score: number } | undefined;
   for (const group of NAV) {
-    const links = [...primaryLinks(group).map((link) => ({ link, more: false })), ...group.more.map((link) => ({ link, more: true }))];
-    for (const item of links) {
-      const hp = hrefPath(item.link.href);
-      if (hp === "/") {
-        if (current !== "/") continue;
-      } else if (current !== hp && !current.startsWith(hp)) continue;
-      const query = hrefQuery(item.link.href);
-      if ([...query.keys()].length) {
-        const ok = [...query.entries()].every(([key, value]) => {
-          const actual = params.get(key) ?? (key === "s" && current.startsWith("/settings/") ? "account" : null);
-          return actual === value;
-        });
-        if (!ok) continue;
-      }
-      const score = hp.length + [...query.keys()].length * 1000;
-      if (!best || score > best.score) best = { ...item, group, score };
+    for (const link of groupMenuLinks(group)) {
+      const score = matchScore(current, params, link.href);
+      if (score == null) continue;
+      if (!best || score > best.score) best = { group, link, more: false, pageHref: link.href, score };
+    }
+    for (const hidden of group.hidden) {
+      const score = matchScore(current, params, hidden.href);
+      if (score == null) continue;
+      if (!best || score > best.score) best = { group, link: sourceLink(group, hidden.sourceHref), more: false, pageHref: hidden.href, score };
     }
   }
-  return best && { group: best.group, link: best.link, more: best.more };
+  return best && { group: best.group, link: best.link, more: best.more, pageHref: best.pageHref };
 }
 
 /** 新增、明細、編輯、比較等子頁面不顯示分頁（用左上角返回）。 */

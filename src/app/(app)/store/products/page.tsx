@@ -3,8 +3,9 @@
 import { Suspense, useEffect, useState } from "react";
 import { useCol, useDocument, type Row } from "@/lib/data";
 import { callOp } from "@/lib/api";
-import { useQS, Loading } from "@/lib/page";
+import { useQS, Loading, ErrorBox } from "@/lib/page";
 import { toast } from "@/components/toast";
+import { StoreBackLink, StoreListBackLink } from "@/components/page-links";
 import { Badge, Button, Card, CardBody, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, A } from "@/components/ui";
 import { fmtMoney } from "@/lib/decimal";
 import { ImageList, STORE_STATUS, inputCls, labelCls } from "../_shared";
@@ -16,6 +17,7 @@ function List() {
   return (
     <>
       <PageHeader title="商城商品" description="商品與規格在「商品」建立；這裡設定前台顯示的圖片、風味、介紹、上下架與自選禮盒" actions={<LinkButton href="/products/new/">＋ 新增商品</LinkButton>} />
+      <StoreBackLink />
       <Card>
         <SimpleTable
           head={["商品", "規格", "商城狀態", "網址代稱", "排序", ""]}
@@ -55,8 +57,39 @@ function Edit({ id }: { id: string }) {
     const s = p.data.store ?? {};
     setF({ status: s.status ?? "DRAFT", slug: s.slug ?? "", flavor: s.flavor ?? "", summary: s.summary ?? "", images: s.images ?? [], details: s.details ?? [], grindable: s.grindable !== false, sortOrder: s.sortOrder ?? 0 });
   }, [p.data, f]);
-  if (p.loading || !f) return <Loading />;
-  if (!p.data) return <Notice tone="danger">找不到商品</Notice>;
+  const back = <StoreListBackLink href="/store/products/" label="商城商品" />;
+  if (p.error) {
+    return (
+      <>
+        {back}
+        <ErrorBox message={p.error} />
+      </>
+    );
+  }
+  if (p.loading) {
+    return (
+      <>
+        {back}
+        <Loading />
+      </>
+    );
+  }
+  if (!p.data) {
+    return (
+      <>
+        {back}
+        <Notice tone="danger">找不到商品</Notice>
+      </>
+    );
+  }
+  if (!f) {
+    return (
+      <>
+        {back}
+        <Loading />
+      </>
+    );
+  }
   const set = (k: string, v: unknown) => setF({ ...f, [k]: v });
   const save = async () => {
     const r = await callOp("store.product.save", { productId: id, ...f, sortOrder: Number(f.sortOrder) || 0 });
@@ -65,6 +98,7 @@ function Edit({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={`商城設定：${p.data.name}`} back={{ href: "/store/products/", label: "商城商品" }} actions={f.slug ? <LinkButton variant="outline" target="_blank" href={`/shop/p/?s=${f.slug}`}>前台預覽</LinkButton> : null} />
+      {back}
       <div className="grid gap-4">
         <Card>
           <CardHeader title="前台顯示" description="文字越少越好：名稱、一句風味、必要資訊即可" />
@@ -229,7 +263,14 @@ function Page() {
 
 export default function StoreProducts() {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense
+      fallback={
+        <>
+          <StoreListBackLink href="/store/products/" label="商城商品" />
+          <Loading />
+        </>
+      }
+    >
       <Page />
     </Suspense>
   );

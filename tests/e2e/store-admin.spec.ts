@@ -46,3 +46,43 @@ test("商城商品設定頁：顯示規格與自選禮盒設定", async ({ page 
   await expect(page.getByText("顧客自選內容（自選禮盒）")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "顧客自選內容（自選禮盒）" })).toBeChecked();
 });
+
+const STORE_EDIT_PAGES = [
+  { list: "store/products/", heading: "商城商品", back: "← 商城商品", missing: "找不到商品", open: async (page: import("@playwright/test").Page) => {
+    await page.goto("store/products/");
+    await page.getByRole("row", { name: /自選三入禮盒/ }).getByRole("link", { name: "設定" }).click();
+    await expect(page.getByRole("heading", { name: /商城設定：自選三入禮盒/ })).toBeVisible();
+  } },
+  { list: "store/content/", heading: "首頁與內容", back: "← 首頁與內容", missing: "找不到這個區塊", open: async (page: import("@playwright/test").Page) => {
+    await page.goto("store/content/?id=new");
+    await expect(page.getByRole("heading", { name: "新增區塊" })).toBeVisible();
+  } },
+  { list: "store/preorders/", heading: "預購", back: "← 預購", missing: "找不到這個預購活動", open: async (page: import("@playwright/test").Page) => {
+    await page.goto("store/preorders/?id=new");
+    await expect(page.getByRole("heading", { name: "新增預購" })).toBeVisible();
+  } },
+  { list: "store/promotions/", heading: "優惠", back: "← 優惠", missing: "找不到這個優惠", open: async (page: import("@playwright/test").Page) => {
+    await page.goto("store/promotions/?id=new");
+    await expect(page.getByRole("heading", { name: "新增優惠" })).toBeVisible();
+  } },
+] as const;
+
+test("商城新增與編輯畫面可回到各自列表，找不到資料時也能離開", async ({ page }) => {
+  for (const item of STORE_EDIT_PAGES) {
+    await item.open(page);
+    const back = page.getByRole("link", { name: item.back });
+    await expect(back).toBeVisible();
+    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await back.click();
+    await expect(page.getByRole("heading", { name: item.heading, exact: true })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${item.list.replace("/", "\\/")}$`));
+
+    await page.goto(`${item.list}?id=missing-store-edit`);
+    await expect(page.getByText(item.missing)).toBeVisible();
+    const missingBack = page.getByRole("link", { name: item.back });
+    await expect(missingBack).toBeVisible();
+    expect((await missingBack.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await missingBack.click();
+    await expect(page.getByRole("heading", { name: item.heading, exact: true })).toBeVisible();
+  }
+});

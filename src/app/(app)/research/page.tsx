@@ -6,6 +6,7 @@ import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { DataTable } from "@/components/data-table";
 import { StatusBadge } from "@/components/status";
+import { CraftSwitchLinks } from "@/components/page-links";
 import { LinkButton, PageHeader } from "@/components/ui";
 
 export default function ResearchPage() {
@@ -13,6 +14,7 @@ export default function ResearchPage() {
   return (
     <>
       <PageHeader title="研究專案" description="假設、變因、實驗版本與基準組；統計結果與主觀觀察分開呈現" actions={<LinkButton href="/research/new/">＋ 新增專案</LinkButton>} />
+      <CraftSwitchLinks current="/research/" />
       <Guard loading={ps.loading} error={ps.error}>
         {() => (
           <DataTable

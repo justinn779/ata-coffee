@@ -9,6 +9,7 @@ import { Guard } from "@/lib/page";
 import { isPendingRoast, roastDisplayName } from "@/lib/roast-display";
 import { DataTable } from "@/components/data-table";
 import { DeleteButton } from "@/components/delete-button";
+import { CRAFT_SWITCH_LINKS, PageLinks } from "@/components/page-links";
 import { LinkButton, PageHeader } from "@/components/ui";
 import { loadLive } from "./live-draft";
 
@@ -81,6 +82,7 @@ export default function RoastingPage() {
           </>
         }
       />
+      <PageLinks links={CRAFT_SWITCH_LINKS} afterSeparator={[{ href: "/settings/?s=roasters", label: "烘豆機" }]} />
       <Guard loading={b.loading} error={b.error}>
         {() => (
           <>

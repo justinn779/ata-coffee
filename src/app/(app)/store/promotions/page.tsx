@@ -3,8 +3,9 @@
 import { Suspense } from "react";
 import { useCol, useDocument } from "@/lib/data";
 import { callOp } from "@/lib/api";
-import { useQS, Loading } from "@/lib/page";
+import { useQS, Loading, ErrorBox } from "@/lib/page";
 import { EntityForm } from "@/components/entity-form";
+import { StoreBackLink, StoreListBackLink } from "@/components/page-links";
 import { Badge, Card, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, A } from "@/components/ui";
 import { fmtDateTime } from "@/lib/time";
 import { local, PROMO_TYPE } from "../_shared";
@@ -19,6 +20,7 @@ function List() {
   return (
     <>
       <PageHeader title="優惠" description="折扣碼、滿額折、免運、組合優惠；可設定期間、使用次數與能否併用" actions={<LinkButton href="/store/promotions/?id=new">＋ 新增優惠</LinkButton>} />
+      <StoreBackLink />
       <Card>
         <SimpleTable
           head={["名稱", "折扣碼", "類型", "內容", "期間", "已使用", "併用", "狀態"]}
@@ -47,12 +49,37 @@ function Edit({ id }: { id: string }) {
   const isNew = id === "new";
   const p = useDocument("promotions", isNew ? null : id);
   const products = useCol("products", [], "createdAt");
-  if ((!isNew && p.loading) || products.loading) return <Loading />;
+  const back = <StoreListBackLink href="/store/promotions/" label="優惠" />;
+  if (p.error) {
+    return (
+      <>
+        {back}
+        <ErrorBox message={p.error} />
+      </>
+    );
+  }
+  if ((!isNew && p.loading) || products.loading) {
+    return (
+      <>
+        {back}
+        <Loading />
+      </>
+    );
+  }
+  if (!isNew && !p.data) {
+    return (
+      <>
+        {back}
+        <Notice tone="danger">找不到這個優惠</Notice>
+      </>
+    );
+  }
   const d = p.data;
   const prodOpts = products.data.map((x) => ({ value: x.id, label: x.name }));
   return (
     <>
       <PageHeader title={isNew ? "新增優惠" : `優惠：${d?.name}`} back={{ href: "/store/promotions/", label: "優惠" }} />
+      {back}
       <Notice tone="info">沒填折扣碼＝符合條件自動套用。「可併用」的優惠會一起計算；「不可併用」的優惠只會單獨使用，系統會自動選對顧客最划算的方案。</Notice>
       <Card className="mt-4">
         <CardHeader title="優惠設定" />
@@ -118,7 +145,14 @@ function Page() {
 }
 export default function Promotions() {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense
+      fallback={
+        <>
+          <StoreListBackLink href="/store/promotions/" label="優惠" />
+          <Loading />
+        </>
+      }
+    >
       <Page />
     </Suspense>
   );

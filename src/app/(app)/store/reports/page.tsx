@@ -5,6 +5,7 @@ import { useOp } from "@/lib/data";
 import { fmtMoney } from "@/lib/decimal";
 import { currentMonthTaipei, todayTaipei } from "@/lib/time";
 import { ErrorBox } from "@/lib/page";
+import { StoreBackLink } from "@/components/page-links";
 import { Card, CardBody, CardHeader, Notice, PageHeader, StatCard } from "@/components/ui";
 
 interface Report {
@@ -34,6 +35,7 @@ export default function StoreReports() {
   return (
     <>
       <PageHeader title="電商報表" description="依下單日期統計商城訂單。已實現收入＝已付款且已出貨的訂單（扣除退款）" />
+      <StoreBackLink />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-xs text-muted">
           開始

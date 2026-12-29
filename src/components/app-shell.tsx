@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
-import { ChevronDown, ChevronRight, LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { ChevronRight, LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { cn } from "./ui";
 import { BrandMark } from "./brand";
-import { NAV, findNav, isListPage, primaryLinks, type NavGroup, type NavLink } from "./nav";
+import { NAV, findNav, groupDirectHref, isDirectGroup, isListPage, primaryLinks, type NavGroup, type NavLink } from "./nav";
 
 export function AppShell({ user, logout, children }: { user: { name: string; email: string; role?: string }; logout: () => Promise<void>; children: ReactNode }) {
   const path = usePathname();
@@ -35,7 +35,7 @@ function Shell({ path, search, user, logout, children }: { path: string; search:
   const headerRef = useRef<HTMLElement>(null);
   const restoreFocusRef = useRef(false);
   const cur = findNav(path, search);
-  const showTabs = cur && isListPage(path) && cur.group.key !== "settings" && primaryLinks(cur.group).length + cur.group.more.length > 1;
+  const showTabs = cur && isListPage(path) && cur.group.key !== "settings" && primaryLinks(cur.group).length > 1;
 
   const closeMenu = (restoreFocus: boolean) => {
     restoreFocusRef.current = restoreFocus;
@@ -117,7 +117,7 @@ function Shell({ path, search, user, logout, children }: { path: string; search:
 
       <main className="min-w-0 px-4 py-6 md:px-8 md:py-8">
         <div className="mx-auto min-w-0 max-w-7xl">
-          {showTabs && cur && <GroupTabs group={cur.group} activeHref={cur.link.href} inMore={cur.more} />}
+          {showTabs && cur && <GroupTabs group={cur.group} activeHref={cur.link.href} />}
           {children}
         </div>
       </main>
@@ -127,7 +127,6 @@ function Shell({ path, search, user, logout, children }: { path: string; search:
 
 const MENU_PANEL_ID = "menu-group-panel";
 const MENU_DIALOG_ID = "main-menu-dialog";
-const TWO_COL_GROUPS = new Set(["store", "craft", "settings"]);
 const MENU_EDGE = 8;
 const MENU_BOTTOM_GAP = 24;
 
@@ -153,44 +152,11 @@ function placeMenuPanel(button: DOMRect, headerBottom: number, viewportWidth: nu
 type MenuBlock = { key: string; title?: string; links: NavLink[]; separatorBefore?: boolean };
 
 function groupBlocks(group: NavGroup): MenuBlock[] {
-  if (group.key === "settings") {
-    return [
-      ...group.sections.map((section, index) => ({ key: section.title ?? `${group.key}-${index}`, title: section.title, links: section.links })),
-      ...(group.more.length ? [{ key: `${group.key}-api`, links: group.more, separatorBefore: true }] : []),
-    ];
-  }
-  const last = group.sections.length - 1;
   return group.sections.map((section, index) => ({
-    key: section.title ?? group.key,
+    key: section.title ?? `${group.key}-${index}`,
     title: section.title,
-    links: index === last ? [...section.links, ...group.more] : section.links,
+    links: section.links,
   }));
-}
-
-function blockWeight(block: MenuBlock) {
-  return block.links.length + (block.title ? 1 : 0) + (block.separatorBefore ? 1 : 0);
-}
-
-function splitMenuBlocks(blocks: MenuBlock[]): [MenuBlock[], MenuBlock[]] {
-  if (blocks.length === 1 && !blocks[0].title && !blocks[0].separatorBefore) {
-    const links = blocks[0].links;
-    const mid = Math.ceil(links.length / 2);
-    return [
-      [{ ...blocks[0], links: links.slice(0, mid) }],
-      [{ ...blocks[0], key: `${blocks[0].key}-col2`, links: links.slice(mid) }],
-    ];
-  }
-  const total = blocks.reduce((sum, block) => sum + blockWeight(block), 0);
-  const target = Math.ceil(total / 2);
-  const col1: MenuBlock[] = [];
-  let weight = 0;
-  let index = 0;
-  for (; index < blocks.length; index++) {
-    if (col1.length > 0 && weight >= target) break;
-    col1.push(blocks[index]);
-    weight += blockWeight(blocks[index]);
-  }
-  return [col1, blocks.slice(index)];
 }
 
 function menuFocusables(root: HTMLElement) {
@@ -212,7 +178,6 @@ function MainMenu({
 }) {
   const cur = findNav(path, search);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [desktop, setDesktop] = useState(false);
   const [box, setBox] = useState<MenuBox | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -221,14 +186,6 @@ function MainMenu({
   const leftRef = useRef<HTMLElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   const openGroup = NAV.find((group) => group.key === openKey) ?? null;
-
-  useLayoutEffect(() => {
-    const query = window.matchMedia("(min-width: 1024px)");
-    const apply = () => setDesktop(query.matches);
-    apply();
-    query.addEventListener("change", apply);
-    return () => query.removeEventListener("change", apply);
-  }, []);
 
   useLayoutEffect(() => {
     if (rightRef.current) rightRef.current.scrollTop = 0;
@@ -285,7 +242,7 @@ function MainMenu({
       window.removeEventListener("resize", layout);
       window.visualViewport?.removeEventListener("resize", layout);
     };
-  }, [buttonRef, headerRef, openKey, desktop]);
+  }, [buttonRef, headerRef, openKey]);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -334,6 +291,21 @@ function MainMenu({
             const Icon = group.icon;
             const active = cur?.group.key === group.key;
             const opened = openKey === group.key;
+            const itemClass = cn(
+              "flex min-h-11 w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm font-medium sm:px-2",
+              "shadow-[inset_0_0_0_2px_transparent]",
+              active ? "bg-primary-soft text-primary" : "text-fg hover:bg-surface-2",
+              opened && (active ? "shadow-[inset_0_0_0_2px_var(--primary)]" : "shadow-[inset_0_0_0_2px_var(--border-strong)]"),
+            );
+            if (isDirectGroup(group)) {
+              const href = groupDirectHref(group)!;
+              return (
+                <Link key={group.key} href={href} aria-current={active ? "page" : undefined} className={itemClass} onClick={onClose}>
+                  <Icon size={18} strokeWidth={1.75} aria-hidden className="hidden shrink-0 sm:block" />
+                  <span className="min-w-0 flex-1 break-words">{group.label}</span>
+                </Link>
+              );
+            }
             return (
               <button
                 key={group.key}
@@ -341,12 +313,7 @@ function MainMenu({
                 aria-expanded={opened}
                 aria-controls={MENU_PANEL_ID}
                 onClick={() => setOpenKey((prev) => (prev === group.key ? null : group.key))}
-                className={cn(
-                  "flex min-h-11 w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm font-medium sm:px-2",
-                  "shadow-[inset_0_0_0_2px_transparent]",
-                  active ? "bg-primary-soft text-primary" : "text-fg hover:bg-surface-2",
-                  opened && (active ? "shadow-[inset_0_0_0_2px_var(--primary)]" : "shadow-[inset_0_0_0_2px_var(--border-strong)]"),
-                )}
+                className={itemClass}
               >
                 <Icon size={18} strokeWidth={1.75} aria-hidden className="hidden shrink-0 sm:block" />
                 <span className="min-w-0 flex-1 break-words">{group.label}</span>
@@ -366,7 +333,7 @@ function MainMenu({
         >
           {openGroup && (
             <div key={openGroup.key} className="menu-panel-in">
-              <MenuGroupLinks group={openGroup} currentHref={cur?.link.href} twoCol={desktop && TWO_COL_GROUPS.has(openGroup.key)} />
+              <MenuGroupLinks group={openGroup} currentHref={cur?.link.href} />
             </div>
           )}
         </div>
@@ -375,20 +342,8 @@ function MainMenu({
   );
 }
 
-function MenuGroupLinks({ group, currentHref, twoCol }: { group: NavGroup; currentHref?: string; twoCol: boolean }) {
-  const blocks = groupBlocks(group);
-  if (!twoCol) return <MenuBlocks blocks={blocks} currentHref={currentHref} />;
-  const [col1, col2] = splitMenuBlocks(blocks);
-  return (
-    <div className="grid grid-cols-2 gap-x-4">
-      <div>
-        <MenuBlocks blocks={col1} currentHref={currentHref} />
-      </div>
-      <div>
-        <MenuBlocks blocks={col2} currentHref={currentHref} />
-      </div>
-    </div>
-  );
+function MenuGroupLinks({ group, currentHref }: { group: NavGroup; currentHref?: string }) {
+  return <MenuBlocks blocks={groupBlocks(group)} currentHref={currentHref} />;
 }
 
 function MenuBlocks({ blocks, currentHref }: { blocks: MenuBlock[]; currentHref?: string }) {
@@ -421,11 +376,9 @@ function MenuLink({ href, current, children }: { href: string; current: boolean;
   );
 }
 
-function GroupTabs({ group, activeHref, inMore }: { group: NavGroup; activeHref: string; inMore: boolean }) {
-  const [open, setOpen] = useState(false);
+function GroupTabs({ group, activeHref }: { group: NavGroup; activeHref: string }) {
   const links = primaryLinks(group);
   const Icon = group.icon;
-  useEffect(() => setOpen(false), [activeHref]);
   return (
     <nav aria-label={`${group.label}子功能`} className="mb-5 flex flex-wrap items-center gap-2">
       <span className="mr-1 flex shrink-0 items-center gap-1.5 text-sm text-muted">
@@ -437,25 +390,6 @@ function GroupTabs({ group, activeHref, inMore }: { group: NavGroup; activeHref:
           {link.label}
         </Link>
       ))}
-      {group.more.length > 0 && (
-        <div className="relative">
-          <button type="button" aria-expanded={open} aria-current={inMore ? "true" : undefined} onClick={() => setOpen((v) => !v)} className={cn("inline-flex min-h-11 items-center gap-1 rounded-full border px-3.5 text-sm", inMore ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-fg/80 hover:border-primary/50")}>
-            更多
-            <ChevronDown size={16} aria-hidden />
-          </button>
-          {open && (
-            <ul className="absolute left-0 z-20 mt-1 min-w-44 rounded-xl border border-border bg-surface p-1 shadow-lg">
-              {group.more.map((link) => (
-                <li key={link.href}>
-                  <Link href={link.href} aria-current={link.href === activeHref ? "page" : undefined} className={cn("flex min-h-11 items-center rounded-lg px-3 text-sm", link.href === activeHref ? "font-medium text-primary" : "text-fg hover:bg-surface-2")}>
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
     </nav>
   );
 }

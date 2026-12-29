@@ -6,6 +6,7 @@ import { callOp } from "@/lib/api";
 import { fmtDateTime } from "@/lib/time";
 import { fmtMoney } from "@/lib/decimal";
 import { ActionDialog } from "@/components/action-dialog";
+import { StoreBackLink } from "@/components/page-links";
 import { Badge, Card, CardHeader, Notice, PageHeader, SimpleTable, A } from "@/components/ui";
 import { PAY_LABEL } from "../_shared";
 
@@ -29,6 +30,7 @@ export default function Payments() {
   return (
     <>
       <PageHeader title="付款對帳" description="確認銀行實際收到款項後才按「確認收款」；末五碼只是顧客的回報" />
+      <StoreBackLink />
       <div className="mb-4 flex gap-2">
         {(
           [
