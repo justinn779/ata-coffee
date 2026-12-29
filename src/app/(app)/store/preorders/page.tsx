@@ -3,11 +3,11 @@
 import { Suspense } from "react";
 import { useCol, useDocument } from "@/lib/data";
 import { callOp } from "@/lib/api";
-import { useQS, useVariantOptions, Loading } from "@/lib/page";
+import { useQS, useVariantOptions, Loading, ErrorBox } from "@/lib/page";
 import { EntityForm } from "@/components/entity-form";
 import { ActionDialog } from "@/components/action-dialog";
-import { StoreBackLink } from "@/components/page-links";
-import { Badge, Card, CardHeader, LinkButton, PageHeader, SimpleTable, A } from "@/components/ui";
+import { StoreBackLink, StoreListBackLink } from "@/components/page-links";
+import { Badge, Card, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, A } from "@/components/ui";
 import { fmtDateTime } from "@/lib/time";
 import { local } from "../_shared";
 
@@ -55,11 +55,36 @@ function Edit({ id }: { id: string }) {
   const isNew = id === "new";
   const c = useDocument("preorderCampaigns", isNew ? null : id);
   const variants = useVariantOptions({ includeBundles: false });
-  if ((!isNew && c.loading) || !variants.length) return <Loading />;
+  const back = <StoreListBackLink href="/store/preorders/" label="預購" />;
+  if (c.error) {
+    return (
+      <>
+        {back}
+        <ErrorBox message={c.error} />
+      </>
+    );
+  }
+  if ((!isNew && c.loading) || !variants.length) {
+    return (
+      <>
+        {back}
+        <Loading />
+      </>
+    );
+  }
+  if (!isNew && !c.data) {
+    return (
+      <>
+        {back}
+        <Notice tone="danger">找不到這個預購活動</Notice>
+      </>
+    );
+  }
   const d = c.data;
   return (
     <>
       <PageHeader title={isNew ? "新增預購" : `預購：${d?.name}`} back={{ href: "/store/preorders/", label: "預購" }} />
+      {back}
       <Card>
         <CardHeader title="活動設定" description={isNew ? undefined : "要更改預計出貨日請回列表按「延期」，系統會通知已下單的顧客"} />
         <div className="p-4">
@@ -93,7 +118,14 @@ function Page() {
 }
 export default function Preorders() {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense
+      fallback={
+        <>
+          <StoreListBackLink href="/store/preorders/" label="預購" />
+          <Loading />
+        </>
+      }
+    >
       <Page />
     </Suspense>
   );

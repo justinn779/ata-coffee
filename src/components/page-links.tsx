@@ -83,3 +83,7 @@ export function CraftSwitchLinks({ current }: { current: string }) {
 export function StoreBackLink() {
   return <PageLinks label="返回商城總覽" back={{ href: "/store/", label: "商城總覽" }} />;
 }
+
+export function StoreListBackLink({ href, label }: { href: string; label: string }) {
+  return <PageLinks label={`返回${label}`} back={{ href, label }} />;
+}
