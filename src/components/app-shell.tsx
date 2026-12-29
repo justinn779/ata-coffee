@@ -300,7 +300,7 @@ function MainMenu({
             if (isDirectGroup(group)) {
               const href = groupDirectHref(group)!;
               return (
-                <Link key={group.key} href={href} aria-current={active ? "page" : undefined} className={itemClass}>
+                <Link key={group.key} href={href} aria-current={active ? "page" : undefined} className={itemClass} onClick={onClose}>
                   <Icon size={18} strokeWidth={1.75} aria-hidden className="hidden shrink-0 sm:block" />
                   <span className="min-w-0 flex-1 break-words">{group.label}</span>
                 </Link>

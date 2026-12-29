@@ -310,6 +310,15 @@ test("功能選單：鍵盤順序為關閉、左側分類、右側項目，再�
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/早安|午安|晚安/);
   await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
+
+  await page.goto("inventory/");
+  const same = await openMenu(page);
+  await groupControl(same, "今日").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/早安|午安|晚安/);
+  await page.goto("./");
+  const again = await openMenu(page);
+  await groupControl(again, "今日").click();
+  await expect(page.getByRole("dialog", { name: "主選單" })).toHaveCount(0);
 });
 
 test("功能選單：改變寬度不重設展開，也不重複連結；左右欄可上下捲且無左右捲", async ({ page }) => {

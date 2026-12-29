@@ -109,7 +109,7 @@ test("設定頁：三組、390 下拉、各分頁說明、通知步驟", async (
   await shot(page, "settings-1280-payment");
   await page.goto("settings/?s=account");
   await expect(page.getByText("修改自己的名稱、密碼與畫面深淺色。")).toBeVisible();
-  await expect(page.getByText("帳號與安全")).toBeVisible();
+  await expect(page.getByRole("link", { name: "← 帳號與安全" }).first()).toBeVisible();
   await shot(page, "settings-1280-account");
 
   await page.setViewportSize({ width: 390, height: 844 });
