@@ -5,6 +5,7 @@ import { useCol, useDocument, type Row } from "@/lib/data";
 import { callOp } from "@/lib/api";
 import { useQS, Loading } from "@/lib/page";
 import { toast } from "@/components/toast";
+import { StoreBackLink } from "@/components/page-links";
 import { Badge, Button, Card, CardBody, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, A } from "@/components/ui";
 import { fmtMoney } from "@/lib/decimal";
 import { ImageList, STORE_STATUS, inputCls, labelCls } from "../_shared";
@@ -16,6 +17,7 @@ function List() {
   return (
     <>
       <PageHeader title="商城商品" description="商品與規格在「商品」建立；這裡設定前台顯示的圖片、風味、介紹、上下架與自選禮盒" actions={<LinkButton href="/products/new/">＋ 新增商品</LinkButton>} />
+      <StoreBackLink />
       <Card>
         <SimpleTable
           head={["商品", "規格", "商城狀態", "網址代稱", "排序", ""]}

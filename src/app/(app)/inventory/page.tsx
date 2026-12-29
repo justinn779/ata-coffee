@@ -11,6 +11,7 @@ import { Guard, useQS } from "@/lib/page";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { StatusBadge } from "@/components/status";
+import { PageLinks } from "@/components/page-links";
 import { Badge, Card, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, Tabs } from "@/components/ui";
 
 const KINDS = ["GREEN", "ROASTED", "FINISHED", "MATERIAL"] as const;
@@ -65,10 +66,17 @@ export default function InventoryPage() {
                 action={opAction("inventory.receiveMaterial")}
               />
             )}
-            {kind === "GREEN" && <LinkButton href="/green/new/">＋ 生豆採購</LinkButton>}
+            {kind === "GREEN" && <LinkButton href="/green/new/">＋ 生豆進貨</LinkButton>}
             {kind === "FINISHED" && <LinkButton href="/production/new/">＋ 分裝</LinkButton>}
           </>
         }
+      />
+      <PageLinks
+        links={[
+          { href: "/inventory/ledger/", label: "庫存帳本" },
+          { href: "/settings/?s=materials", label: "包材品項" },
+          { href: "/settings/?s=locations", label: "儲位" },
+        ]}
       />
       {recon?.ok && <p className="mb-4 text-xs text-sage">✓ 對帳正常：所有批次在庫量與帳本加總一致、保留量與有效保留加總一致</p>}
       {recon && !recon.ok && (

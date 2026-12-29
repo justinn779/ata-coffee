@@ -6,6 +6,7 @@ import { callOp } from "@/lib/api";
 import { useQS, useVariantOptions, Loading } from "@/lib/page";
 import { EntityForm } from "@/components/entity-form";
 import { ActionDialog } from "@/components/action-dialog";
+import { StoreBackLink } from "@/components/page-links";
 import { Badge, Card, CardHeader, LinkButton, PageHeader, SimpleTable, A } from "@/components/ui";
 import { fmtDateTime } from "@/lib/time";
 import { local } from "../_shared";
@@ -21,6 +22,7 @@ function List() {
   return (
     <>
       <PageHeader title="預購" description="預購期間前台只看接單上限，不動用實體庫存；付款後轉為已確認" actions={<LinkButton href="/store/preorders/?id=new">＋ 新增預購</LinkButton>} />
+      <StoreBackLink />
       <Card>
         <SimpleTable
           head={["活動", "規格", "已確認", "待付款", "上限", "預計出貨", "期間", "狀態", ""]}

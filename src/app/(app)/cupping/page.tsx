@@ -6,6 +6,7 @@ import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { DataTable } from "@/components/data-table";
 import { Chart } from "@/components/chart";
+import { CraftSwitchLinks, PageLinks } from "@/components/page-links";
 import { Card, CardBody, CardHeader, LinkButton, PageHeader } from "@/components/ui";
 
 export default function CuppingPage() {
@@ -21,6 +22,8 @@ export default function CuppingPage() {
   return (
     <>
       <PageHeader title="杯測" description="每次杯測對應實際烘焙批次；評分使用自訂模板（非 SCA 官方標準）" actions={<><LinkButton href="/cupping/compare/" variant="outline">比較</LinkButton><LinkButton href="/cupping/new/">＋ 新增杯測</LinkButton></>} />
+      <CraftSwitchLinks current="/cupping/" />
+      <PageLinks links={[{ href: "/settings/?s=templates", label: "評分模板" }]} />
       <Guard loading={s.loading} error={s.error}>
         {() => (
           <>

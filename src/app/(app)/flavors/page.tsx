@@ -5,6 +5,7 @@ import { useCol, type Row } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { ActionDialog, type DialogField } from "@/components/action-dialog";
 import { DeleteButton } from "@/components/delete-button";
+import { CraftSwitchLinks } from "@/components/page-links";
 import { A, Badge, Card, CardHeader, EmptyState, LinkButton, PageHeader, SimpleTable } from "@/components/ui";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -43,6 +44,7 @@ export default function FlavorsPage() {
   return (
     <>
       <PageHeader title="風味描述" description="每支咖啡豆的原始風味，以及杯測、手沖紀錄中記下的風味（依出現次數）" />
+      <CraftSwitchLinks current="/flavors/" />
       <Guard loading={coffees.loading || cups.loading || brews.loading} error={coffees.error ?? cups.error ?? brews.error}>
         {() => (
           <div className="grid gap-6">
@@ -50,7 +52,7 @@ export default function FlavorsPage() {
               <EmptyState title="尚未建立咖啡豆" description="建立咖啡豆後，這裡會整理每支豆子的風味" action={<LinkButton href="/green/new/?newCoffee=1">新增生豆進貨</LinkButton>} />
             ) : (
               <Card>
-                <CardHeader title="各支咖啡豆風味" description="原始風味請在「咖啡豆」頁編輯；杯測、手沖的風味標籤在各紀錄填寫" />
+                <CardHeader title="各支咖啡豆風味" description="原始風味請在生豆進貨的豆子資料裡編輯；杯測、手沖的風味標籤在各紀錄填寫" />
                 <SimpleTable
                   head={["咖啡豆", "原始風味敘述", "杯測風味", "手沖風味"]}
                   rows={coffees.data

@@ -26,7 +26,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { EntityForm } from "@/components/entity-form";
 import { toast } from "@/components/toast";
 import { ZhFileInput } from "@/components/zh-inputs";
-import { SETTING_GROUPS, SETTING_IDS, settingMeta } from "@/lib/settings-sections";
+import { SETTING_GROUPS, resolveSettingQuery, settingGroupFor, settingGroupIds, settingMeta, settingOverviewHref } from "@/lib/settings-sections";
 import { Badge, Button, Card, CardBody, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, cn } from "@/components/ui";
 
 function useCanEdit() {
@@ -37,51 +37,101 @@ function useCanEdit() {
 const s = (v: unknown) => (v == null ? "" : String(v));
 
 export default function SettingsPage() {
-  const asked = useQS("s") ?? "account";
-  const section = (SETTING_IDS as readonly string[]).includes(asked) ? asked : "account";
+  const asked = useQS("s");
+  const resolved = resolveSettingQuery(asked);
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [section]);
+  useEffect(() => setOpen(false), [resolved.kind, resolved.id]);
+  if (resolved.kind === "overview") {
+    const group = SETTING_GROUPS.find((item) => item.key === resolved.id)!;
+    return (
+      <>
+        <PageHeader title={group.label} description={`選擇要調整的${group.label}項目`} />
+        <SettingsOverview group={group} />
+      </>
+    );
+  }
+  const section = resolved.id;
+  const group = settingGroupFor(section)!;
   return (
     <>
       <PageHeader title="系統設定" description={settingMeta(section).description} />
-      <SettingsNav section={section} open={open} onToggle={() => setOpen((value) => !value)} />
+      <SettingsNav group={group} section={section} open={open} onToggle={() => setOpen((value) => !value)} />
       <Section section={section} />
     </>
   );
 }
 
-function SettingsNav({ section, open, onToggle }: { section: string; open: boolean; onToggle: () => void }) {
+function SettingsOverview({ group }: { group: (typeof SETTING_GROUPS)[number] }) {
+  return (
+    <nav aria-label={`${group.label}項目`} className="grid gap-3 md:grid-cols-2">
+      {group.ids.map((id) => (
+        <Link key={id} href={`/settings/?s=${id}`} className="flex min-h-11 flex-col justify-center rounded-[var(--radius-card)] border border-border bg-surface px-4 py-3 hover:border-primary/50">
+          <span className="text-sm font-medium text-fg">{settingMeta(id).label}</span>
+          <span className="mt-1 text-[13px] text-muted">{settingMeta(id).description}</span>
+        </Link>
+      ))}
+      {group.trailing.length > 0 && (
+        <>
+          <div role="separator" className="border-t border-border md:col-span-2" />
+          {group.trailing.map((id) => (
+            <Link key={id} href={`/settings/?s=${id}`} className="flex min-h-11 flex-col justify-center rounded-[var(--radius-card)] border border-border bg-surface px-4 py-3 hover:border-primary/50">
+              <span className="text-sm font-medium text-fg">{settingMeta(id).label}</span>
+              <span className="mt-1 text-[13px] text-muted">{settingMeta(id).description}</span>
+            </Link>
+          ))}
+        </>
+      )}
+    </nav>
+  );
+}
+
+function SettingsNav({ group, section, open, onToggle }: { group: (typeof SETTING_GROUPS)[number]; section: string; open: boolean; onToggle: () => void }) {
+  const ids = settingGroupIds(group);
   return (
     <>
       <nav className="mb-5 hidden min-w-0 md:block" aria-label="設定分組">
-        {SETTING_GROUPS.map((group) => (
-          <div key={group.key} className="mb-3 min-w-0">
-            <p className="mb-1 text-[13px] text-muted">{group.label}</p>
+        <Link href={settingOverviewHref(group.key)} className="mb-3 inline-flex min-h-11 items-center text-sm text-fg/80 hover:text-fg">
+          ← {group.label}
+        </Link>
+        <div className="flex flex-wrap gap-2">
+          {group.ids.map((id) => (
+            <Link key={id} href={`/settings/?s=${id}`} aria-current={id === section ? "page" : undefined} className={cn("inline-flex h-11 items-center rounded-full border px-3 text-sm", id === section ? "border-primary bg-primary-soft font-medium text-primary" : "border-border bg-surface text-fg")}>
+              {settingMeta(id).label}
+            </Link>
+          ))}
+        </div>
+        {group.trailing.length > 0 && (
+          <>
+            <div role="separator" className="my-3 border-t border-border" />
             <div className="flex flex-wrap gap-2">
-              {group.ids.map((id) => (
+              {group.trailing.map((id) => (
                 <Link key={id} href={`/settings/?s=${id}`} aria-current={id === section ? "page" : undefined} className={cn("inline-flex h-11 items-center rounded-full border px-3 text-sm", id === section ? "border-primary bg-primary-soft font-medium text-primary" : "border-border bg-surface text-fg")}>
                   {settingMeta(id).label}
                 </Link>
               ))}
             </div>
-          </div>
-        ))}
+          </>
+        )}
       </nav>
       <div className="relative mb-5 md:hidden">
+        <Link href={settingOverviewHref(group.key)} className="mb-2 inline-flex min-h-11 items-center text-sm text-fg/80 hover:text-fg">
+          ← {group.label}
+        </Link>
         <button type="button" aria-expanded={open} aria-haspopup="listbox" onClick={onToggle} className="flex h-11 w-full items-center justify-between rounded-lg border border-border bg-surface px-3 text-sm">
           <span>目前：{settingMeta(section).label}</span>
           <span aria-hidden>▾</span>
         </button>
         {open && (
           <div role="listbox" aria-label="設定分頁" className="absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-lg">
-            {SETTING_GROUPS.map((group) => (
-              <div key={group.key}>
-                <p className="px-2 pt-2 text-[13px] text-muted">{group.label}</p>
-                {group.ids.map((id) => (
-                  <Link key={id} href={`/settings/?s=${id}`} aria-current={id === section ? "true" : undefined} className={cn("flex h-11 items-center rounded-lg px-2 text-sm", id === section && "font-medium text-primary")}>
-                    {settingMeta(id).label}
-                  </Link>
-                ))}
+            <Link href={settingOverviewHref(group.key)} className="flex h-11 items-center rounded-lg px-2 text-sm text-fg/80">
+              ← {group.label}
+            </Link>
+            {ids.map((id, index) => (
+              <div key={id}>
+                {group.trailing.length > 0 && index === group.ids.length && <div role="separator" className="my-1 border-t border-border" />}
+                <Link href={`/settings/?s=${id}`} aria-current={id === section ? "true" : undefined} className={cn("flex h-11 items-center rounded-lg px-2 text-sm", id === section && "font-medium text-primary")}>
+                  {settingMeta(id).label}
+                </Link>
               </div>
             ))}
           </div>

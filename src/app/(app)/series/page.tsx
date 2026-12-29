@@ -6,6 +6,7 @@ import { SERIES_CHARACTER } from "@/lib/labels";
 import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { MascotPlaceholder } from "@/components/brand";
+import { PageLinks } from "@/components/page-links";
 import { Badge, Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 
 export default function SeriesPage() {
@@ -14,6 +15,7 @@ export default function SeriesPage() {
   return (
     <>
       <PageHeader title="品牌系列與履歷" description="ATA 系列、Ati／Ato 特別版、節日限定；QR Code 商品履歷只公開安全欄位" actions={<LinkButton href="/series/new/">＋ 新增系列</LinkButton>} />
+      <PageLinks back={{ href: "/products/", label: "商品" }} />
       <Guard loading={s.loading} error={s.error}>
         {() =>
           s.data.length === 0 ? (

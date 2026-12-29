@@ -7,6 +7,7 @@ import { callOp } from "@/lib/api";
 import { useCol, useDocument, type Row } from "@/lib/data";
 import { Guard, useQS } from "@/lib/page";
 import { toast } from "@/components/toast";
+import { PageLinks } from "@/components/page-links";
 import { Badge, Button, Card, CardBody, CardHeader, KV, LinkButton, Notice, PageHeader, SimpleTable, Tabs } from "@/components/ui";
 
 const KINDS = ["GREEN", "ROASTED", "FINISHED", "MATERIAL"] as const;
@@ -69,6 +70,7 @@ function CountForm() {
   return (
     <>
       <PageHeader title="整批盤點" description="輸入實際盤點數量，送出後系統以「實盤 − 帳面」自動記錄盤點調整；原始帳本不修改。空白的批次不盤點。" back={{ href: `/inventory/?kind=${kind}`, label: "庫存中心" }} />
+      <PageLinks back={{ href: "/inventory/", label: "庫存" }} />
       <Tabs active={kind} tabs={KINDS.map((x) => ({ key: x, label: LABEL[x], href: `/inventory/count/?kind=${x}` }))} />
       <Guard loading={lots.loading || !frozen} error={lots.error}>
         {() => (

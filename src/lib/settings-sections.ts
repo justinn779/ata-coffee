@@ -1,9 +1,8 @@
 /** 設定 16 個分頁。網址仍是 ?s=，分組只影響怎麼找。 */
 export const SETTING_GROUPS = [
-  { key: "daily", label: "每天會用", ids: ["payment", "replies", "notify"] },
-  { key: "ops", label: "營運資料", ids: ["suppliers", "materials", "locations", "roasters", "equipment", "templates", "brand", "defaults"] },
-  { key: "security", label: "帳號與安全", ids: ["account", "admins", "audit", "data"] },
-  { key: "more", label: "更多", ids: ["api"] },
+  { key: "daily", label: "常用設定", ids: ["payment", "replies", "notify"], trailing: [] as const },
+  { key: "ops", label: "營運資料", ids: ["suppliers", "materials", "locations", "roasters", "equipment", "templates", "brand", "defaults"], trailing: [] as const },
+  { key: "security", label: "帳號與安全", ids: ["account", "admins", "audit", "data"], trailing: ["api"] as const },
 ] as const;
 
 export const SETTING_META: Record<string, { label: string; description: string }> = {
@@ -25,8 +24,33 @@ export const SETTING_META: Record<string, { label: string; description: string }
   api: { label: "前台 API", description: "管理前台網站使用的 API 金鑰。" },
 };
 
-export const SETTING_IDS = SETTING_GROUPS.flatMap((group) => [...group.ids]);
+export const SETTING_IDS = SETTING_GROUPS.flatMap((group) => [...group.ids, ...group.trailing]);
+
+export const SETTING_OVERVIEW_IDS = SETTING_GROUPS.map((group) => group.key);
 
 export function settingMeta(id: string) {
   return SETTING_META[id] ?? SETTING_META.account;
+}
+
+export function isSettingOverview(id: string) {
+  return (SETTING_OVERVIEW_IDS as readonly string[]).includes(id);
+}
+
+export function settingGroupIds(group: (typeof SETTING_GROUPS)[number]) {
+  return [...group.ids, ...group.trailing];
+}
+
+export function settingGroupFor(id: string) {
+  return SETTING_GROUPS.find((group) => (settingGroupIds(group) as readonly string[]).includes(id));
+}
+
+export function settingOverviewHref(key: string) {
+  return `/settings/?s=${key}`;
+}
+
+/** 沒帶 s、或 s 不是已知分頁／總覽時，維持原本預設的個人帳號。 */
+export function resolveSettingQuery(asked: string | null | undefined) {
+  if (asked && isSettingOverview(asked)) return { kind: "overview" as const, id: asked };
+  if (asked && (SETTING_IDS as readonly string[]).includes(asked)) return { kind: "section" as const, id: asked };
+  return { kind: "section" as const, id: "account" };
 }

@@ -6,6 +6,7 @@ import { callOp } from "@/lib/api";
 import { useQS, Loading } from "@/lib/page";
 import { toast } from "@/components/toast";
 import { ActionDialog } from "@/components/action-dialog";
+import { StoreBackLink } from "@/components/page-links";
 import { Badge, Button, Card, CardBody, LinkButton, Notice, PageHeader, SimpleTable, A } from "@/components/ui";
 import { fmtDateTime } from "@/lib/time";
 import { inputCls, labelCls, local, PAGE_KEY, SECTION_TYPE, UploadButton } from "../_shared";
@@ -28,6 +29,7 @@ function List() {
           </>
         }
       />
+      <StoreBackLink />
       <Card>
         <SimpleTable
           head={["區塊", "標題", "排序", "狀態", "發布時間", ""]}

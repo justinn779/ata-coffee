@@ -6,6 +6,7 @@ import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { DataTable } from "@/components/data-table";
 import { StatusBadge } from "@/components/status";
+import { PageLinks } from "@/components/page-links";
 import { Badge, LinkButton, Notice, PageHeader } from "@/components/ui";
 import { ActionDialog } from "@/components/action-dialog";
 import { opAction } from "@/lib/api";
@@ -23,6 +24,7 @@ export default function ProductsPage() {
   return (
     <>
       <PageHeader title="商品" description="每個商品可以有好幾種規格（例：100g、200g）；可售＝已分裝好、還沒被訂單保留的包數" actions={<LinkButton href="/products/new/">＋ 新增商品</LinkButton>} />
+      <PageLinks links={[{ href: "/series/", label: "品牌系列與履歷" }]} />
       {orphans.length > 0 && (
         <div className="mb-4">
           <Notice tone="warning">

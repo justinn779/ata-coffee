@@ -5,6 +5,7 @@ import { useCol, useDocument } from "@/lib/data";
 import { callOp } from "@/lib/api";
 import { useQS, Loading } from "@/lib/page";
 import { EntityForm } from "@/components/entity-form";
+import { StoreBackLink } from "@/components/page-links";
 import { Badge, Card, CardHeader, LinkButton, Notice, PageHeader, SimpleTable, A } from "@/components/ui";
 import { fmtDateTime } from "@/lib/time";
 import { local, PROMO_TYPE } from "../_shared";
@@ -19,6 +20,7 @@ function List() {
   return (
     <>
       <PageHeader title="優惠" description="折扣碼、滿額折、免運、組合優惠；可設定期間、使用次數與能否併用" actions={<LinkButton href="/store/promotions/?id=new">＋ 新增優惠</LinkButton>} />
+      <StoreBackLink />
       <Card>
         <SimpleTable
           head={["名稱", "折扣碼", "類型", "內容", "期間", "已使用", "併用", "狀態"]}

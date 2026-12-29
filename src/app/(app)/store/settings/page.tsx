@@ -5,6 +5,7 @@ import { useDocument } from "@/lib/data";
 import { callOp } from "@/lib/api";
 import { Loading } from "@/lib/page";
 import { toast } from "@/components/toast";
+import { StoreBackLink } from "@/components/page-links";
 import { Button, Card, CardBody, CardHeader, Notice, PageHeader } from "@/components/ui";
 import { inputCls, labelCls, UploadButton } from "../_shared";
 
@@ -56,7 +57,15 @@ export default function StoreSettings() {
     setS(m);
     setDates((m.nonShipDates ?? []).join("\n"));
   }, [doc.loading, doc.data, s]);
-  if (!s) return <Loading />;
+  if (!s) {
+    return (
+      <>
+        <PageHeader title="商城設定" description="收款帳戶、付款期限、運費、出貨日、研磨方式、客服與業者資訊" />
+        <StoreBackLink />
+        <Loading />
+      </>
+    );
+  }
   const up = <K extends keyof S>(k: K, v: S[K]) => setS({ ...s, [k]: v });
   const sub = <K extends "bank" | "shipping" | "service" | "social" | "business">(k: K, f: string, v: unknown) => setS({ ...s, [k]: { ...s[k], [f]: v } });
   // 用函式產生欄位（不是元件），避免每次輸入重新掛載而失去焦點
@@ -81,6 +90,7 @@ export default function StoreSettings() {
   return (
     <>
       <PageHeader title="商城設定" description="收款帳戶、付款期限、運費、出貨日、研磨方式、客服與業者資訊" actions={<Button onClick={save}>儲存</Button>} />
+      <StoreBackLink />
       <div className="grid gap-4">
         <Card>
           <CardHeader title="營業狀態" />

@@ -5,6 +5,7 @@ import { fmtDate, fmtSec } from "@/lib/time";
 import { useCol } from "@/lib/data";
 import { Guard } from "@/lib/page";
 import { DataTable } from "@/components/data-table";
+import { CraftSwitchLinks, PageLinks } from "@/components/page-links";
 import { Badge, LinkButton, PageHeader, Tabs } from "@/components/ui";
 
 export default function BrewingPage() {
@@ -12,6 +13,8 @@ export default function BrewingPage() {
   return (
     <>
       <PageHeader title="手沖" description="每次沖煮對應烘焙批次；可複製參數、儲存配方版本與比較" actions={<><LinkButton href="/brewing/compare/" variant="outline">比較</LinkButton><LinkButton href="/brewing/new/">＋ 新增手沖</LinkButton></>} />
+      <CraftSwitchLinks current="/brewing/" />
+      <PageLinks links={[{ href: "/settings/?s=equipment", label: "沖煮器材" }]} />
       <Tabs active="sessions" tabs={[{ key: "sessions", label: "沖煮紀錄", href: "/brewing/", count: s.data.length }, { key: "recipes", label: "配方", href: "/brewing/recipes/" }]} />
       <Guard loading={s.loading} error={s.error}>
         {() => (
