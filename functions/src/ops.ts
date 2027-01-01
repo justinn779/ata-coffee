@@ -693,7 +693,8 @@ export const OPS = {
           if (trackingNo !== undefined) shipment = { ...shipment, trackingNo: normalizeTracking(trackingNo) };
           if (shippedOn) shipment = { ...shipment, shippedOn, shippedAt: parseTaipeiLocal(`${shippedOn}T12:00`).toISOString() };
         }
-        const nextTracking = trackingNo !== undefined ? normalizeTracking(trackingNo) : normalizeTracking((o.shipment as { trackingNo?: string } | null)?.trackingNo);
+        const prevTracking = normalizeTracking((o.shipment as { trackingNo?: string } | null)?.trackingNo);
+        const nextTracking = trackingNo !== undefined ? normalizeTracking(trackingNo) : prevTracking;
         const cleared = clearedTrackingFields(o as { trackingProvidedAt?: string | null; trackingProvidedNo?: string | null }, nextTracking);
         const patch: Record<string, unknown> = { ...d, ...cleared };
         if (instagram !== undefined) patch.instagram = instagramWrite(instagram);
@@ -701,8 +702,9 @@ export const OPS = {
         if (pickupStoreName !== undefined) patch.pickupStoreName = pickupStoreName?.trim() || null;
         if (pickupStoreNo !== undefined) patch.pickupStoreNo = pickupStoreNo?.trim() || null;
         await t.update(C.orders, orderId, { ...patch, ...(shipment ? { shipment, ...(shippedOn ? { shippedAt: shipment.shippedAt } : {}) } : {}), updatedAt: nowIso() });
-        audit(t, ctx.actor, "order.updateInfo", "SalesOrder", orderId, `修改訂單 ${o.orderNo} 的顧客／收件資訊`);
-        return { message: "已更新訂單資訊" };
+        const filledMissing = !prevTracking && !!nextTracking;
+        audit(t, ctx.actor, "order.updateInfo", "SalesOrder", orderId, filledMissing ? `補填交貨便編號 ${nextTracking}` : `修改訂單 ${o.orderNo} 的顧客／收件資訊`);
+        return { message: filledMissing ? "已補填交貨便編號" : "已更新訂單資訊" };
       }),
   ),
   "order.update": op(
@@ -746,7 +748,7 @@ export const OPS = {
     const r = await tx(ctx, (t) => confirmPayment(t, orderId, i, ctx.actor));
     return { message: r.alreadyPaid ? "此訂單先前已確認入帳，未重複記錄" : `${r.order.orderNo} 已確認入帳`, alreadyPaid: r.alreadyPaid };
   }),
-  "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), method: optStr(100), shippingCost: optDec("實際物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500), pickupStoreName: keepStr(80), pickupStoreNo: keepStr(40) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: "已出貨並扣除成品庫存" }))),
+  "order.ship": op(z.object({ orderId: docId("訂單"), carrier: optStr(100), carrierCode: carrierCodeSchema, carrierOther: optStr(100), trackingNo: optStr(100), forgotTracking: z.boolean().optional(), method: optStr(100), shippingCost: optDec("實際物流成本", { min: 0 }), shippedOn: optIsoDate(), note: optStr(500), pickupStoreName: keepStr(80), pickupStoreNo: keepStr(40) }), ({ orderId, ...i }, ctx) => tx(ctx, (t) => shipOrder(t, orderId, i, ctx.actor)).then(() => ({ message: i.forgotTracking === true && !String(i.trackingNo ?? "").trim() ? "已標記出貨，記得補填交貨便編號" : "已出貨並扣除成品庫存" }))),
   "order.setTrackingProvided": op(
     z.object({ orderId: docId("訂單"), provided: z.boolean() }),
     ({ orderId, provided }, ctx) => tx(ctx, (t) => setTrackingProvided(t, orderId, provided, ctx.actor)).then(() => ({ message: provided ? "已記為提供給顧客" : "已取消提供紀錄" })),

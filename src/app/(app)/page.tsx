@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { D, fmtMoney, fmtPct } from "@/lib/decimal";
 import { paymentInfoBody } from "@/lib/reply";
+import { missingTracking } from "@/lib/missing-tracking";
 import { TZ, addDaysYmd, currentMonthTaipei, monthRangeTaipei } from "@/lib/time";
 import { fmtTaipeiYmd } from "@/lib/payment-deadline";
 import { QUEUE_ACTION, QUEUE_HREF, QUEUE_KEYS, QUEUE_LABEL, firstOpenQueue, greetingWord, todayQueues, type QueueKey } from "@/lib/today-queues";
@@ -88,10 +89,12 @@ export default function Dashboard() {
         if (!(shippedAt >= range.start.getTime() && shippedAt < range.end.getTime())) return false;
         return !costs.data.some((cost) => cost.orderId === order.id && cost.category === "SHIPPING");
       });
+  const missingCodes = orders.data.filter((order) => missingTracking(order));
   const reminders = [
     low.length ? { href: "/inventory/?low=1", text: `低庫存 ${low.length} 項` } : null,
     expiring.length ? { href: "/inventory/", text: `即將到期 ${expiring.length} 批` } : null,
     missingShipping.length ? { href: `/reports/?month=${month}`, text: `物流成本未登錄 ${missingShipping.length} 筆` } : null,
+    missingCodes.length ? { href: "/orders/?tab=all&missing=1", text: `${missingCodes.length} 筆已出貨，交貨便編號未填` } : null,
   ].filter((item): item is { href: string; text: string } => !!item);
 
   const paymentMissing = canWrite && !payment.loading && !payment.error && !paymentInfoBody(payment.data);

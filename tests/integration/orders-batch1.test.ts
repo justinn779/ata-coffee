@@ -76,6 +76,7 @@ describe("出貨日期與 7-11", () => {
     expect((await orderDoc(a.id)).pickupStoreName).toBe("測試門市");
     await expect(op("order.ship", { orderId: a.id, trackingNo: "FUT1", shippedOn: "2099-01-01", force: true })).rejects.toThrow(/實際出貨日不能晚於今天/);
     await expect(op("order.ship", { orderId: a.id, trackingNo: "   ", force: true })).rejects.toThrow(/請填寫 7-11 交貨便編號/);
+    await expect(op("order.ship", { orderId: a.id, trackingNo: "", force: true })).rejects.toThrow(/請填寫 7-11 交貨便編號/);
     await op("order.ship", { orderId: a.id, carrier: "示範物流", carrierCode: "OTHER", trackingNo: " ab12 ", shippedOn: today, force: true });
     const sa = (await orderDoc(a.id)).shipment as { carrier: string; carrierCode: string; method: string; trackingNo: string; shippedOn: string };
     expect(sa.carrier).toBe("7-11 交貨便（店到店）");
@@ -114,6 +115,25 @@ describe("出貨日期與 7-11", () => {
     expect(((await orderDoc(o.id)).shipment as { shippingCost: string }).shippingCost).toBe("70.00");
     const costs = await docs(C.costs, "orderId", o.id);
     expect(costs.find((c) => c.category === "SHIPPING")?.amount).toBe("70.00");
+  });
+
+  it("只有明確送出我忘記了才接受空白編號；補填後寫操作紀錄", async () => {
+    const f = await baseFixture();
+    const o = await op<{ id: string }>("order.create", { customerName: "忘記編號", pickupStoreName: "測試門市", items: item(f.v100.id), force: true });
+    await expect(op("order.ship", { orderId: o.id, pickupStoreName: "測試門市", force: true })).rejects.toThrow(/請填寫 7-11 交貨便編號/);
+    const shipped = await op<{ message?: string }>("order.ship", { orderId: o.id, pickupStoreName: "測試門市", forgotTracking: true, force: true });
+    expect(shipped.message).toBe("已標記出貨，記得補填交貨便編號");
+    const row = await orderDoc(o.id);
+    expect(row.fulfillmentStatus).toBe("SHIPPED");
+    expect((row.shipment as { trackingNo: string | null; carrierCode: string }).trackingNo).toBeNull();
+    expect((row.shipment as { carrierCode: string }).carrierCode).toBe("SEVEN");
+    const shipLogs = await docs(C.audit, "entityId", o.id);
+    expect(shipLogs.some((log) => String(log.summary).includes("出貨（編號未填）"))).toBe(true);
+    await expect(op("order.setTrackingProvided", { orderId: o.id, provided: true })).rejects.toThrow(/請先填寫 7-11 交貨便編號/);
+    await op("order.updateInfo", { orderId: o.id, customerName: "忘記編號", trackingNo: "fill9" });
+    expect(((await orderDoc(o.id)).shipment as { trackingNo: string }).trackingNo).toBe("FILL9");
+    const fillLogs = await docs(C.audit, "entityId", o.id);
+    expect(fillLogs.some((log) => String(log.summary).includes("補填交貨便編號 FILL9"))).toBe(true);
   });
 });
 

@@ -475,10 +475,11 @@ export async function confirmPayment(tx: Tx, orderId: string, input: { method?: 
   return { order: updated, alreadyPaid: false };
 }
 
-export async function shipOrder(tx: Tx, orderId: string, input: { method?: string | null; carrier?: string | null; carrierCode?: string | null; carrierOther?: string | null; trackingNo?: string | null; shippingCost?: Num | null; shippedAt?: string; shippedOn?: string | null; note?: string | null; pickupStoreName?: string | null; pickupStoreNo?: string | null }, actor: Actor) {
+export async function shipOrder(tx: Tx, orderId: string, input: { method?: string | null; carrier?: string | null; carrierCode?: string | null; carrierOther?: string | null; trackingNo?: string | null; forgotTracking?: boolean | null; shippingCost?: Num | null; shippedAt?: string; shippedOn?: string | null; note?: string | null; pickupStoreName?: string | null; pickupStoreNo?: string | null }, actor: Actor) {
   const o = await tx.must(C.orders, orderId, "訂單");
-  const trackingNo = normalizeTracking(input.trackingNo);
-  if (!trackingNo) throw new DomainError(TRACKING_REQUIRED);
+  const forgotTracking = input.forgotTracking === true;
+  const trackingNo = forgotTracking ? null : normalizeTracking(input.trackingNo);
+  if (!trackingNo && !forgotTracking) throw new DomainError(TRACKING_REQUIRED);
   if (input.shippedOn && input.shippedOn > todayTaipei()) throw new DomainError(ACTUAL_SHIP_FUTURE);
   if (["SHIPPED", "COMPLETED"].includes(o.fulfillmentStatus as string)) throw new InvalidStateError("訂單已出貨，不可重複出貨");
   if (o.fulfillmentStatus === "CANCELLED") confirmOr("這筆訂單已取消，仍要出貨嗎？");
@@ -511,7 +512,7 @@ export async function shipOrder(tx: Tx, orderId: string, input: { method?: strin
   });
   statusEvent(tx, orderId, "fulfillmentStatus", o.fulfillmentStatus, "SHIPPED", actor, trackingNo);
   for (const h of orderHooks.shipped) await h(tx, updated, actor);
-  audit(tx, actor, "order.ship", "SalesOrder", orderId, `出貨 ${o.orderNo} ${DELIVERY_METHOD} ${trackingNo}`);
+  audit(tx, actor, "order.ship", "SalesOrder", orderId, trackingNo ? `出貨 ${o.orderNo} ${DELIVERY_METHOD} ${trackingNo}` : `出貨（編號未填） ${o.orderNo}`);
   return updated;
 }
 

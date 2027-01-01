@@ -39,9 +39,9 @@ export interface FilterDef {
  * 通用資料表：搜尋、篩選、排序、分頁；手機版自動改為卡片列表。
  * 資料由伺服器元件準備（儲存格為已渲染的 ReactNode）。
  */
-export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPlaceholder = "搜尋…", empty = "沒有符合條件的資料", emptyIcon, filtersLayout = "inline", selectable = false, selected = [], onSelectedChange, renderMobile }: { columns: Column[]; rows: Row[]; filters?: FilterDef[]; pageSize?: number; searchPlaceholder?: string; empty?: string; emptyIcon?: ReactNode; filtersLayout?: "inline" | "menu"; selectable?: boolean; selected?: string[]; onSelectedChange?: (ids: string[]) => void; renderMobile?: (row: Row) => ReactNode }) {
+export function DataTable({ columns, rows, filters = [], pageSize = 20, searchPlaceholder = "搜尋…", empty = "沒有符合條件的資料", emptyIcon, filtersLayout = "inline", selectable = false, selected = [], onSelectedChange, renderMobile, initialFilters }: { columns: Column[]; rows: Row[]; filters?: FilterDef[]; pageSize?: number; searchPlaceholder?: string; empty?: string; emptyIcon?: ReactNode; filtersLayout?: "inline" | "menu"; selectable?: boolean; selected?: string[]; onSelectedChange?: (ids: string[]) => void; renderMobile?: (row: Row) => ReactNode; initialFilters?: Record<string, string> }) {
   const [q, setQ] = useState("");
-  const [f, setF] = useState<Record<string, string>>({});
+  const [f, setF] = useState<Record<string, string>>(initialFilters ?? {});
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [page, setPage] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);

@@ -28,7 +28,7 @@ export function ShipButton({ order, label = "標記出貨", className, variant =
         </>
       }
       fields={[
-        { name: "trackingNo", label: "7-11 交貨便編號", required: true, requiredMessage: "請填寫 7-11 交貨便編號", normalize: "upper" },
+        { name: "trackingNo", label: "7-11 交貨便編號", required: true, requiredMessage: "請填寫 7-11 交貨便編號", normalize: "upper", allowForgot: true },
         { name: "pickupStoreName", label: "取貨門市名稱 *", defaultValue: order.pickupStoreName ?? "", watchWarning: islandStoreWarning },
         { name: "pickupStoreNo", label: "取貨門市店號", defaultValue: order.pickupStoreNo ?? "", hint: "必填。門市名稱或店號擇一即可。" },
         { name: "shippedOn", label: "實際出貨日", type: "date", defaultValue: todayTaipei(), max: todayTaipei(), maxError: "實際出貨日不能晚於今天" },

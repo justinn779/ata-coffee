@@ -29,7 +29,7 @@ export function paymentInfoText(info?: PaymentInfoFields | Record<string, unknow
 
 export const EXPECTED_SHIP_REQUIRED = "還沒有預計出貨日。請先到出貨資訊填寫；若日期尚未決定，請改用「已收到款項（出貨日未定）」。";
 export const EXPECTED_SHIP_PLACEHOLDER = "【請先填預計出貨日】";
-export const TRACKING_REQUIRED_PREVIEW = "這筆訂單還沒有 7-11 交貨便編號。請先按「標記出貨」填寫，再複製這則通知。";
+export const TRACKING_REQUIRED_PREVIEW = "這筆訂單還沒填 7-11 交貨便編號，請先按『補填編號』再複製通知。";
 export const TRACKING_PLACEHOLDER = "【請先填 7-11 交貨便編號】";
 export const PICKUP_REQUIRED_PREVIEW = "這筆訂單還沒有取貨門市。請先到出貨資訊填寫，再複製這則通知。";
 export const PICKUP_PLACEHOLDER = "【請先填取貨門市】";
