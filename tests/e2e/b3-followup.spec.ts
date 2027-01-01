@@ -1,5 +1,19 @@
 import { expect, test, type Page } from "@playwright/test";
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import fs from "node:fs";
+import { fmtDateTime } from "../../src/lib/time";
+
+function emulatorDb() {
+  process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
+  if (!getApps().length) initializeApp({ projectId: "demo-ata-coffee" });
+  return getFirestore();
+}
+
+async function orderDateTime(orderId: string) {
+  const row = (await emulatorDb().collection("orders").doc(orderId).get()).data();
+  return fmtDateTime(row?.orderedAt);
+}
 
 const LOCAL = "tests/e2e/b3-followup-screens";
 const STORE = "/cursor/stores/bot/phase2-b3-followup-screens";
@@ -34,9 +48,11 @@ test("B-3 後續：對話框、日期、離島提醒、操作紀錄", async ({ p
   await page.locator("table a").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("訂單 SO-");
   const orderUrl = page.url();
+  const orderId = new URL(orderUrl).searchParams.get("id");
+  expect(orderId).toBeTruthy();
   await expect(page.getByText("單價是下單時的快照")).toBeVisible();
   await expect(page.getByText("單價與商品名稱是下單時的快照")).toHaveCount(0);
-  await expect(page.getByText(/2026\/\d{2}\/\d{2} \d{2}:\d{2}/).first()).toBeVisible();
+  await expect(page.getByText(await orderDateTime(orderId!)).first()).toBeVisible();
   await shot(page, "item7-order-detail-1280");
 
   const send = page.getByRole("button", { name: "傳收款資訊" });
@@ -62,7 +78,11 @@ test("B-3 後續：對話框、日期、離島提醒、操作紀錄", async ({ p
   }
 
   await page.goto("orders/");
-  await expect(page.getByText(/2026\/\d{2}\/\d{2} \d{2}:\d{2}/).first()).toBeVisible();
+  const listed = page.locator("table a").first();
+  await expect(listed).toBeVisible();
+  const listedId = new URL((await listed.getAttribute("href"))!, "http://127.0.0.1").searchParams.get("id");
+  expect(listedId).toBeTruthy();
+  await expect(page.getByText(await orderDateTime(listedId!)).first()).toBeVisible();
   await shot(page, "item4-orders-list-1280");
 
   await page.goto("orders/new/");
