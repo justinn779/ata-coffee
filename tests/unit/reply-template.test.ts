@@ -153,6 +153,7 @@ describe("回覆範本", () => {
     });
     expect(noTracking.canCopy).toBe(false);
     expect(noTracking.warning).toBe(TRACKING_REQUIRED_PREVIEW);
+    expect(TRACKING_REQUIRED_PREVIEW).toBe("這筆訂單還沒填 7-11 交貨便編號，請先按『補填編號』再複製通知。");
     expect(noTracking.text).toContain(TRACKING_PLACEHOLDER);
 
     const noStore = composeReplyPreview({

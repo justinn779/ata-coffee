@@ -30,6 +30,8 @@ export interface DialogField {
   warnWhen?: { field: string; equals: string; text: string };
   /** 依目前輸入內容顯示警示，不擋送出。 */
   watchWarning?: (value: string) => string | null;
+  /** 出貨編號：允許按「我忘記了」後空白送出。 */
+  allowForgot?: boolean;
 }
 
 /**
@@ -79,6 +81,8 @@ export function ActionDialog({
   const [error, setError] = useState<string | null>(null);
   const [fieldMsg, setFieldMsg] = useState<Record<string, string>>({});
   const [live, setLive] = useState<Record<string, string>>({});
+  const [forgot, setForgot] = useState(false);
+  const [forgotPrev, setForgotPrev] = useState("");
 
   const open = () => {
     const init: Record<string, string> = {};
@@ -90,6 +94,8 @@ export function ActionDialog({
     setLive(init);
     setError(null);
     setFieldMsg({});
+    setForgot(false);
+    setForgotPrev("");
     ref.current?.showModal();
   };
 
@@ -114,10 +120,11 @@ export function ActionDialog({
       let text = live[f.name] ?? "";
       if (f.type === "digits") text = digitsFieldValue(text, f.maxLength);
       if (f.normalize === "upper") text = text.trim().toUpperCase();
-      if (f.required && !text.trim()) nextMsg[f.name] = f.requiredMessage ?? `請填寫${f.label}`;
+      if (f.required && !text.trim() && !(f.allowForgot && forgot)) nextMsg[f.name] = f.requiredMessage ?? `請填寫${f.label}`;
       if (f.type === "date" && f.max && text && text > f.max) nextMsg[f.name] = f.maxError ?? `${f.label}不可晚於今天`;
       values[f.name] = text;
     }
+    if (forgot) values.forgotTracking = true;
     const extra = validate?.(live);
     if (extra) for (const [k, msg] of Object.entries(extra)) nextMsg[k] = msg;
     if (Object.keys(nextMsg).length) {
@@ -190,6 +197,39 @@ export function ActionDialog({
                       onChange={(e) => setField(f, e.target.value)}
                       className="h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm disabled:bg-surface-2 disabled:text-muted"
                     />
+                  ) : f.allowForgot ? (
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <input
+                        name={f.name}
+                        type="text"
+                        value={forgot ? "" : value}
+                        required={f.required && !f.requiredMessage && !forgot}
+                        disabled={f.disabled || forgot}
+                        onChange={(e) => setField(f, e.target.value)}
+                        className="h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm disabled:bg-surface-2 disabled:text-muted"
+                      />
+                      <button
+                        type="button"
+                        className={cn(buttonClass("outline"), "h-11 w-full shrink-0 sm:w-auto")}
+                        onClick={() => {
+                          if (forgot) {
+                            setForgot(false);
+                            setLive((s) => ({ ...s, [f.name]: forgotPrev }));
+                            return;
+                          }
+                          setForgotPrev(live[f.name] ?? "");
+                          setForgot(true);
+                          setLive((s) => ({ ...s, [f.name]: "" }));
+                          setFieldMsg((s) => {
+                            const next = { ...s };
+                            delete next[f.name];
+                            return next;
+                          });
+                        }}
+                      >
+                        {forgot ? "改回填寫" : "我忘記了"}
+                      </button>
+                    </div>
                   ) : (
                     <input
                       name={f.name}
@@ -204,7 +244,7 @@ export function ActionDialog({
                       className="h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm disabled:bg-surface-2 disabled:text-muted"
                     />
                   )}
-                  {fieldMsg[f.name] ? <FieldAlert>{fieldMsg[f.name]}</FieldAlert> : dateLate ? <FieldAlert>{dateMsg}</FieldAlert> : f.hint && <span className="mt-1 block text-[13px] text-muted">{f.hint}</span>}
+                  {f.allowForgot && forgot ? <span className="mt-1 block text-[13px] text-muted">先標記出貨，之後到訂單頁補填編號。</span> : fieldMsg[f.name] ? <FieldAlert>{fieldMsg[f.name]}</FieldAlert> : dateLate ? <FieldAlert>{dateMsg}</FieldAlert> : f.hint && <span className="mt-1 block text-[13px] text-muted">{f.hint}</span>}
                   {f.watchWarning?.(value) && <span className="mt-2 block rounded-lg bg-warning-soft px-3 py-2 text-[13px] text-warning">{f.watchWarning(value)}</span>}
                   {f.warnWhen && (live[f.warnWhen.field] ?? "") === f.warnWhen.equals && <span className="mt-2 block rounded-lg bg-caution-soft px-3 py-2 text-sm text-caution">{f.warnWhen.text}</span>}
                 </label>

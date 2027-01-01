@@ -10,7 +10,7 @@ export default function PrintLayout({ children }: { children: React.ReactNode })
     <AuthProvider>
       <AuthGate>
         <Suspense fallback={<Loading />}>
-          <div className="print-root min-h-dvh bg-white text-black">{children}</div>
+          <div className="admin-app print-root min-h-dvh bg-white text-black">{children}</div>
         </Suspense>
       </AuthGate>
     </AuthProvider>

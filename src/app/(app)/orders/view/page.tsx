@@ -11,6 +11,9 @@ import { detailOpenSections, orderActionPlan, orderStepIndex } from "@/lib/order
 import { buildCatalog, liveItemName } from "@/lib/item-name";
 import { islandStoreWarning } from "@/lib/island-store";
 import { trackingProvidedActive } from "@/lib/tracking-provided";
+import { missingTracking } from "@/lib/missing-tracking";
+import { MissingTrackingBadge } from "@/components/missing-tracking-badge";
+import { FillTrackingButton } from "../order-actions";
 import { useNow } from "@/lib/use-now";
 import { COST_CATEGORY, ORDER_CHANNEL, PAYMENT, PAYMENT_METHOD, PROD_STATUS } from "@/lib/labels";
 import { instagramDisplay } from "@/lib/instagram";
@@ -81,6 +84,7 @@ export default function OrderDetail() {
                     <OrderProgressView order={x} now={now} />
                     <span>{fmtDateTime(x.orderedAt)}</span>
                     <Badge tone="info">{ORDER_CHANNEL[x.channel] ?? x.channel ?? "手動建立"}</Badge>
+                    {missingTracking(x) && <MissingTrackingBadge />}
                   </span>
                 }
                 back={{ href: "/orders/", label: "訂單管理" }}
@@ -338,11 +342,17 @@ function ShipInfo({ order, canWrite, missingShipping }: { order: Row; canWrite: 
           <span>實際出貨日：{actual || "—"}</span>
           {missingShipping && <Badge tone="warning">{MISSING_SHIPPING_LABEL}</Badge>}
         </p>
-        {order.shipment?.trackingNo && (
+        {order.shipment?.trackingNo ? (
           <p>
             7-11 交貨便編號：<span className="font-mono">{order.shipment.trackingNo}</span>
           </p>
-        )}
+        ) : missingTracking(order) ? (
+          <p className="flex flex-wrap items-center gap-2">
+            <span>7-11 交貨便編號：尚未填寫</span>
+            <MissingTrackingBadge />
+            {canWrite && <FillTrackingButton order={order} className="h-11" />}
+          </p>
+        ) : null}
         {shipped && order.shipment?.trackingNo && <ProvidedCheck order={order} canWrite={canWrite} />}
         {shift && <p className="text-[13px] text-muted">{shift}</p>}
         {canWrite && !shipped && order.fulfillmentStatus !== "CANCELLED" && (

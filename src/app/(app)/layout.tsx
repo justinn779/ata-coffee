@@ -16,10 +16,12 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AuthProvider>
-      <AuthGate>
-        <Shell>{children}</Shell>
-      </AuthGate>
-    </AuthProvider>
+    <div className="admin-app">
+      <AuthProvider>
+        <AuthGate>
+          <Shell>{children}</Shell>
+        </AuthGate>
+      </AuthProvider>
+    </div>
   );
 }

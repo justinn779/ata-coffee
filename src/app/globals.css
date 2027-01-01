@@ -141,6 +141,19 @@ body {
   font-feature-settings: "tnum" 1;
   -webkit-font-smoothing: antialiased;
 }
+/* 手機寬度：iOS Safari 聚焦字級小於 16px 的輸入框會自動放大，離開後常不縮回。
+   只提高後台可輸入欄位字級；桌機、商城前台、即時烘豆頁維持原字級。 */
+@media (max-width: 639px) {
+  .admin-app :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="color"]) {
+    font-size: 16px;
+  }
+  .admin-app .roast-setup :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="color"]) {
+    font-size: 1.125rem;
+  }
+  .admin-app .roast-live :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="color"]) {
+    font-size: 1rem;
+  }
+}
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;

@@ -7,6 +7,7 @@ import { FULFILL, ORDER_CHANNEL, PAYMENT, opts } from "@/lib/labels";
 import { fmtTaipeiYmd } from "@/lib/payment-deadline";
 import { TAB_EMPTY, TAB_LABEL, compareCollect, compareShip, excludedPrintNotice, orderInTab, printSelection, remitInRange, resolveOrderTab, type OrderTab } from "@/lib/order-tabs";
 import { trackingProvidedActive } from "@/lib/tracking-provided";
+import { missingTracking } from "@/lib/missing-tracking";
 import { fmtDateTime } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { useCol, type Row } from "@/lib/data";
@@ -18,13 +19,15 @@ import { OrderProgressView } from "@/components/order-progress";
 import { EmptyAtoNoOrders } from "@/components/empty-mascots/empty-ato-no-orders";
 import { LinkButton, Notice, PageHeader, Tabs } from "@/components/ui";
 import { ExportOrdersButton } from "./export-dialog";
-import { OrderActions } from "./order-actions";
+import { FillTrackingButton, OrderActions } from "./order-actions";
+import { MissingTrackingBadge } from "@/components/missing-tracking-badge";
 
 export default function OrdersPage() {
   const { admin } = useAuth();
   const canWrite = admin?.role !== "VIEWER";
   const now = useNow();
   const tab = resolveOrderTab({ tab: useQS("tab"), pay: useQS("pay"), ful: useQS("ful") });
+  const missingOnly = useQS("missing") === "1";
   const orders = useCol("orders", [], "orderedAt");
   const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => setPicked([]), [tab]);
@@ -90,9 +93,11 @@ export default function OrdersPage() {
                 { key: "remit", label: "匯款日期" },
                 ...(canWrite ? [{ key: "op", label: "操作" }] : []),
               ]}
+              initialFilters={missingOnly ? { missing: "yes" } : undefined}
               filters={[
                 { key: "pay", label: "付款狀態", options: Object.entries(PAYMENT).map(([value, [label]]) => ({ value, label })) },
                 { key: "ful", label: "出貨狀態", options: Object.entries(FULFILL).map(([value, [label]]) => ({ value, label: value === "READY_TO_SHIP" ? "待出貨" : label })) },
+                { key: "missing", label: "編號未填", options: [{ value: "yes", label: "編號未填" }] },
                 ...(tab === "shipped"
                   ? [{ key: "handed", label: "交貨便編號", options: [{ value: "yes", label: "已提供給顧客" }, { value: "no", label: "尚未提供" }] }]
                   : []),
@@ -115,10 +120,15 @@ export default function OrdersPage() {
                 href: `/orders/view/?id=${order.id}`,
                 selectLabel: `勾選 ${order.orderNo}`,
                 search: [order.orderNo, order.customerName, order.customerPhone, order.instagram, order.externalRef, order.shipment?.trackingNo, order.remittanceLast5].join(" "),
-                filters: { pay: order.paymentStatus, ful: order.fulfillmentStatus, ch: order.channel ?? "MANUAL", remit: order.remittanceDate ?? "", handed: trackingProvidedActive(order) ? "yes" : "no" },
+                filters: { pay: order.paymentStatus, ful: order.fulfillmentStatus, ch: order.channel ?? "MANUAL", remit: order.remittanceDate ?? "", handed: trackingProvidedActive(order) ? "yes" : "no", missing: missingTracking(order) ? "yes" : "no" },
                 sort: { no: order.orderNo, date: order.orderedAt, total: Number(order.total) },
                 cells: {
-                  no: order.orderNo,
+                  no: (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      {order.orderNo}
+                      {missingTracking(order) && <MissingTrackingBadge />}
+                    </span>
+                  ),
                   date: fmtDateTime(order.orderedAt),
                   customer: (
                     <span>
@@ -130,7 +140,12 @@ export default function OrdersPage() {
                   progress: <OrderProgressView order={order} now={now} />,
                   last5: <Last5 value={order.remittanceLast5} />,
                   remit: order.remittanceDate ? fmtTaipeiYmd(order.remittanceDate) : "—",
-                  op: <OrderActions order={order} canWrite={canWrite} mode="primary" />,
+                  op: (
+                    <span className="flex flex-col items-stretch gap-2">
+                      {canWrite && missingTracking(order) && <FillTrackingButton order={order} className="h-11" />}
+                      <OrderActions order={order} canWrite={canWrite} mode="primary" />
+                    </span>
+                  ),
                 },
               }))}
             />
@@ -151,14 +166,22 @@ function OrderMobile({ row, now, canWrite }: { row: Row; now: number; canWrite: 
       subtitle={ig ? `${row.customerName} · ${ig}` : row.customerName}
       meta={
         <div className="space-y-2">
-          <OrderProgressView order={row} now={now} />
+          <div className="flex flex-wrap items-center gap-2">
+            <OrderProgressView order={row} now={now} />
+            {missingTracking(row) && <MissingTrackingBadge />}
+          </div>
           <p className="text-sm text-fg">
             後五碼 <span className="font-mono tabular-nums tracking-wide">{row.remittanceLast5 || "—"}</span>
             {" · "}匯款 {row.remittanceDate ? fmtTaipeiYmd(row.remittanceDate) : "—"}
           </p>
         </div>
       }
-      footer={<OrderActions order={row} canWrite={canWrite} mode="primary" />}
+      footer={
+        <div className="flex flex-col gap-2">
+          {canWrite && missingTracking(row) && <FillTrackingButton order={row} className="h-11 w-full" />}
+          <OrderActions order={row} canWrite={canWrite} mode="primary" />
+        </div>
+      }
     />
   );
 }

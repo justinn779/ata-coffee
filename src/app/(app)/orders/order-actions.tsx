@@ -182,11 +182,15 @@ function CorrectSentButton({ order, className }: { order: Row; className?: strin
   );
 }
 
-function EditInfoButton({ order, className }: { order: Row; className?: string }) {
+export function FillTrackingButton({ order, className }: { order: Row; className?: string }) {
+  return <EditInfoButton order={order} className={className} label="補填編號" variant="outline" />;
+}
+
+function EditInfoButton({ order, className, label = "修改資訊", variant = "ghost" }: { order: Row; className?: string; label?: string; variant?: "ghost" | "outline" | "primary" }) {
   return (
     <ActionDialog
-      label="修改資訊"
-      variant="ghost"
+      label={label}
+      variant={variant}
       className={className}
       title="修改訂單資訊"
       confirmLabel="儲存修改"
